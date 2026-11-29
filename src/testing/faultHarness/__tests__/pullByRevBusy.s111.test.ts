@@ -80,13 +80,16 @@ describe('S1-11: LOCK_HELD stops the pull on the previous row', () => {
 
     const res = await SyncService.pullNotes(uid);
     expect(res.locked).toBeFalsy();
+    // Ревью 0.11.30: остановка видна вызывающему — фон не ставит отметку «увидено».
+    expect(res.paused).toBe(true);
     expect(await latestLocalText(uid, 'busy-x')).toBe('old x');
     // Курсор остался ПЕРЕД строкой X: строка не применена — она не пройдена.
     expect((await getSyncRevCursor(uid)).documents).toBeLessThan(revX);
     expect(revY).toBeGreaterThan(revX);
 
     await db.delete('syncQueue', `lock_cloud_${localX.id}`);
-    await SyncService.pullNotes(uid);
+    const after = await SyncService.pullNotes(uid);
+    expect(after.paused).toBeUndefined();
     expect(await latestLocalText(uid, 'busy-x')).toBe('new x');
     expect(await latestLocalText(uid, 'busy-y')).toBe('new y');
     expect((await getSyncRevCursor(uid)).documents).toBe(revY);

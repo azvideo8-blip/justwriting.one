@@ -12,6 +12,7 @@ import { Label } from '../../../types';
 import { highlightText, getSearchContext } from '../../../shared/utils/highlightText';
 import { deriveNoteTitle, splitNoteTitle } from './noteTitle';
 import { MobileRenameSheet } from './MobileRenameSheet';
+import { MobileTagSheet } from './MobileTagSheet';
 import { LabelMark } from './LabelMark';
 import { StorageStateIcons } from './StorageStateIcons';
 import { MobileNoteActionsSheet } from '../../../app/components/MobileNoteActionsSheet';
@@ -53,6 +54,9 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
   const dtRef = React.useRef<HTMLDivElement>(null);
   const [actionsSheetOpen, setActionsSheetOpen] = useState(false);
   const [tagInputOpen, setTagInputOpen] = useState(false);
+  // Владелец 28.11: на телефоне «Добавить тег» — лист, а не крошечное поле в строке (iPhone приближал экран).
+  const [tagSheetOpen, setTagSheetOpen] = useState(false);
+  const startAddTag = () => (isMobile ? setTagSheetOpen(true) : setTagInputOpen(true));
   const longPressTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // MB-11: долгое нажатие открывает переименование, и по нему же надо подавить
   // «обычный» клик, иначе тот же палец открыл бы ещё и заметку.
@@ -166,7 +170,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
 
   const menu = useNoteMenu({
     session, userId, t, labels, onOpen, onRename: startRename,
-    onAddTag: () => setTagInputOpen(true),
+    onAddTag: startAddTag,
     onDelete, onLabelChange, onStorageChange,
     aiProcessed, aiLoading, onAIClick, aiExclusionLoading, onAIExclusionClick,
   });
@@ -409,7 +413,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                   labels={labels}
                   onOpen={onOpen}
                   onRename={startRename}
-                  onAddTag={() => setTagInputOpen(true)}
+                  onAddTag={startAddTag}
                   onDelete={() => onDelete?.(session)}
                   onLabelChange={(labelId) => onLabelChange?.(session, labelId)}
                   onStorageChange={() => onStorageChange?.()}
@@ -419,6 +423,13 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                   aiExclusionLoading={!!aiExclusionLoading}
                   {...(onAIExclusionClick ? { onAIExclusionClick } : {})}
                 />
+              <MobileTagSheet
+                open={tagSheetOpen}
+                tags={session.tags ?? []}
+                allTags={allTags}
+                onCancel={() => setTagSheetOpen(false)}
+                onSave={tags => { onTagsChange?.(session, tags); setTagSheetOpen(false); }}
+              />
               <MobileRenameSheet
                 open={renameSheetOpen}
                 initialTitle={session.title || ''}

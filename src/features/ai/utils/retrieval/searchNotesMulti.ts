@@ -68,15 +68,16 @@ export async function searchNotesMulti(
       return { notes: await loadNotes(ids, scoreMap, cleanChunkIdx), failed: false };
     }
 
-    if (queries.length === 1) {
-      const results = await searchNotes(queries[0]!, maxResults, opts);
-      putCache(cacheKey, results);
-      return { notes: results, failed: false };
-    }
-
-    if (!hasIndexingConsent(uid)) {
-      const combinedQuery = queries.join(' ');
-      const results = await searchNotes(combinedQuery, maxResults, opts);
+    // Случай #30 (30.1): searchNotes на сбое вектора запроса отдаёт [] — это «нет
+    // ответа», а не «ничего нет». Раньше путь с одним запросом (им ходит чат)
+    // говорил failed:false и клал пустоту в кэш: ход отвечал «ничего не найдено».
+    if (queries.length === 1 || !hasIndexingConsent(uid)) {
+      let embedFailed = false;
+      const results = await searchNotes(queries.length === 1 ? queries[0]! : queries.join(' '), maxResults, {
+        ...opts,
+        onRerankMeta: m => { if (m.embedFailed) embedFailed = true; },
+      });
+      if (embedFailed) return { notes: [], failed: true };
       putCache(cacheKey, results);
       return { notes: results, failed: false };
     }

@@ -94,6 +94,10 @@ export const AIProfileService = {
   // первой, и после перезагрузки виден прежний портрет.
   async savePortrait(portraitMarkdown: string, opts: { staleSections?: boolean } = {}): Promise<boolean> {
     let saved = false;
+    // Ревью 0.11.30: уборка после скрытия заметки чистит и облачную колонку. Запись,
+    // начатая до неё, не должна прийти в облако после очистки — эпоха сверяется
+    // прямо перед записью.
+    const epochAtSave = getPortraitEpoch();
     // Полное хранилище не должно ронять собранный (платный) портрет: это только кэш.
     try { localStorage.setItem(portraitCacheKey(getCurrentUser()?.uid), portraitMarkdown); } catch { /* намеренно: кэш */ }
 
@@ -127,6 +131,7 @@ export const AIProfileService = {
           [],
           uid,
         );
+        if (getPortraitEpoch() !== epochAtSave) return false;
         await DataProvider.updateProfile(uid, encrypted);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

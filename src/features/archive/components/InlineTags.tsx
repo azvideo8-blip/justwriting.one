@@ -154,7 +154,10 @@ export function InlineTags({
             }}
             onBlur={() => { blurTimerRef.current = setTimeout(() => { setSuggestions([]); setSelectedIdx(-1); addTag(); }, 0); }}
             placeholder={t('archive_tag_placeholder_short')}
-            className="font-mono text-label text-text-main border border-text-main/20 rounded px-1.5 py-0.5 bg-transparent outline-none w-16"
+            // Владелец 28.11: поле мельче 16 px iPhone приближает при фокусе — в листе «Инфо» 16 px.
+            className={sheet
+              ? 'min-h-11 w-32 rounded-full border border-text-main/20 bg-transparent px-3 font-mono text-[16px] text-text-main outline-none'
+              : 'font-mono text-label text-text-main border border-text-main/20 rounded px-1.5 py-0.5 bg-transparent outline-none w-16'}
           />
           {suggestions.length > 0 && (
             <div className="absolute top-full left-0 mt-0.5 z-[var(--z-panel)] bg-surface-popup border border-border-subtle rounded-lg shadow-lg py-1 min-w-[120px]">

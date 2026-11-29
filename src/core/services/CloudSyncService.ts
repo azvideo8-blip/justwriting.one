@@ -14,6 +14,7 @@ import { isPoisonSyncError } from '../sync/classifySyncError';
 import { LocalDocumentService } from './LocalDocumentService';
 import { LocalVersionService } from './LocalVersionService';
 import { getLocalDb, type LocalDocument, randomUUID } from '../storage/localDb';
+import { getPortraitEpoch } from '../ai/portraitEpoch';
 import { Document } from '../../types';
 import { toDate } from '../utils/dateUtils';
 import { maybeEncrypt, maybeDecrypt, DecryptionError, type VersionEncryptPayload, getEncryptionEnabled } from '../crypto/cryptoHelpers';
@@ -86,6 +87,8 @@ export interface PullNotesResult {
   corrupted: number;
   failed: number;
   locked?: boolean;
+  /** Забор остановился на занятой строке — остальное заберёт следующий. */
+  paused?: boolean;
   documentsRev: number;
   versionsRev: number;
 }
@@ -755,6 +758,7 @@ export const CloudSyncService = {
       let reconciled = 0;
       let skipped = 0;
       let corrupted = 0;
+      let paused = false;
 
       // uuid, чья строка уже обработана этим забором (документы или версии).
       const handled = new Set<string>();
@@ -1043,6 +1047,7 @@ export const CloudSyncService = {
         // Курсор уже стоит перед занятой строкой (catch страницы); остальное
         // этого прохода не читаем — порядок применения и есть порядок rev.
         skipped++;
+        paused = true;
         logger.info('pullNotesByRev', 'Pull paused: a note is locked by another writer', { uuid: e.uuid });
       }
 
@@ -1055,7 +1060,7 @@ export const CloudSyncService = {
         );
       }
 
-      return { downloaded, reconciled, skipped, corrupted, failed: 0, documentsRev, versionsRev, deferred: deferred.size };
+      return { downloaded, reconciled, skipped, corrupted, failed: 0, documentsRev, versionsRev, deferred: deferred.size, ...(paused ? { paused } : {}) };
     };
 
     const promise = withSyncRevPullLock(userId, run);
@@ -2250,6 +2255,9 @@ export const CloudSyncService = {
     // может быть пуст в момент, когда очередь синхронизации доходит до задачи:
     // именно поэтому колонка users.ai_portrait стояла пустой при живом
     // портрете на устройстве.
+    // Ревью 0.11.30: уборка портрета, прошедшая между чтением и записью, побеждает —
+    // иначе облако снова получило бы портрет по скрытой заметке.
+    const epoch = getPortraitEpoch();
     const db = await getLocalDb(userId);
     const stored = await db.get('aiPortrait', 'singleton');
     const portraitMarkdown = stored?.portrait;
@@ -2261,6 +2269,7 @@ export const CloudSyncService = {
       [],
       userId,
     );
+    if (getPortraitEpoch() !== epoch) return;
     await DataProvider.updateProfile(userId, encrypted);
   },
 };

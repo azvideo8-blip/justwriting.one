@@ -135,6 +135,20 @@ describe('удаление ждёт облака', () => {
 
   // Ревью 142fa421: проход решил снять старую задачу, а пока он выгружал заметки, человек
   // удалил ту же заметку. Мутация: не менять updatedAt при переводе задачи — красный.
+  // Дейлик 29.11 (Н-4): все удаления отклонены — это отказ, а не «удаления отправлены».
+  // Мутация: вернуть «drained > 0 || failed > 0» — красный.
+  it('синхронизация выключена, удаление облако отклонило — отказ, без признака «отправлены»', async () => {
+    localStorage.setItem(STORAGE_KEYS.AUTO_SYNC_ENABLED(U), 'false');
+    await StorageService.deleteDocument(U, undefined, CLOUD);
+    cloud.deleteDocument.mockClear();
+    cloud.deleteDocument.mockRejectedValue(new Error('503'));
+    const res = await SyncService.syncPending(U);
+    expect(res.drained).toBe(0);
+    expect(res.failed).toBeGreaterThan(0);
+    expect(res.deletesOnly).toBeUndefined();
+    cloud.deleteDocument.mockResolvedValue(undefined);
+  });
+
   it('синхронизация выключена и удалять нечего — «выключена», без признака удалений (DA-2)', async () => {
     localStorage.setItem(STORAGE_KEYS.AUTO_SYNC_ENABLED(U), 'false');
     const db = await getLocalDb(U);

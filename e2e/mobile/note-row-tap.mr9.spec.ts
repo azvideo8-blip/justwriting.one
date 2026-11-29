@@ -99,3 +99,37 @@ for (const { w, h } of SIZES) {
     });
   });
 }
+
+// Владелец 28.11: «Добавить тег» из листа действий открывал крошечное поле прямо в
+// строке (шрифт < 16 px) — iPhone приближал экран архива. Теперь лист снизу: поле
+// 16 px, «Сохранить» — тег на заметке.
+test.describe('Лист тега на телефоне 390×844', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('«Добавить тег» → лист с полем 16 px → тег на заметке', async ({ page }) => {
+    await zenOff(page);
+    const account = await signInMobile(page, 'tag-sheet-390');
+    const title = 'Запись для тега';
+    await saveNote(page, 'Текст для проверки тега. Раз два три.', title);
+
+    await page.goto('/archive');
+    await openVaultFromBanner(page, account.password);
+    const more = page.getByRole('button', { name: 'Действия с заметкой' }).first();
+    await expect(more).toBeVisible({ timeout: 20_000 });
+    await more.click();
+    const actions = page.getByRole('dialog').filter({ hasText: 'Действия с заметкой' }).first();
+    await expect(actions).toBeVisible({ timeout: 15_000 });
+    await actions.getByRole('button', { name: /^Добавить тег$/ }).click();
+
+    const input = page.getByTestId('tag-sheet-input');
+    await expect(input, 'лист тега не открылся').toBeVisible({ timeout: 10_000 });
+    const fontSize = await input.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(fontSize, `шрифт поля ${fontSize}px — iPhone приблизит экран`).toBeGreaterThanOrEqual(16);
+    await shot(page, 'tag-sheet-390');
+
+    await input.fill('море');
+    await page.getByRole('button', { name: /^Сохранить$/ }).last().click();
+    await expect(input).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByText(/#море/).first(), 'тег не появился на заметке').toBeVisible({ timeout: 10_000 });
+  });
+});

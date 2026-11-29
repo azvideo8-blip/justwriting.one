@@ -316,7 +316,15 @@ export async function deleteArchiveSession(
   session: ArchiveSession,
   userId: string,
   opts?: { skipActivityLog?: boolean }
-): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean }> {
+): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; reason?: 'restored' | 'unreadable' }> {
+  // Дейлик 29.11 (Н-1): «Удалить навсегда» по одной заметке шёл по снимку экрана
+  // корзины — заметку, восстановленную тем временем в соседней вкладке или на
+  // телефоне (забор приносит её сам), удалял навсегда. Правило — здесь, где сходятся
+  // все входы удаления из корзины: перечитать строку, как emptyTrash и авточистка.
+  if (session.trashedAt) {
+    const state = await trashState(session, userId);
+    if (state !== 'trashed') return { cloudSynced: true, derivativesOk: true, applied: false, reason: state };
+  }
   const localId = session._isLocal ? session.id : undefined;
   let cloudId = session._hasCloudCopy ? (session._linkedCloudId || session.id) : undefined;
   // The snapshot above was captured when the confirm dialog opened; a background

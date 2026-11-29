@@ -15,6 +15,7 @@ import { StorageButtons } from './StorageButtons';
 import { useNoteMenu } from './useNoteMenu';
 import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';
 import { MobileRenameSheet } from './MobileRenameSheet';
+import { MobileTagSheet } from './MobileTagSheet';
 import { LabelMark } from './LabelMark';
 import { splitNoteTitle } from './noteTitle';
 import { cn } from '../../../core/utils/utils';
@@ -66,6 +67,9 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
   const [tagInputOpen, setTagInputOpen] = useState(false);
+  // Владелец 28.11: на телефоне — лист, а не крошечное поле в карточке (iPhone приближал экран).
+  const [tagSheetOpen, setTagSheetOpen] = useState(false);
+  const startAddTag = () => (isMobile ? setTagSheetOpen(true) : setTagInputOpen(true));
   const [actionsOpen, setActionsOpen] = useState(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFired = useRef(false);
@@ -87,7 +91,7 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
   const menu = useNoteMenu({
     session, userId, t, labels, onOpen: onClick,
     onRename: () => { void rename(); },
-    onAddTag: () => setTagInputOpen(true),
+    onAddTag: startAddTag,
     onDelete, onLabelChange, onStorageChange,
     aiProcessed, aiLoading, onAIClick, aiExclusionLoading, onAIExclusionClick,
   });
@@ -232,7 +236,7 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
             labels={labels}
             onOpen={onClick}
             onRename={() => { void rename(); }}
-            onAddTag={() => setTagInputOpen(true)}
+            onAddTag={startAddTag}
             onDelete={() => onDelete?.(session)}
             onLabelChange={labelId => onLabelChange?.(session, labelId)}
             onStorageChange={() => onStorageChange?.()}
@@ -241,6 +245,13 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
             {...(onAIClick ? { onAIClick } : {})}
             aiExclusionLoading={!!aiExclusionLoading}
             {...(onAIExclusionClick ? { onAIExclusionClick } : {})}
+          />
+          <MobileTagSheet
+            open={tagSheetOpen}
+            tags={session.tags ?? []}
+            allTags={allTags}
+            onCancel={() => setTagSheetOpen(false)}
+            onSave={tags => { onTagsChange?.(session, tags); setTagSheetOpen(false); }}
           />
           <MobileRenameSheet
             open={renameSheetOpen}

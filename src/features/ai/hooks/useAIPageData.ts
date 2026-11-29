@@ -545,7 +545,11 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   // иначе шапка показывала прежнюю, а следующий ход шёл от её имени. Срабатывает
   // только на смену персоны САМОГО диалога — собственный выбор не откатывает.
   const dialoguePersonaId = activeDialogue?.personaId;
-  const prevDialoguePersonaRef = useRef(dialoguePersonaId);
+  // Случай #30 (30.2): метка «прежней» персоны бралась с первого показа — если разговор
+  // уже загружен к монтированию (вернулись на страницу ИИ), выбор оставался по
+  // умолчанию («группа»): шапка разговора показывала ТА, а ход уходил от группы.
+  // Первое появление персоны разговора — тоже смена.
+  const prevDialoguePersonaRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const prev = prevDialoguePersonaRef.current;
     prevDialoguePersonaRef.current = dialoguePersonaId;

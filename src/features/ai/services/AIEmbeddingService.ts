@@ -98,7 +98,8 @@ export async function saveEmbeddingToCloud(userId: string, emb: AIDocumentEmbedd
   // Заметка снята с облака — вектор остаётся на устройстве. Отказ отдельной
   // меткой: вызывающие не пишут его в журнал и не держат запись в очереди.
   const doc = await (await getLocalDb(userId)).get('documents', emb.documentId);
-  if (!canUploadDerivatives(doc)) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${emb.documentId}`);
+  // Дейлик 29.11 (Н-3): вектор (с кусками текста) скрытой от ИИ заметки — тоже нет.
+  if (!canUploadDerivatives(doc) || (doc && isExcludedFromAI(doc))) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${emb.documentId}`);
   const canonicalId = await resolveCanonicalId(emb);
   if (!canonicalId) {
     // За вектором не стоит заметки: под локальным номером база строку не

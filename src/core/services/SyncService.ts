@@ -295,7 +295,10 @@ export const SyncService = {
       if (!deletesOnly || res.skippedReason) return res;
       // DA-2 (дейлик 27.11, Н-2): «синхронизация выключена» — только когда не ушло
       // ничего. Ушли удаления — это проход, а не отказ: правки ждут включения.
-      return res.drained > 0 || res.failed > 0 ? { ...res, deletesOnly: true } : { ...res, skippedReason: 'sync_disabled' };
+      // Дейлик 29.11 (Н-4): «удаления отправлены» — только если хоть одно ушло; все
+      // отклонены — это отказ (failed), его и называют вызывающие.
+      if (res.drained > 0) return { ...res, deletesOnly: true };
+      return res.failed > 0 ? res : { ...res, skippedReason: 'sync_disabled' };
     } finally {
       _syncInProgress.delete(userId); // [A-08] delete вместо set(false): очищаем Map, а не накапливаем false-записи
     }

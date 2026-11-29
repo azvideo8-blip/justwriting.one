@@ -97,4 +97,27 @@ describe('DA-10: проход фона забирает заметки', () => {
     expect(h.pullNotes).not.toHaveBeenCalled();
     expect(h.checkAndSyncCursor).not.toHaveBeenCalled();
   });
+
+  // Дейлик 29.11 (Н-2): забор ничего не применил (сейф заперт, встал на занятой строке) —
+  // отметку не съедаем, следующий проход заберёт снова. Мутация: ставить отметку всегда — красный.
+  it.each([['сейф заперт', { locked: true }], ['забор встал на занятой строке', { paused: true }]])('%s — следующий проход забирает снова', async (_n, over) => {
+    h.pullNotes.mockResolvedValueOnce({ downloaded: 0, reconciled: 0, ...over });
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(5_100);
+    expect(h.pullNotes).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(120_000 + 5_100);
+    expect(h.pullNotes).toHaveBeenCalledTimes(2);
+  });
+
+  // Ревью 0.11.30: отложенные строки — стойкий хвост, его каждый забор перечитывает сам.
+  // Отметку он не держит, иначе полный забор шёл бы раз в 120 с.
+  // Мутация: вернуть deferred в условие «чисто» — красный.
+  it('отложенные строки отметку не держат — без нового изменения второго забора нет', async () => {
+    h.pullNotes.mockResolvedValue({ downloaded: 0, reconciled: 0, deferred: 1 });
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(5_100);
+    await vi.advanceTimersByTimeAsync(120_000 + 5_100);
+    expect(h.pullNotes).toHaveBeenCalledTimes(1);
+    h.pullNotes.mockResolvedValue({ downloaded: 0, reconciled: 0 });
+  });
 });

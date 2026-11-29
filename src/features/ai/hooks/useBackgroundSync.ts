@@ -103,13 +103,21 @@ export function useBackgroundSync(): void {
           if (isServerCursorAhead(server, localStorage.getItem(seenKey))) {
             const { syncPullByRevEnabled } = await import('../../../core/sync/syncFlags');
             if (await syncPullByRevEnabled(uid) && !SyncService.isRevPullUnavailable(uid)) {
-              await SyncService.pullNotes(uid); // намеренно: фоновый проход — неприменённое оставляет курсор на месте и повторяется по видимости и следующему изменению, сбои пишет сам забор
+              const res = await SyncService.pullNotes(uid); // намеренно: skipped/corrupted — уже применённое (пропуск своих, нечитаемые версии названы самим забором), отметку не держат
+              // Дейлик 29.11 (Н-2): отметка «увидена» — только на чистом заборе, как у
+              // checkAndSyncCursor: сейф заперт, забор встал на занятой строке или не
+              // применил — следующий проход заберёт снова. Отложенные (deferred) отметку
+              // не держат: это накопленный хвост стойко нечитаемых строк, каждый забор
+              // перечитывает его сам, а иначе одна такая строка гоняла бы полный забор
+              // раз в 120 с (ревью 0.11.30).
+              const clean = !res.locked && !res.paused && (res.failed ?? 0) === 0;
+              if (server && clean) localStorage.setItem(seenKey, server);
             } else {
               const { checkAndSyncCursor } = await import('../../../core/sync/changeCursor');
+              // Свою отметку здесь не ставим: у checkAndSyncCursor свой курсор, и он
+              // сам не двигает его на неполном проходе — следующий проход повторит.
               await checkAndSyncCursor(uid);
             }
-            // Забор не бросил — эта отметка увидена. Бросил — повтор следующим проходом.
-            if (server) localStorage.setItem(seenKey, server);
           }
         } catch (e) {
           reportError(e, { action: 'backgroundSync_pullNotes' });

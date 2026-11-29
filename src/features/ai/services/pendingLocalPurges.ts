@@ -29,6 +29,8 @@ export interface PendingLocalPurge {
   attempts?: number;
   /** После потолка попыток — не раньше этого времени. */
   nextAt?: number;
+  /** Ревью 0.11.30: когда уборка портрета не удалась. Портрет новее — собран заново, повтор его не трогает. */
+  portraitSince?: number;
 }
 
 const optBool = (v: unknown) => v === undefined || typeof v === 'boolean';
@@ -39,7 +41,8 @@ function isLocalPurgeRow(v: unknown): v is PendingLocalPurge {
     && typeof o.uid === 'string' && typeof o.documentId === 'string'
     && optBool(o.digest) && optBool(o.facets) && optBool(o.portrait) && optBool(o.assume)
     && (o.attempts === undefined || typeof o.attempts === 'number')
-    && (o.nextAt === undefined || typeof o.nextAt === 'number');
+    && (o.nextAt === undefined || typeof o.nextAt === 'number')
+    && (o.portraitSince === undefined || typeof o.portraitSince === 'number');
 }
 
 // «не прочитан» ≠ «пуст»: `null` — журнал нечитаем, его не переписываем.
@@ -74,6 +77,7 @@ export function persistPendingLocalPurge(uid: string, documentId: string, purge?
     assume: purge?.hadDerivatives === true || prev?.assume === true,
     attempts: prev?.attempts ?? 0,
   };
+  if (row.portrait) row.portraitSince = prev?.portraitSince ?? Date.now();
   write(uid, [...list.filter(d => d.documentId !== documentId), row], 'persistPendingLocalPurge');
 }
 
@@ -124,6 +128,7 @@ export async function retryPendingLocalPurges(uid: string, now = Date.now()): Pr
       const r = await purgeNoteDerivatives(item.documentId, uid, {
         assumeDerivatives: item.assume === true,
         only: { digest: item.digest === true, facets: item.facets === true, portrait: item.portrait === true },
+        ...(item.portraitSince !== undefined ? { portraitSince: item.portraitSince } : {}),
       });
       const still = { digest: r.digestFailed, facets: r.facetsFailed, portrait: r.portraitFailed };
       if (!still.digest && !still.facets && !still.portrait) {
@@ -139,7 +144,13 @@ export async function retryPendingLocalPurges(uid: string, now = Date.now()): Pr
       const current = readPendingLocalPurges(uid);
       if (current !== null) {
         write(uid, current.map(d => (d.documentId === item.documentId
-          ? { ...d, ...still, attempts, ...(slow ? { nextAt: now + LOCAL_PURGE_SLOW_RETRY_MS } : {}) }
+          ? {
+            ...d, ...still, attempts, ...(slow ? { nextAt: now + LOCAL_PURGE_SLOW_RETRY_MS } : {}),
+            // Ревью 0.11.30: этот проход дочищал дайджест/грани, а портрет не убрался.
+            // Портрет, собранный до этой минуты, мог взять дайджест скрытой заметки —
+            // отметку «с какого времени портрет чистый» двигаем сюда.
+            ...(still.portrait && (item.digest === true || item.facets === true) ? { portraitSince: Date.now() } : {}),
+          }
           : d)), 'retryPendingLocalPurges');
       }
       if (slow) res.slowed++;

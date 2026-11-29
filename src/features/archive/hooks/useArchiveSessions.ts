@@ -161,6 +161,16 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   const handlePermanentDeleteSession = async (s: ArchiveSession) => {
     try {
       const res = await withBusyNotice(deleteArchiveSession(s, userId));
+      if (res.reason === 'restored') {
+        // Дейлик 29.11 (Н-1): заметку тем временем восстановили — она жива, уходит из корзины.
+        setSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x)));
+        showToast(t('archive_delete_restored_meanwhile'), 'info');
+        return;
+      }
+      if (res.reason === 'unreadable') {
+        showToast(t('error_delete_failed'), 'error');
+        return;
+      }
       if (!res.applied) {
         showToast(t('delete_not_applied_uploading'), 'warning');
         return;

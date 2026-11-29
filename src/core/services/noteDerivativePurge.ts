@@ -4,6 +4,8 @@ import { invalidatePortrait } from '../ai/portraitEpoch';
 import { LocalStoreSyncService } from './LocalStoreSyncService';
 import { writeFacetStore } from './facetLock';
 import { reportError } from '../../shared/errors/reportError';
+import { DataProvider } from '../data';
+import { getCurrentUser } from '../auth';
 
 /**
  * AP-3: производные профиля, которые пересказывают заметку дословно.
@@ -29,7 +31,7 @@ export async function purgeNoteDerivatives(
    *  и «производных нет» тут — не ответ. assumeDerivatives — только если первая
    *  попытка их нашла; only — переделать лишь упавшие части (ревью 0.11.24:
    *  иначе портрет стирался бы на каждом проходе, пока падает другая часть). */
-  opts?: { assumeDerivatives?: boolean; only?: { digest?: boolean; facets?: boolean; portrait?: boolean } },
+  opts?: { assumeDerivatives?: boolean; only?: { digest?: boolean; facets?: boolean; portrait?: boolean }; portraitSince?: number },
 ): Promise<PurgeDerivativesResult> {
   const db = await getLocalDb(ownerId);
   const result: PurgeDerivativesResult = { digestFailed: false, facetsFailed: false, portraitFailed: false, hadDerivatives: false };
@@ -125,7 +127,18 @@ export async function purgeNoteDerivatives(
 
   // Портрет — если у заметки были производные (разбор, хронология, грань): он мог
   // быть собран по сводкам, даже если заметка не попала ни в одну грань.
-  if (part('portrait') && hadDerivatives) try {
+  // Ревью 0.11.30: повтор (EX-1) не трогает портрет, собранный заново после
+  // неудачной уборки: он новее отметки отказа, собран без скрытой заметки, а облако
+  // получило его со своей записью. Без отметки или старше — убираем, как раньше.
+  const since = opts?.portraitSince;
+  const stored = since !== undefined ? await db.get('aiPortrait', 'singleton').catch(() => undefined) : undefined;
+  // Проверка безопасности: собранный заново портрет мог взять дайджест или грани
+  // скрытой заметки, если их уборка ещё ждала повтора, — не трогаем его, только
+  // когда все остальные части уже убраны (не в повторе и не упали в этом проходе).
+  const othersClean = opts?.only?.digest !== true && opts?.only?.facets !== true
+    && !result.digestFailed && !result.facetsFailed;
+  const regenerated = since !== undefined && othersClean && (stored?.updatedAt ?? 0) > since;
+  if (part('portrait') && hadDerivatives && !regenerated) try {
     invalidatePortrait();
     await db.delete('aiPortrait', 'singleton');
     LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton');
@@ -137,6 +150,12 @@ export async function purgeNoteDerivatives(
         }
       }
     }
+    // Ревью 0.11.30: облачная колонка users.ai_portrait оставалась, и getPortrait
+    // брал её, когда своего портрета нет, — вывод по скрытой заметке возвращался в
+    // ход чата (и на других устройствах). Облако — последним: его отказ не должен
+    // оставлять локальную копию. Сбой — портрет в повтор (EX-1).
+    const uid = ownerId ?? getCurrentUser()?.uid;
+    if (uid && !uid.startsWith('guest')) await DataProvider.updateProfile(uid, { aiPortrait: null });
   } catch (e) {
     result.portraitFailed = true;
     reportError(e, { action: 'purgeNoteDerivatives_portrait', noteId });

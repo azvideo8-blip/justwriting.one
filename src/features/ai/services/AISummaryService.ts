@@ -42,7 +42,11 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
   const db = await getLocalDb(userId);
   const docId = summary.documentId || (summary as unknown as { id?: string }).id;
   const doc = docId ? await db.get('documents', docId) : undefined;
-  if (!canUploadDerivatives(doc)) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${docId}`);
+  // Дейлик 29.11 (Н-3): сводка скрытой от ИИ заметки в облако не уходит ни одним
+  // входом (ручная «Синхронизировать данные ИИ» её выгружала). Та же метка, что у
+  // снятой с облака: вызывающие не журналят и не держат в очереди. Строки нет —
+  // не отказ (второе устройство с облачной заметкой выгружает как раньше).
+  if (!canUploadDerivatives(doc) || (doc && isExcludedFromAI(doc))) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${docId}`);
   // Старые строки писались до появления documentUuid — постоянный номер
   // берём у самой заметки и запоминаем, чтобы следующий проход не искал заново.
   if (!summary.documentUuid && doc?.uuid) await db.put('aiSummaries', { ...summary, documentUuid: doc.uuid });

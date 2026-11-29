@@ -22,6 +22,7 @@ import { usePanelHistory } from '../../../shared/hooks/usePanelHistory';
 import { readingTimeMinutes } from '../../../shared/utils/readingTime';
 import { isBlankTitle } from '../../../shared/utils/titleUtils';
 import { MobileRenameSheet } from './MobileRenameSheet';
+import { MobileTagSheet } from './MobileTagSheet';
 import { splitNoteTitle } from './noteTitle';
 import { getDateLocale, toDate } from '../../../core/utils/dateUtils';
 import { getCurrentUser } from '../../../core/auth';
@@ -91,6 +92,8 @@ export function MobileNoteReader({
   const [infoOpen, setInfoOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [tagAdding, setTagAdding] = useState(false);
+  // Владелец 28.11: «Добавить тег» из меню — свой лист с полем 16 px, а не поле в «Инфо».
+  const [tagSheetOpen, setTagSheetOpen] = useState(false);
   const [exclusionBusy, setExclusionBusy] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [creatingLabel, setCreatingLabel] = useState(false);
@@ -473,7 +476,7 @@ export function MobileNoteReader({
             if (onTitleChange) setRenameOpen(true);
             else onContinue(session);
           }}
-          onAddTag={() => { setInfoOpen(true); setTagAdding(true); }}
+          onAddTag={() => setTagSheetOpen(true)}
           aiProcessed={!!summary}
           aiLoading={!!analyzing}
           onAIClick={summary ? onClearAnalysis : onAnalyze}
@@ -485,6 +488,13 @@ export function MobileNoteReader({
         />
 
 
+        <MobileTagSheet
+          open={tagSheetOpen}
+          tags={session.tags ?? []}
+          allTags={allTags}
+          onCancel={() => setTagSheetOpen(false)}
+          onSave={tags => { onTagsChange?.(session, tags); setTagSheetOpen(false); }}
+        />
         <MobileRenameSheet
           open={renameOpen}
           initialTitle={isBlankTitle(session.title) ? '' : (session.title ?? '')}

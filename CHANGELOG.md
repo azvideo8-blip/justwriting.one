@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.30 — 2026-11-29
+
+- **[RU]** «Удалить навсегда» в корзине больше не удаляет заметку, которую тем временем восстановили в другой вкладке или на другом устройстве.
+- **[EN]** “Delete forever” in the trash no longer deletes a note that was restored meanwhile in another tab or on another device.
+- **[RU]** Если посреди разговора скрыть заметку от ИИ, собеседник больше не опирается на выводы по ней — ни в «наблюдении», ни в портрете.
+- **[EN]** If you hide a note from AI mid-conversation, the companion no longer relies on conclusions drawn from it — neither in its observation nor in your portrait.
+- **[RU]** Проверка цитат: выдуманная цитата в заголовке больше не уносит соседнюю фразу из вашей записи, а цитата с подменённым «его»/«её» больше не выдаётся за ваши слова.
+- **[EN]** Quote checking: a made-up quote in a heading no longer takes a neighbouring sentence from your note with it, and a quote with a swapped “him”/“her” is no longer presented as your words.
+- **[RU]** На телефоне тег добавляется в отдельном окне снизу — экран архива больше не приближается.
+- **[EN]** On the phone a tag is added in a separate sheet at the bottom — the archive screen no longer zooms in.
+- **[RU]** Открытый разговор отвечает голосом собеседника из его шапки — раньше при первом открытии мог отвечать собеседник по умолчанию.
+- **[EN]** An opened conversation now answers in the voice of the companion shown in its header — before, on first open the default companion could answer instead.
+- **[RU]** Если поиск похожих записей не удался из-за сбоя связи, собеседник говорит о сбое, а не что таких записей нет.
+- **[EN]** If the search for related notes fails because of a connection error, the companion now says so instead of claiming there are no such notes.
+- **[RU]** Исправлены мелкие недоработки.
+- **[EN]** Minor fixes.
+
 ## 0.11.29 — 2026-11-27
 
 - **[RU]** Название, теги и метка, изменённые при продолжении заметки в окне «Завершить», теперь доходят до других устройств — раньше оставались только там, где их поменяли.

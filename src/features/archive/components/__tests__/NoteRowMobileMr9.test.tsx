@@ -68,12 +68,22 @@ describe('MR-9: мобильный ряд заметки', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
-  it('«Добавить тег» из листа возвращает чипсы: правка тегов остаётся доступной', () => {
-    renderRow();
+  // Владелец 28.11: «Добавить тег» на телефоне открывал крошечное поле в строке — iPhone
+  // приближал экран. Теперь лист с полем 16 px и подсказками; сохранение добавляет тег.
+  // Мутация: оставить на телефоне поле в строке — красный.
+  it('«Добавить тег» из листа открывает лист тега: поле 16 px, подсказка и сохранение добавляют тег', async () => {
+    const onTagsChange = vi.fn();
+    render(<NoteRow session={session} onOpen={vi.fn()} t={(k: string) => k} language="ru" userId="user_1" onTagsChange={onTagsChange} onDelete={vi.fn()} allTags={['глина', 'семья', 'море']} />);
     fireEvent.click(screen.getByRole('button', { name: 'archive_note_actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'archive_add_tag_aria' }));
-    // Лист закрылся, ввод тега открылся — чипсы появились только на время ввода.
-    expect(screen.getAllByRole('button', { name: 'archive_tag_remove' })).toHaveLength(2);
+    const input = await screen.findByTestId('tag-sheet-input');
+    expect(input.className).toContain('text-[16px]');
+    // Свои теги заметки в подсказках не повторяются.
+    const sug = screen.getByTestId('tag-sheet-suggestions');
+    expect(sug.textContent).toBe('#море');
+    fireEvent.change(input, { target: { value: '#Новый' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common_save' }));
+    expect(onTagsChange).toHaveBeenCalledWith(session, ['глина', 'семья', 'Новый']);
   });
 });
 

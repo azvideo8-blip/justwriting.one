@@ -1,0 +1,109 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+
+// Ворота «разрушающее удаление» (владелец 29.11, после дейлика 29.11 Н-1): правило
+// «перечитай строку перед удалением навсегда» стояло в «Очистить корзину» и
+// авточистке, а одиночное «Удалить навсегда» шло мимо. Каждый файл, который зовёт
+// стирающий примитив, — строкой в DELETERS с причиной: почему здесь можно и где
+// перечитывается состояние. Новый файл — красный, пока причина не вписана; протухшая
+// строка — красная. Как и ворота вызовов модели (aiCallVisibilityGate), это проверка
+// по файлу: поведение держат тесты мест (archiveTrash, lostSessionWipeOffer и др.).
+// Мутация: позвать StorageService.deleteDocument из нового файла — красный.
+
+const SRC = join(process.cwd(), 'src');
+const toPosix = (p: string) => p.split(sep).join('/');
+const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
+/** Примитивы, после которых заметки (или всей базы аккаунта) больше нет. */
+// Ревью 0.11.30: и форма через хранилище транзакции — objectStore('documents').delete(…), docStore.delete(…).
+const DELETE_CALL = /\b(?:StorageService|LocalDocumentService|LocalStorageService|DocumentService|DataProvider)\.deleteDocument\s*\(|\.delete\(\s*['"]documents['"]|objectStore\(\s*['"]documents['"]\s*\)\.delete\s*\(|\bdocStore\.delete\s*\(|\bdeleteLocalDatabase\s*\(|\bwipeDeviceDataForUid\s*\(/;
+
+interface SourceFile { path: string; text: string }
+
+export function evaluateDeleteGate(files: readonly SourceFile[], deleters: Readonly<Record<string, string>>): string[] {
+  const findings: string[] = [];
+  const seen = new Set<string>();
+  for (const f of files) {
+    if (!DELETE_CALL.test(stripComments(f.text))) continue;
+    seen.add(f.path);
+    const reason = deleters[f.path];
+    if (reason === undefined) findings.push(`${f.path}: стирающий вызов вне DELETERS — удаляй через deleteArchiveSession/StorageService.deleteDocument или впиши файл с причиной`);
+    else if (reason.trim() === '') findings.push(`${f.path}: строка DELETERS без причины`);
+  }
+  for (const path of Object.keys(deleters)) {
+    if (!seen.has(path)) findings.push(`${path}: в DELETERS, но ничего не стирает — убери строку`);
+  }
+  return findings;
+}
+
+/** Все места, которые стирают навсегда. Входы интерфейса — через общие точки. */
+const DELETERS: Readonly<Record<string, string>> = {
+  'src/core/storage/localDb.ts':
+    'ядро базы: deleteLocalDatabase и уборка после удаления аккаунта (processPendingPurges, по метке после подтверждения сервера)',
+  'src/core/services/LocalDocumentService.ts':
+    'локальный примитив удаления строки (docStore.delete) вместе с задачей удаления в облаке; зовётся из LocalStorageService',
+  'src/features/auth/services/localDataInventory.ts':
+    'clearOtherUserData: строки ЧУЖИХ аккаунтов на этом устройстве, по guestId; свои не трогает',
+  'src/features/auth/services/migrateDocuments.ts':
+    'перенос гостевых заметок в аккаунт: строка гостя удаляется только после подтверждённой записи в базу аккаунта (AG-5)',
+  'src/core/services/LocalStorageService.ts':
+    'обёртка локального удаления; зовётся только из StorageService и отката копии в CloudSyncService',
+  'src/core/services/StorageService.ts':
+    'общая точка удаления заметки: замок строки, отложенное удаление в облаке (PR-1), уборка производных',
+  'src/core/services/DocumentService.ts':
+    'облачный примитив; зовут StorageService/CloudSyncService и админский DatabaseExplorer',
+  'src/core/services/CloudSyncService.ts':
+    'откат только что скачанной копии при принятом посреди скачивания удалении; дренаж отложенного удаления',
+  'src/features/archive/services/archiveCrud.ts':
+    'deleteArchiveSession — все входы удаления из корзины; перечитывает строку (trashState) перед удалением (дейлик 29.11 Н-1)',
+  'src/features/writing/services/SessionDeleteService.ts':
+    'удаление заметки с экрана письма — через StorageService.deleteDocument',
+  'src/features/auth/services/AuthService.ts':
+    'выход со стиранием и удаление аккаунта: метка до стирания, отказ — LocalWipeFailedError, следующий старт доделывает',
+  'src/features/auth/services/lostSessionWipe.ts':
+    'стирание после обрыва сессии: подтверждение человека, проверка входа до и после, ключ возвращается на отказе (DA-3)',
+  'src/features/ai/components/DatabaseExplorer.tsx':
+    'админский обозреватель облачной базы: удаление строки по явному нажатию админа с подтверждением',
+};
+
+function walk(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) {
+      if (name === 'node_modules' || name === '__tests__') continue;
+      out.push(...walk(p));
+    } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.(ts|tsx)$/.test(name)) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+function loadSources(): SourceFile[] {
+  return walk(SRC)
+    .map(p => ({ path: toPosix(relative(process.cwd(), p)), text: readFileSync(p, 'utf8') }))
+    .filter(f => !f.path.startsWith('src/test/') && !f.path.startsWith('src/testing/'));
+}
+
+describe('ворота «разрушающее удаление»: каждый стирающий вызов — в DELETERS с причиной', () => {
+  const files = loadSources();
+
+  it('гейт не слепой: стирающих мест больше пяти', () => {
+    expect(files.filter(f => DELETE_CALL.test(stripComments(f.text))).length).toBeGreaterThan(5);
+  });
+
+  it('в репозитории нет стирающих вызовов вне DELETERS и протухших строк', () => {
+    expect(evaluateDeleteGate(files, DELETERS)).toEqual([]);
+  });
+
+  it('самопроверка: новый вход — находка; пустая причина и протухшая строка — находки; комментарий не считается', () => {
+    expect(evaluateDeleteGate([{ path: 'src/x.tsx', text: 'await StorageService.deleteDocument(uid, id);' }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: "await db.delete('documents', id);" }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: "await tx.objectStore('documents').delete(id);" }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'await wipeDeviceDataForUid(uid);' }], { 'src/x.ts': ' ' })).toEqual(['src/x.ts: строка DELETERS без причины']);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'const a = 1;' }], { 'src/x.ts': 'причина' })).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: '// StorageService.deleteDocument(uid, id)\nconst a = 1;' }], {})).toEqual([]);
+  });
+});

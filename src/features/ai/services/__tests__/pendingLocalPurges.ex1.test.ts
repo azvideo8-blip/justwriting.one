@@ -32,6 +32,8 @@ vi.mock('../../../../core/data', () => ({
     getUserSummaries: vi.fn().mockResolvedValue([]),
     getLocalStoreRecords: vi.fn().mockResolvedValue([]),
     getPublicDocSummaries: vi.fn().mockResolvedValue([]),
+    // Ревью 0.11.30: уборка портрета чистит и облачную колонку.
+    updateProfile: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

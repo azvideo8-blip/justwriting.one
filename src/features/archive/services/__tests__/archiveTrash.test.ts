@@ -266,3 +266,31 @@ describe('DA-6: корзина перечитывает строку перед 
     vi.mocked(LocalDocumentService.getDocument).mockResolvedValue({ id: 'x', trashedAt: 1 } as never);
   });
 });
+
+// Дейлик 29.11 (Н-1): одиночное «Удалить навсегда» шло по снимку корзины и удаляло
+// восстановленную тем временем заметку. Мутация: снять перечитку в deleteArchiveSession — красный.
+describe('Н-1: одиночное удаление из корзины перечитывает строку', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('заметку восстановили — не удаляется, причина «restored»', async () => {
+    const { LocalDocumentService } = await import('../../../../core/services/LocalDocumentService');
+    vi.mocked(LocalDocumentService.getDocument).mockResolvedValueOnce({ id: 's1' } as never);
+    const res = await deleteArchiveSession(makeSession({ id: 's1', trashedAt: 1 } as never), 'u_test_1');
+    expect(res).toMatchObject({ applied: false, reason: 'restored' });
+    expect(StorageService.deleteDocument).not.toHaveBeenCalled();
+  });
+
+  it('строка не прочиталась — не удаляется, причина «unreadable»', async () => {
+    const { LocalDocumentService } = await import('../../../../core/services/LocalDocumentService');
+    vi.mocked(LocalDocumentService.getDocument).mockRejectedValueOnce(new Error('IDB'));
+    const res = await deleteArchiveSession(makeSession({ id: 's1', trashedAt: 1 } as never), 'u_test_1');
+    expect(res).toMatchObject({ applied: false, reason: 'unreadable' });
+    expect(StorageService.deleteDocument).not.toHaveBeenCalled();
+  });
+
+  it('контроль: заметка в корзине — удаляется', async () => {
+    const res = await deleteArchiveSession(makeSession({ id: 's1', trashedAt: 1 } as never), 'u_test_1');
+    expect(res.applied).toBe(true);
+    expect(StorageService.deleteDocument).toHaveBeenCalled();
+  });
+});
