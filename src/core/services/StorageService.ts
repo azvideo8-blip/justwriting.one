@@ -171,9 +171,32 @@ export const StorageService = {
     return _lockManager.acquire(localDocumentId, () => CloudSyncService.addCloudCopy(userId, localDocumentId));
   },
 
-  async removeLocalCopy(localDocumentId: string): Promise<boolean> {
-    return LocalStorageService.deleteDocument(localDocumentId);
+  /**
+   * Дейлик 30.11 (Н-1): локальная копия убирается, только если облако её догнало.
+   * Правки в очереди или заметка выше лимита облака — в облаке старая версия, и
+   * «останется облачная» значило бы «правки пропадут». Решение по свежему чтению
+   * очереди и строки, а не по снимку архива; сбой чтения — исключение, не «можно».
+   */
+  async removeLocalCopy(localDocumentId: string, userId?: string): Promise<{ removed: boolean; derivativesOk: boolean; refused?: 'local_ahead' | 'too_large' }> {
+    // Ревью 0.11.31: проверка и удаление — под замком заметки, как у deleteDocument.
+    // Идущая выгрузка (syncVersionToCloud) держит только замок, задачи в очереди нет;
+    // занятый замок = «облако ещё не догнало», отказ, а не ожидание.
+    const res = await withDocumentLock(localDocumentId, async () => {
+      const db = await getLocalDb(userId);
+      const doc = await db.get('documents', localDocumentId);
+      if (doc?.isTooLargeForSync === true) return { removed: false, derivativesOk: true, refused: 'too_large' as const };
+      const queue = await db.getAll('syncQueue');
+      const queued = queue.some(t => t.documentId === localDocumentId && t.type !== 'delete' && !t.id.startsWith('lock_cloud_'));
+      // Отставание без задачи (вкладка упала между сохранением и постановкой) — та же
+      // мера, что у countUnsyncedLocalData и сверки CloudSyncService.
+      const behind = doc?.lastSyncedCloudVersion !== undefined && (doc.currentVersion ?? 0) > doc.lastSyncedCloudVersion;
+      if (queued || behind) return { removed: false, derivativesOk: true, refused: 'local_ahead' as const };
+      const derivativesOk = await LocalStorageService.deleteDocument(localDocumentId, userId);
+      return { removed: true, derivativesOk };
+    }, { queueOnHeld: false, onLockHeld: () => null, ...(userId ? { ownerId: userId } : {}) });
+    return res ?? { removed: false, derivativesOk: true, refused: 'local_ahead' };
   },
+
 
   async removeCloudCopy(userId: string, cloudDocumentId: string, localDocumentId?: string): Promise<void> {
     return CloudSyncService.removeCloudCopy(userId, cloudDocumentId, localDocumentId);

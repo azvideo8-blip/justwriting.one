@@ -235,7 +235,27 @@ export const LocalDocumentService = {
     //   строки уже не было и uuid прочитать неоткуда.
     const skipCloud = !cloud?.remove || (Boolean(doc) && !targetCloudId);
     const effectiveOwner = ownerId ?? doc?.guestId;
+    // Дейлик 30.11 (Н-2): облачная копия остаётся — заметка жива, и её разборы,
+    // разговоры, портрет и дайджест нужны ей и другим устройствам. Убираются только
+    // локальные строки самой заметки; общая уборка (облачный портрет, журнал
+    // облачных удалений, надгробия разговоров) здесь не идёт.
+    if (!cloud?.remove) return LocalDocumentService.dropLocalNoteDerivatives(id, effectiveOwner);
     return LocalDocumentService.cascadeDeleteAIDerivatives(id, targetCloudId, effectiveOwner, skipCloud);
+  },
+
+  /** Только локальные сводка, вектор и хронология заметки, чья облачная копия остаётся. */
+  async dropLocalNoteDerivatives(documentId: string, ownerId?: string): Promise<boolean> {
+    let ok = true;
+    try {
+      const db = await getLocalDb(ownerId);
+      await Promise.all(['aiSummaries', 'aiEmbeddings', 'aiTimeline'].map(store =>
+        db.delete(store as 'aiSummaries', documentId).catch(() => { ok = false; })));
+      invalidateEmbeddingIndexCache();
+    } catch (e) {
+      reportError(e, { action: 'dropLocalNoteDerivatives', documentId });
+      return false;
+    }
+    return ok;
   },
 
   /**

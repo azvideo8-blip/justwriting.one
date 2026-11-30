@@ -68,6 +68,8 @@ export const settingsTranslations: Translations = {
   settings_storage_warning_unprotected: { ru: 'Хранилище не защищено от очистки браузером (например, в Safari при редких визитах), а облачная синхронизация выключена. Рекомендуем включить синхронизацию или регулярно делать выгрузку архива.', en: 'Storage is not protected from browser auto-cleanup (e.g. in Safari after inactivity), and cloud sync is disabled. We recommend enabling sync or making regular backups.' },
 
   storage_remove_local: { ru: 'Удалить локальную копию', en: 'Remove local copy' },
+  storage_remove_local_unsynced: { ru: 'В облаке нет последних правок этой заметки — локальную копию сейчас убирать нельзя, иначе правки пропадут. Сначала синхронизируйте.', en: 'The cloud does not have the latest edits of this note — removing the local copy now would lose them. Sync first.' },
+  storage_remove_local_too_large: { ru: 'Заметка больше лимита облака, и в облаке её старая версия — локальную копию убирать нельзя, иначе последние правки пропадут.', en: 'This note is over the cloud limit and the cloud has an older version — removing the local copy would lose the latest edits.' },
   storage_remove_cloud: { ru: 'Удалить облачную копию', en: 'Remove cloud copy' },
   storage_upload_to_cloud: { ru: 'Загрузить на облако', en: 'Upload to cloud' },
   // DC-A3: в меню строки это действие, а не подпись к пиктограмме.

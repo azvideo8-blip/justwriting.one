@@ -231,4 +231,14 @@ describe('DC-A3 sectionsToMenuEntries', () => {
     expect(kinds[kinds.length - 1]).toBe('item');
     expect(kinds.filter(k => k === 'separator').length).toBe(3);
   });
+
+  // Дейлик 30.11 (Н-1): мутация — снять !isUnsynced && !isTooLarge у removeLocal — красный.
+  it.each([
+    ['правки в очереди', { hasPendingSync: true }],
+    ['заметка выше лимита облака', { isTooLargeForSync: true }],
+  ])('%s — «убрать локальную копию» не предлагается', (_n, over) => {
+    const sections = buildNoteActions({ ...base, doc: { localId: 'l1', cloudId: 'c1', hasLocal: true, hasCloud: true, ...over }, storage: storage() });
+    expect(ids(sections)).not.toContain('removeLocal');
+  });
 });
+

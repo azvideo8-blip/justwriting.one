@@ -185,6 +185,11 @@ export function useNoteStorageActions({
       return;
     }
     if (!doc.hasLocal) return;
+    // Дейлик 30.11 (Н-1): иконка диска (StorageButtons) зовёт сюда мимо списка действий.
+    if (doc.hasCloud && (doc.hasPendingSync || isTooLarge)) {
+      showToast(t(isTooLarge ? 'storage_remove_local_too_large' : 'storage_remove_local_unsynced'), 'warning');
+      return;
+    }
     setConfirmState(doc.hasLocal && !doc.hasCloud ? 'delete-local-only' : 'delete-local');
   };
 
@@ -229,12 +234,10 @@ export function useNoteStorageActions({
           break;
         }
         case 'delete-local': {
-          const ok = await StorageService.removeLocalCopy(doc.localId!);
-          if (ok) {
-            showToast(t('storage_deleted_local'), 'success');
-          } else {
-            showToast(t('error_generic_action'), 'error');
-          }
+          const res = await StorageService.removeLocalCopy(doc.localId!, userId);
+          if (res.refused) showToast(t(res.refused === 'too_large' ? 'storage_remove_local_too_large' : 'storage_remove_local_unsynced'), 'warning');
+          else if (res.derivativesOk) showToast(t('storage_deleted_local'), 'success');
+          else showToast(t('error_generic_action'), 'error');
           break;
         }
         case 'delete-cloud':

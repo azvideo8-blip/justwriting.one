@@ -49,7 +49,7 @@ describe('M-4: каскад удаления заметки оставляет �
     await db.put('aiDialogues', dialogue as never);
     await db.put('aiChatMemory', { id: 'mem_9', sourceDialogueId: 'dlg_9', text: 'наблюдение' } as never);
 
-    await LocalDocumentService.deleteDocument('local_9', 'u_m4');
+    await LocalDocumentService.deleteDocument('local_9', 'u_m4', { remove: true });
 
     const after = (await db.get('aiDialogues', 'dlg_9')) as AIDialogue | undefined;
     expect(after, 'диалог стёрт вместо надгробия — облачная копия переживёт удаление').toBeDefined();
@@ -75,7 +75,7 @@ describe('M-4: каскад удаления заметки оставляет �
       createdAt: 1, updatedAt: 2, messages: [{ id: 'm2', role: 'user', content: 'В', createdAt: 1 }],
     } as never);
 
-    await LocalDocumentService.deleteDocument('local_a', 'u_m4');
+    await LocalDocumentService.deleteDocument('local_a', 'u_m4', { remove: true });
 
     const untouched = (await db.get('aiDialogues', 'dlg_b')) as AIDialogue;
     expect(untouched.deletedAt).toBeUndefined();

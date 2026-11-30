@@ -146,7 +146,9 @@ export function buildNoteActions(input: NoteActionsInput): NoteMenuSection[] {
   if ((canUpload || isUnsynced) && !storage.uploading) {
     action('upload', 'storage', isUnsynced ? t('storage_sync_now') : t('storage_upload_to_cloud'), Cloud, storage.requestCloud);
   }
-  if (doc.hasLocal && doc.hasCloud) {
+  // Дейлик 30.11 (Н-1): правки не в облаке (или заметка выше его лимита) — убрать
+  // локальную копию значит их потерять; то же правило, что у removeCloud ниже.
+  if (doc.hasLocal && doc.hasCloud && !isUnsynced && !isTooLarge) {
     action('removeLocal', 'storage', t('storage_remove_local'), HardDrive, storage.requestLocal);
   }
   if (doc.hasCloud && !isUnsynced) {

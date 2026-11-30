@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.31 — 2026-11-30
+
+- **[RU]** «Удалить локальную копию» больше не стирает правки, которые ещё не дошли до облака: пока облако не догнало заметку, кнопки нет, а иконка объясняет почему.
+- **[EN]** “Remove local copy” no longer erases edits that have not reached the cloud yet: until the cloud catches up with the note, the button is hidden and the icon explains why.
+- **[RU]** Удаление локальной копии заметки больше не стирает ваш портрет, разговоры и обзоры месяца на других устройствах.
+- **[EN]** Removing a note’s local copy no longer erases your portrait, conversations and monthly overviews on your other devices.
+- **[RU]** Предложение стереть данные после оборвавшейся сессии больше не пропадает, если браузер не дал проверить базу.
+- **[EN]** The offer to erase data after a dropped session no longer disappears when the browser could not check the local database.
+
 ## 0.11.30 — 2026-11-29
 
 - **[RU]** «Удалить навсегда» в корзине больше не удаляет заметку, которую тем временем восстановили в другой вкладке или на другом устройстве.

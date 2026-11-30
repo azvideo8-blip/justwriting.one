@@ -1131,12 +1131,14 @@ export async function hasLocalDatabase(customUid: string): Promise<boolean> {
   if (typeof indexedDB.databases === 'function') {
     return (await indexedDB.databases()).some(d => d.name === name);
   }
-  return new Promise<boolean>(resolve => {
+  // Дейлик 30.11 (Н-3): «не прочиталось» — исключение, а не «базы нет»
+  // (indexedDB.databases() бросает само; здесь — reject на ошибке открытия).
+  return new Promise<boolean>((resolve, reject) => {
     let existed = true;
     const req = indexedDB.open(name);
     req.onupgradeneeded = () => { existed = false; };
     req.onblocked = () => resolve(true);
-    req.onerror = () => resolve(false);
+    req.onerror = () => reject(req.error ?? new Error('hasLocalDatabase: open failed'));
     req.onsuccess = () => {
       req.result.close();
       if (!existed) void indexedDB.deleteDatabase(name);

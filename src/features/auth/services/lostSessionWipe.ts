@@ -79,7 +79,17 @@ export async function offerLostSessionWipe(showToast: ShowToast, t: Translate, c
     return;
   }
 
-  if (!(await hasLocalDatabase(lostUid))) return;
+  // Дейлик 30.11 (Н-3): проверка базы не прочиталась (приватное окно, движок без
+  // indexedDB.databases) — это не «базы нет»: ключ возвращается, спросим снова.
+  let present: boolean;
+  try {
+    present = await hasLocalDatabase(lostUid);
+  } catch (e) {
+    reportError(e, { action: 'lost_session_wipe_has_db' }, 'warning');
+    rearm();
+    return;
+  }
+  if (!present) return;
 
   // Ревью DA-3: вошли другим аккаунтом — предложение ждёт выхода молча, без тоста
   // на каждой загрузке; тем же — база снова его, предложение снимается.

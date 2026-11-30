@@ -247,17 +247,17 @@ describe('DC-A3 useNoteStorageActions: удаление копий', () => {
   });
 
   it('_removeLocalCopy true — успех, false — generic error (N-67)', async () => {
-    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce(true);
+    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: true, derivativesOk: true });
     const view = render(<Harness doc={{ localId: 'local_1', cloudId: 'cloud_1', hasLocal: true, hasCloud: true }} userId={userId} onStorageChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
     fireEvent.click(screen.getByRole('button', { name: 'storage_delete_confirm' }));
     await waitFor(() => {
-      expect(StorageService.removeLocalCopy).toHaveBeenCalledWith('local_1');
+      expect(StorageService.removeLocalCopy).toHaveBeenCalledWith('local_1', userId);
       expect(mockShowToast).toHaveBeenCalledWith('storage_deleted_local', 'success');
     });
     view.unmount();
 
-    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce(false);
+    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: true, derivativesOk: false });
     render(<Harness doc={{ localId: 'local_2', cloudId: 'cloud_2', hasLocal: true, hasCloud: true }} userId={userId} onStorageChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
     fireEvent.click(screen.getByRole('button', { name: 'storage_delete_confirm' }));

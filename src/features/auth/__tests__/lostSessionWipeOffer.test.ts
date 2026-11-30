@@ -235,4 +235,40 @@ describe('S-28: the lost-session wipe offer', () => {
 
     expect(showToast).not.toHaveBeenCalled();
   });
+
+  // Дейлик 30.11 (Н-3): проверка базы не прочиталась — это не «базы нет». Ключ снят
+  // на входе, и без возврата предложение сгорало молча, а база оставалась в браузере.
+  // Мутация: снять rearm() в catch вокруг hasLocalDatabase — красный.
+  it('проверка базы не прочиталась — ключ возвращён, предложение придёт снова', async () => {
+    await seedUserDb();
+    localStorage.setItem(STORAGE_KEYS.LOST_SESSION_UID, USER);
+    const spy = vi.spyOn(indexedDB, 'databases').mockRejectedValueOnce(new Error('SecurityError: private mode'));
+    const showToast = vi.fn();
+
+    await offerLostSessionWipe(showToast, t, confirm);
+
+    expect(localStorage.getItem(STORAGE_KEYS.LOST_SESSION_UID)).toBe(USER);
+    expect(showToast).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  // Тот же класс в самой проверке: запасная ветка (без indexedDB.databases) на ошибке
+  // открытия отвечала «базы нет». Мутация: вернуть resolve(false) на onerror — красный.
+  it('hasLocalDatabase: ошибка открытия — исключение, а не «базы нет»', async () => {
+    const realDatabases = indexedDB.databases;
+    const realOpen = indexedDB.open;
+    Object.defineProperty(indexedDB, 'databases', { configurable: true, value: undefined });
+    Object.defineProperty(indexedDB, 'open', { configurable: true, value: () => {
+      const req = { error: new Error('open failed') } as unknown as IDBOpenDBRequest;
+      setTimeout(() => (req as unknown as { onerror?: () => void }).onerror?.(), 0);
+      return req;
+    } });
+    try {
+      await expect(hasLocalDatabase(USER)).rejects.toThrow('open failed');
+    } finally {
+      Object.defineProperty(indexedDB, 'databases', { configurable: true, value: realDatabases });
+      Object.defineProperty(indexedDB, 'open', { configurable: true, value: realOpen });
+    }
+  });
 });
+

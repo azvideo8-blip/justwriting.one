@@ -114,3 +114,28 @@ describe('sus14: скачивание называет пропущенные в
     expect(mockShowToast).not.toHaveBeenCalledWith('storage_download_versions_skipped:0', 'warning');
   });
 });
+// Дейлик 30.11 (Н-1): иконка диска (StorageButtons) зовёт requestLocal напрямую — мимо
+// списка действий. Правки не в облаке — подтверждения нет, человеку объясняют почему.
+// Мутация: снять проверку hasPendingSync/isTooLarge в requestLocal — красный.
+describe('Н-1: убрать локальную копию нельзя, пока облако не догнало', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ['правки в очереди', { hasPendingSync: true }, 'storage_remove_local_unsynced'],
+    ['заметка выше лимита облака', { isTooLargeForSync: true }, 'storage_remove_local_too_large'],
+  ])('%s — подтверждения нет, предупреждение', (_n, over, key) => {
+    render(<Harness doc={{ localId: 'l1', cloudId: 'c1', hasLocal: true, hasCloud: true, ...over }} userId="user_123" onStorageChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
+    expect(mockShowToast).toHaveBeenCalledWith(key, 'warning');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('сервис отказал (очередь появилась после снимка) — предупреждение, не «удалено»', async () => {
+    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: false, derivativesOk: true, refused: 'local_ahead' });
+    render(<Harness doc={{ localId: 'l1', cloudId: 'c1', hasLocal: true, hasCloud: true }} userId="user_123" onStorageChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'storage_delete_confirm' }));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('storage_remove_local_unsynced', 'warning'));
+    expect(mockShowToast).not.toHaveBeenCalledWith('storage_deleted_local', 'success');
+  });
+});

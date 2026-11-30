@@ -24,6 +24,16 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.31',
+    date: '2026-11-30',
+    announce: false,
+    items: [
+      fix('«Удалить локальную копию» больше не стирает правки, которые ещё не дошли до облака: пока облако не догнало заметку, кнопки нет, а иконка объясняет почему.', '“Remove local copy” no longer erases edits that have not reached the cloud yet: until the cloud catches up with the note, the button is hidden and the icon explains why.'),
+      fix('Удаление локальной копии заметки больше не стирает ваш портрет, разговоры и обзоры месяца на других устройствах.', 'Removing a note’s local copy no longer erases your portrait, conversations and monthly overviews on your other devices.'),
+      fix('Предложение стереть данные после оборвавшейся сессии больше не пропадает, если браузер не дал проверить базу.', 'The offer to erase data after a dropped session no longer disappears when the browser could not check the local database.'),
+    ],
+  },
+  {
     version: '0.11.30',
     date: '2026-11-29',
     announce: false,

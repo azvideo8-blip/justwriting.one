@@ -146,7 +146,7 @@ describe('T-1 (R-7): шифрование documentId в head-строке диа
     expect(restored!.title).toBe('Секретный диалог о заметке');
 
     // 4. Каскад удаления заметки находит диалог по documentId и ставит надгробие
-    await LocalDocumentService.deleteDocument(NOTE_ID, UID);
+    await LocalDocumentService.deleteDocument(NOTE_ID, UID, { remove: true });
     const afterCascade = (await db.get('aiDialogues', DLG_ID)) as AIDialogue | undefined;
     expect(afterCascade, 'диалог найден в базе после каскада').toBeDefined();
     expect(afterCascade!.deletedAt, 'диалог надгроблен каскадом').toBeDefined();

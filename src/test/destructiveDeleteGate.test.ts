@@ -18,6 +18,11 @@ const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(
 /** Примитивы, после которых заметки (или всей базы аккаунта) больше нет. */
 // Ревью 0.11.30: и форма через хранилище транзакции — objectStore('documents').delete(…), docStore.delete(…).
 const DELETE_CALL = /\b(?:StorageService|LocalDocumentService|LocalStorageService|DocumentService|DataProvider)\.deleteDocument\s*\(|\.delete\(\s*['"]documents['"]|objectStore\(\s*['"]documents['"]\s*\)\.delete\s*\(|\bdocStore\.delete\s*\(|\bdeleteLocalDatabase\s*\(|\bwipeDeviceDataForUid\s*\(/;
+// Дейлик 30.11 (Н-5): и версии, черновики, «стереть всё» провайдеров, журнал облачных
+// удалений хранилищ ИИ; и сервер — SQL-удаление строк с данными человека в api/.
+const DELETE_MORE = /\.delete\(\s*['"](?:versions|drafts)['"]|objectStore\(\s*['"](?:versions|drafts)['"]\s*\)\.delete\s*\(|\bverStore\.delete\s*\(|\bdeleteAll[A-Z]\w*\s*\(|\bdeleteLocalStoreRecords?\w*\s*\(|\bdeleteVersionsBatch\s*\(|\bdeleteDraft\s*\(/;
+const DELETE_SQL = /delete\s+from\s+(?:(?:public|auth)\.)?(?:documents|versions|drafts|users|local_store_records|ai_summaries|ai_embeddings)\b/i;
+const isDeleter = (text: string) => { const t = stripComments(text); return DELETE_CALL.test(t) || DELETE_MORE.test(t) || DELETE_SQL.test(t); };
 
 interface SourceFile { path: string; text: string }
 
@@ -25,7 +30,7 @@ export function evaluateDeleteGate(files: readonly SourceFile[], deleters: Reado
   const findings: string[] = [];
   const seen = new Set<string>();
   for (const f of files) {
-    if (!DELETE_CALL.test(stripComments(f.text))) continue;
+    if (!isDeleter(f.text)) continue;
     seen.add(f.path);
     const reason = deleters[f.path];
     if (reason === undefined) findings.push(`${f.path}: стирающий вызов вне DELETERS — удаляй через deleteArchiveSession/StorageService.deleteDocument или впиши файл с причиной`);
@@ -63,6 +68,28 @@ const DELETERS: Readonly<Record<string, string>> = {
     'выход со стиранием и удаление аккаунта: метка до стирания, отказ — LocalWipeFailedError, следующий старт доделывает',
   'src/features/auth/services/lostSessionWipe.ts':
     'стирание после обрыва сессии: подтверждение человека, проверка входа до и после, ключ возвращается на отказе (DA-3)',
+  'src/core/data/types.ts':
+    'объявления методов DataProvider (deleteAll*, deleteDraft, deleteVersionsBatch) — без вызова',
+  'src/core/data/providers/drafts.ts':
+    'облачный примитив черновика; зовёт draftWriter после сохранения версии',
+  'src/core/data/providers/embeddings.ts':
+    'облачные примитивы векторов (по заметке и «стереть все»); зовут уборка производных и «Стереть все данные ИИ»',
+  'src/core/data/providers/summaries.ts':
+    'облачные примитивы сводок (по заметке и «стереть все»); зовут уборка производных и «Стереть все данные ИИ»',
+  'src/core/data/providers/versions.ts':
+    'облачный примитив пачки версий; зовёт LocalVersionService при сжатии истории',
+  'src/core/data/providers/localStore.ts':
+    'облачные примитивы хранилищ ИИ; зовут дренаж журнала удалений и «Стереть все данные ИИ»',
+  'src/core/services/LocalStoreSyncService.ts':
+    'дренаж журнала облачных удалений (scheduleStoreDelete) и надгробий разговоров; ставят только уборки с причиной',
+  'src/core/services/LocalVersionService.ts':
+    'сжатие истории: удаляет в облаке только те номера версий, что сжаты локально',
+  'src/features/writing/services/draftWriter.ts':
+    'черновик удаляется только после подтверждённой записи версии',
+  'src/features/settings/components/AccountAISection.tsx':
+    '«Стереть все данные ИИ» — явное нажатие с подтверждением; частичный сбой — подозрение 5 дейлика 30.11',
+  'api/account.ts':
+    'удаление аккаунта (самоудаление и админка) одной транзакцией; подозрение 1 дейлика 30.11 — ответ при нуле строк',
   'src/features/ai/components/DatabaseExplorer.tsx':
     'админский обозреватель облачной базы: удаление строки по явному нажатию админа с подтверждением',
 };
@@ -82,7 +109,7 @@ function walk(dir: string): string[] {
 }
 
 function loadSources(): SourceFile[] {
-  return walk(SRC)
+  return [...walk(SRC), ...walk(join(process.cwd(), 'api'))]
     .map(p => ({ path: toPosix(relative(process.cwd(), p)), text: readFileSync(p, 'utf8') }))
     .filter(f => !f.path.startsWith('src/test/') && !f.path.startsWith('src/testing/'));
 }
@@ -91,7 +118,7 @@ describe('ворота «разрушающее удаление»: каждый
   const files = loadSources();
 
   it('гейт не слепой: стирающих мест больше пяти', () => {
-    expect(files.filter(f => DELETE_CALL.test(stripComments(f.text))).length).toBeGreaterThan(5);
+    expect(files.filter(f => isDeleter(f.text)).length).toBeGreaterThan(5);
   });
 
   it('в репозитории нет стирающих вызовов вне DELETERS и протухших строк', () => {
@@ -102,6 +129,10 @@ describe('ворота «разрушающее удаление»: каждый
     expect(evaluateDeleteGate([{ path: 'src/x.tsx', text: 'await StorageService.deleteDocument(uid, id);' }], {})).toHaveLength(1);
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: "await db.delete('documents', id);" }], {})).toHaveLength(1);
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: "await tx.objectStore('documents').delete(id);" }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'await DataProvider.deleteAllSummaries(uid);' }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'api/x.ts', text: "await pool.query('DELETE FROM public.documents WHERE user_id = $1', [uid]);" }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'api/x.ts', text: "await pool.query('delete from documents where user_id = $1', [uid]);" }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'api/x.ts', text: "await pool.query('DELETE FROM public.ai_cooldown WHERE uid = $1', [uid]);" }], {})).toEqual([]);
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'await wipeDeviceDataForUid(uid);' }], { 'src/x.ts': ' ' })).toEqual(['src/x.ts: строка DELETERS без причины']);
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'const a = 1;' }], { 'src/x.ts': 'причина' })).toHaveLength(1);
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: '// StorageService.deleteDocument(uid, id)\nconst a = 1;' }], {})).toEqual([]);
