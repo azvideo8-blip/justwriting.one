@@ -84,3 +84,8 @@ export async function chatPersonaTaEnabled(uid: string | undefined): Promise<boo
 export function resetSyncFlagsForTests(): void {
   cached.clear();
 }
+
+/** 0.11.33: «тычок» через Realtime. Выключено, сбой или сервер без 0049 — только опрос. */
+export async function syncPokeEnabled(uid: string): Promise<boolean> {
+  return flagEnabled('sync_poke', uid, false, 'featureFlag_syncPoke');
+}

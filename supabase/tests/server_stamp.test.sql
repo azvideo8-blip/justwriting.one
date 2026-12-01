@@ -159,6 +159,79 @@ end $$;
 
 select 'server_stamp: payload.updatedAt базовой строки — серверный, дочерние целы' as итог_2;
 
+-- 4б. 0049: разборы и векторы получают серверную отметку, как local_store_records.
+-- Клиентская stamped_at из прошлого не доживает ни на insert, ни на update.
+do $$
+declare
+  u49 constant uuid := '00000000-0000-0000-0000-000000000d49';
+  t1 timestamptz;
+  t2 timestamptz;
+begin
+  delete from public.ai_summaries where user_id = u49;
+  delete from public.ai_embeddings where user_id = u49;
+  delete from public.documents where user_id = u49;
+  delete from public.users where uid = u49;
+  insert into public.users (uid, email, nickname, role) values (u49, 'stamp49@test.local', 'S49', 'user');
+  insert into public.documents (uuid, user_id, title) values ('stamp49-doc', u49, 't');
+
+  insert into public.ai_summaries (user_id, document_id, processed_at, stamped_at)
+    values (u49, 'stamp49-doc', 1, '2000-01-01T00:00:00Z');
+  select stamped_at into t1 from public.ai_summaries where user_id = u49;
+  if t1 < '2020-01-01T00:00:00Z' then
+    raise exception '0049 summaries INSERT: клиентская stamped_at (%) дожила', t1;
+  end if;
+  update public.ai_summaries set summary = 'x', stamped_at = '2000-01-01T00:00:00Z' where user_id = u49;
+  select stamped_at into t2 from public.ai_summaries where user_id = u49;
+  if t2 < t1 then
+    raise exception '0049 summaries UPDATE: отметка не серверная (% < %)', t2, t1;
+  end if;
+
+  insert into public.ai_embeddings (user_id, document_id, processed_at, stamped_at)
+    values (u49, 'stamp49-doc', 1, '2000-01-01T00:00:00Z');
+  select stamped_at into t1 from public.ai_embeddings where user_id = u49;
+  if t1 < '2020-01-01T00:00:00Z' then
+    raise exception '0049 embeddings INSERT: клиентская stamped_at (%) дожила', t1;
+  end if;
+end $$;
+
+-- 4в. sync_head(): своя голова, чужая не видна; изменение разбора двигает sum_at.
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000d49"}';
+do $$
+declare
+  h1 jsonb;
+  h2 jsonb;
+begin
+  h1 := public.sync_head();
+  if h1 ->> 'sum_at' is null or h1 ->> 'emb_at' is null or h1 ->> 'rev' is null then
+    raise exception 'sync_head: нет своих полей: %', h1;
+  end if;
+  perform pg_sleep(0.01);
+  update public.ai_summaries set summary = 'y'
+   where user_id = '00000000-0000-0000-0000-000000000d49';
+  h2 := public.sync_head();
+  if (h2 ->> 'sum_at')::timestamptz <= (h1 ->> 'sum_at')::timestamptz then
+    raise exception 'sync_head: правка разбора не сдвинула sum_at (% → %)', h1 ->> 'sum_at', h2 ->> 'sum_at';
+  end if;
+end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ff"}';
+do $$
+begin
+  if public.sync_head() ->> 'sum_at' is not null then
+    raise exception 'sync_head: чужой пользователь видит отметку разборов';
+  end if;
+end $$;
+reset request.jwt.claims;
+do $$
+declare u49 constant uuid := '00000000-0000-0000-0000-000000000d49';
+begin
+  delete from public.ai_summaries where user_id = u49;
+  delete from public.ai_embeddings where user_id = u49;
+  delete from public.documents where user_id = u49;
+  delete from public.users where uid = u49;
+end $$;
+
+select 'server_stamp: 0049 — разборы и векторы со серверной отметкой, sync_head своя' as итог_4;
+
 -- 5. Уборка за собой. Строки удалены и в самих блоках, но этот шаг убирает ещё и
 -- тестового пользователя: в gates.yml после нас идут canary и постулаты, и им
 -- вид базы поперёк горла.

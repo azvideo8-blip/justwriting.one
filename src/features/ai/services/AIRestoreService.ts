@@ -356,6 +356,8 @@ export interface AIRestoreResult {
    * получать чужие правки совсем.
    */
   maxUpdatedAt: number;
+  /** Ревью 0.11.33: курсор удержан отказом (D1-5 или неприменённый разбор) — забор неполный. */
+  cursorHeld?: boolean;
 }
 
 /**
@@ -434,6 +436,18 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
   if (analysisDeleteKeys === null) result.analysisJournalUnreadable = true;
   const pendingAnalysisDeletes = analysisDeleteKeys ?? { has: () => true };
 
+  // 0049: отметки разборов и векторов, увиденных этим проходом, — тоже курсор.
+  // Строка, которую применить не удалось, держит курсор (как D1-5 у сторов).
+  const derivStamps: number[] = [];
+  let derivFailMin: number | null = null;
+  // Порог отказа сторов (D1-5) — отметки разборов его тоже не перешагивают.
+  let storeFloor: number | null = null;
+  const stampOf = (r: Record<string, unknown>) => (typeof r.stampedAt === 'number' ? r.stampedAt : undefined);
+  const derivFailed = (r: Record<string, unknown>) => {
+    const t = stampOf(r);
+    if (t !== undefined && (derivFailMin === null || t < derivFailMin)) derivFailMin = t;
+  };
+
   try {
     const docs = await DataProvider.getUserSummaries(userId, sinceMs);
     if (docs.length > 0) {
@@ -443,6 +457,8 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
 
       for (const d of docs) {
         const cloudKey = d.id as string;
+        const seenStamp = stampOf(d);
+        if (seenStamp !== undefined) derivStamps.push(seenStamp);
         if (pendingAnalysisDeletes.has(cloudKey)) continue;
         try {
           const decoded = await decodeCloudSummary(d, cloudKey);
@@ -468,7 +484,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           result.summaries++;
         } catch (err) {
           if (isVaultLockedFailure(err)) result.skippedLocked = true;
-          else result.failed++;
+          else { result.failed++; derivFailed(d); }
         }
       }
     }
@@ -860,6 +876,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
 
     // D1-5: за отвергнутую строку курсор не идёт — иначе она не приедет, пока
     // кто-нибудь не перепишет её. Применённое до неё отмечается как обычно.
+    storeFloor = refusedMin;
     if (appliedStamps.length > 0) {
       const floor = refusedMin;
       let safe = -Infinity;
@@ -889,6 +906,8 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     }
     for (const d of rows) {
       const dId = d.id as string;
+      const seenStamp = stampOf(d);
+      if (seenStamp !== undefined) derivStamps.push(seenStamp);
       if (pendingAnalysisDeletes.has(dId)) continue;
       try {
         const decoded = await decodeCloudEmbedding(d, dId);
@@ -905,13 +924,21 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
         changed = true;
       } catch (err) {
         if (isVaultLockedFailure(err)) result.skippedLocked = true;
-        else result.failed++;
+        else { result.failed++; derivFailed(d); }
       }
     }
     if (changed) invalidateEmbeddingIndexCache();
   } catch (e) {
     result.sectionFailed = true;
     reportError(e, { action: 'restoreAIData_embeddings_since', userId });
+  }
+
+  if (sinceMs !== undefined) {
+    const fails = [derivFailMin as number | null, storeFloor as number | null].filter((x): x is number => x !== null);
+    const floor = fails.length > 0 ? Math.min(...fails) : null;
+    for (const t of derivStamps) if ((floor === null || t < floor) && t > result.maxUpdatedAt) result.maxUpdatedAt = t;
+    if (floor !== null && result.maxUpdatedAt >= floor) result.maxUpdatedAt = floor - 1;
+    if (floor !== null) result.cursorHeld = true;
   }
 
   // Полное восстановление: догрузка всего индекса, а продолжение начатой догрузки

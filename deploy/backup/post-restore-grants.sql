@@ -55,3 +55,11 @@ revoke all on public.sync_op_keys from public, anon, authenticated;
 revoke all on function public.sync_push(jsonb) from public, anon;
 grant execute on function public.sync_push(jsonb) to authenticated;
 \endif
+
+-- 0049: голова изменений — только вошедшим, своё по RLS. Дамп до 0049 функции не
+-- содержит — свой страж \if.
+select to_regprocedure('public.sync_head()') is not null as has_sync_head \gset
+\if :has_sync_head
+revoke all on function public.sync_head() from public, anon;
+grant execute on function public.sync_head() to authenticated;
+\endif

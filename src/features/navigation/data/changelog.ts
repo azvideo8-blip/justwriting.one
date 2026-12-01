@@ -24,6 +24,15 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.33',
+    date: '2026-12-01',
+    announce: false,
+    items: [
+      better('Разборы и векторы заметок с другого устройства приезжают по отметке сервера — расхождение часов на устройствах их больше не задерживает.', 'Note analysis and vectors from another device arrive by the server’s timestamp — clock differences between devices no longer delay them.'),
+      better('Открытая вкладка узнаёт, изменилось ли что-то на других устройствах, одним коротким запросом — меньше нагрузки на сервер и батарею.', 'An open tab checks whether anything changed on other devices with one short request — less load on the server and the battery.'),
+    ],
+  },
+  {
     version: '0.11.32',
     date: '2026-12-01',
     items: [

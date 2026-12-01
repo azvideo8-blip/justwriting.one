@@ -53,6 +53,22 @@ async function retryLocalPurges(uid: string): Promise<void> {
  * свой вход (AppProviders, SYNC-CURSOR-2), второй забор не нужен.
  */
 async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promise<void> {
+  // 0049: голова не сдвинулась с прошлого чистого прохода — забирать нечего,
+  // один запрос вместо пяти. Нет ответа — забираем как раньше.
+  const headKey = `sync_head_seen_${uid}`;
+  let head: string | null = null;
+  try {
+    const { fetchSyncHead } = await import('../../../core/sync/syncHead');
+    head = await fetchSyncHead();
+  } catch {
+    head = null;
+  }
+  if (head !== null && head === localStorage.getItem(headKey)) return;
+  // Отпечаток запоминается, только когда оба забора прошли чисто и заметки тоже
+  // проверялись (`notes`): иначе пропущенное больше не забралось бы.
+  let notesClean = false;
+  let aiClean = false;
+
   const { SyncService } = await import('../../../core/services/SyncService');
   const { restoreAIDataFromCloud } = await import('../services/AIRestoreService');
   if (notes) {
@@ -68,7 +84,8 @@ async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promi
         const { fetchServerCursor, isServerCursorAhead } = await import('../../../core/sync/changeCursor');
         const seenKey = `bg_pull_seen_cursor_${uid}`;
         const server = await fetchServerCursor(uid);
-        if (isServerCursorAhead(server, localStorage.getItem(seenKey))) {
+        if (!isServerCursorAhead(server, localStorage.getItem(seenKey))) notesClean = true;
+        else {
           const { syncPullByRevEnabled } = await import('../../../core/sync/syncFlags');
           if (await syncPullByRevEnabled(uid) && !SyncService.isRevPullUnavailable(uid)) {
             const res = await SyncService.pullNotes(uid); // намеренно: skipped/corrupted — уже применённое (пропуск своих, нечитаемые версии названы самим забором), отметку не держат
@@ -80,6 +97,7 @@ async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promi
             // раз в 120 с (ревью 0.11.30).
             const clean = !res.locked && !res.paused && (res.failed ?? 0) === 0;
             if (server && clean) localStorage.setItem(seenKey, server);
+            notesClean = clean;
           } else {
             const { checkAndSyncCursor } = await import('../../../core/sync/changeCursor');
             // Свою отметку здесь не ставим: у checkAndSyncCursor свой курсор, и он
@@ -114,10 +132,13 @@ async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promi
     // перечитает окно целиком, запись строк идемпотентна.
     if (!pulled.skippedLocked && !pulled.sectionFailed) {
       localStorage.setItem(pullKey, String(nextPullCursor(startedAt, last, pulled.maxUpdatedAt)));
+      // Удержанный отказом курсор — забор неполный: голову не запоминаем, тик повторит.
+      aiClean = (pulled.failed ?? 0) === 0 && !pulled.cursorHeld;
     }
   } catch (e) {
     reportError(e, { action: 'backgroundSync_pullAIData' });
   }
+  if (head !== null && notes && notesClean && aiClean) localStorage.setItem(headKey, head);
 }
 
 /** Выгрузка при уходе в фон: iOS может заморозить вкладку раньше таймера 1,5 с. */
@@ -149,8 +170,10 @@ export function useBackgroundSync(): void {
 
   // Свой замок: дешёвый забор не ждёт тяжёлого прохода, и два дешёвых не идут разом.
   // countHolds — только из медленного прохода: удержания отказов считаются его шагом.
-  const runFast = useCallback(async (notes: boolean, countHolds = false) => {
-    if (fastRunningRef.current) return;
+  // Вызов во время идущего забора (тычок, тик) не теряется: после него — ещё один.
+  const fastAgainRef = useRef(false);
+  const runFast = useCallback(async (notes: boolean, countHolds = false): Promise<void> => {
+    if (fastRunningRef.current) { fastAgainRef.current = true; return; }
     const uid = getCurrentUser()?.uid;
     if (!uid || !cloudSyncEnabled(uid)) return;
     fastRunningRef.current = true;
@@ -160,6 +183,10 @@ export function useBackgroundSync(): void {
       reportError(e, { action: 'backgroundSync_fastPull' });
     } finally {
       fastRunningRef.current = false;
+      if (fastAgainRef.current && aliveRef.current) {
+        fastAgainRef.current = false;
+        void runFastRef.current?.(true);
+      }
     }
   }, []);
   useEffect(() => { runFastRef.current = runFast; }, [runFast]);
@@ -341,12 +368,39 @@ export function useBackgroundSync(): void {
     aliveRef.current = true;
     scheduleIdle();
 
+    // Шаг 2 (0.11.33): тычок из Realtime — только на видимой вкладке и за флагом.
+    let stopPoke: (() => void) | null = null;
+    let pokeStarting = false;
+    const startPoke = () => {
+      const uid = getCurrentUser()?.uid;
+      if (stopPoke || pokeStarting || !uid || !cloudSyncEnabled(uid) || document.hidden) return;
+      pokeStarting = true;
+      void (async () => {
+        try {
+          const { syncPokeEnabled } = await import('../../../core/sync/syncFlags');
+          if (!(await syncPokeEnabled(uid)) || !aliveRef.current || document.hidden) return;
+          const { startSyncPoke } = await import('../../../core/sync/syncPoke');
+          // За время импорта экран могли закрыть или свернуть — канал не открываем.
+          if (!aliveRef.current || document.hidden || getCurrentUser()?.uid !== uid) return;
+          stopPoke = startSyncPoke(uid, () => { void runFast(true); });
+        } catch (e) {
+          reportError(e, { action: 'backgroundSync_startPoke' }, 'warning');
+        } finally {
+          pokeStarting = false;
+        }
+      })();
+    };
+    const stopPokeNow = () => { stopPoke?.(); stopPoke = null; };
+    startPoke();
+
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         void runFast(false);
         scheduleIdle();
+        startPoke();
         return;
       }
+      stopPokeNow();
       const uid = getCurrentUser()?.uid;
       if (uid) void flushOnHide(uid);
     };
@@ -356,7 +410,8 @@ export function useBackgroundSync(): void {
       if (uid) void flushOnHide(uid);
     };
     window.addEventListener('pagehide', onPageHide);
-    fastPollRef.current = setInterval(() => { if (!document.hidden) void runFast(true); }, FAST_POLL_MS);
+    // Тик заодно поднимает канал тычка, если его ещё нет (вход в этой же вкладке).
+    fastPollRef.current = setInterval(() => { if (!document.hidden) { void runFast(true); startPoke(); } }, FAST_POLL_MS);
 
     // RA1-1: сеть вернулась — ссып сразу, а не через опрос 120 с. Без порога
     // возраста: заметка, сохранённая офлайн минуту назад, ещё не «старая».
@@ -369,6 +424,7 @@ export function useBackgroundSync(): void {
       aliveRef.current = false;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      stopPokeNow();
       if (fastPollRef.current) clearInterval(fastPollRef.current);
       window.removeEventListener('online', onOnline);
       if (timerRef.current) clearTimeout(timerRef.current);

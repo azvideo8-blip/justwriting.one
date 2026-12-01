@@ -10,9 +10,17 @@ const h = vi.hoisted(() => ({
   restoreDocs: vi.fn(),
   flushPending: vi.fn(),
   syncPending: vi.fn(),
+  head: vi.fn(),
+  pokeOn: false,
+  startPoke: vi.fn(),
+  stopPoke: vi.fn(),
 }));
 
-vi.mock('../../../../core/sync/syncFlags', () => ({ syncPullByRevEnabled: async () => false }));
+vi.mock('../../../../core/sync/syncPoke', () => ({ startSyncPoke: (...a: unknown[]) => h.startPoke(...a) }));
+
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: (...a: unknown[]) => h.head(...a) }));
+
+vi.mock('../../../../core/sync/syncFlags', () => ({ syncPullByRevEnabled: async () => false, syncPokeEnabled: async () => h.pokeOn }));
 vi.mock('../../../../core/sync/changeCursor', () => ({
   fetchServerCursor: async () => null, isServerCursorAhead: () => false, checkAndSyncCursor: async () => undefined,
 }));
@@ -54,6 +62,9 @@ beforeEach(() => {
   h.restoreDocs.mockResolvedValue({ restored: 0, hasMore: false });
   h.flushPending.mockResolvedValue({ synced: 0, failed: 0, skippedLocked: false, skippedOversized: 0 });
   h.syncPending.mockResolvedValue(undefined);
+  h.head.mockRejectedValue(new Error('нет sync_head'));
+  h.pokeOn = false;
+  h.startPoke.mockReturnValue(h.stopPoke);
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -123,5 +134,65 @@ describe('быстрая полоса', () => {
     expect(opts().at(-1)?.countHolds).toBe(true);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(opts().at(-1)?.countHolds).toBe(false);
+  });
+
+  // 0049. Мутация: убрать ранний выход по совпавшей голове → красный (забор на каждом тике).
+  it('голова не сдвинулась — тик не забирает; сдвинулась или не ответила — забирает', async () => {
+    h.head.mockResolvedValue('{"rev":1}');
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(5_100);          // первый проход: голова новая — забор, отпечаток запомнен
+    const first = incremental();
+    expect(first).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(incremental(), 'голова та же, а забор пошёл').toBe(first);
+    h.head.mockResolvedValue('{"rev":2}');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(incremental()).toBe(first + 1);
+    h.head.mockRejectedValue(new Error('сеть'));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(incremental(), 'нет ответа — не «ничего не изменилось»').toBe(first + 2);
+  });
+
+  // Шаг 2. Мутация: не звать startPoke / не останавливать на hidden → красный.
+  it('флаг тычка: канал на видимой вкладке, закрыт при сворачивании; тычок — забор', async () => {
+    h.pokeOn = true;
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.startPoke).toHaveBeenCalledWith('u_fast', expect.any(Function));
+    const before = incremental();
+    const onPoke = h.startPoke.mock.calls[0]![1] as () => void;
+    onPoke();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(incremental()).toBe(before + 1);
+    setHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(h.stopPoke).toHaveBeenCalledOnce();
+  });
+
+  it('флаг выключен — канала нет', async () => {
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.startPoke).not.toHaveBeenCalled();
+  });
+
+  // Ревью 0.11.33. Мутация: не смотреть cursorHeld → голова запомнена, второй тик без забора.
+  it('курсор удержан отказом — голову не запоминаем, тик забирает снова', async () => {
+    h.head.mockResolvedValue('{"rev":1}');
+    h.restoreAi.mockResolvedValue({ skippedLocked: false, sectionFailed: false, failed: 0, maxUpdatedAt: 0, cursorHeld: true });
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(5_100);
+    const first = incremental();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(incremental()).toBe(first + 1);
+  });
+
+  // Ревью 0.11.33. Мутация: не звать startPoke из тика → красный.
+  it('флаг включился позже (вход в этой вкладке) — тик поднимает канал', async () => {
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.startPoke).not.toHaveBeenCalled();
+    h.pokeOn = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.startPoke).toHaveBeenCalledOnce();
   });
 });

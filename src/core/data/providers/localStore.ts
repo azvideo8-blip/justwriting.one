@@ -16,6 +16,12 @@ export function parseStampedAt(val: unknown): number | undefined {
   return undefined;
 }
 
+/** 0049: серверная отметка строки разбора/вектора — для курсора забора (в запись не идёт). */
+export function withStamp(rec: ProviderRecord, row: unknown): ProviderRecord {
+  const stamped = parseStampedAt((row as Record<string, unknown> | null)?.stamped_at);
+  return stamped === undefined ? rec : { ...rec, stampedAt: stamped };
+}
+
 /** T-8: единый маппер строки local_store_records с пробросом stamped_at (мс). */
 export function rowToLocalStoreRecord(row: Record<string, unknown>): LocalStoreRecordRow {
   const rec: LocalStoreRecordRow = {

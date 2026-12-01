@@ -10,6 +10,8 @@ const mockRestore = vi.fn();
 const mockRestoreAi = vi.fn();
 
 // DA-10: проход фона теперь и забирает заметки — флаг и курсор подменены, сети в тесте нет.
+// 0049: голова изменений в этих тестах не отвечает — забор идёт как раньше.
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: async () => { throw new Error('нет sync_head'); } }));
 vi.mock('../../../../core/sync/syncFlags', () => ({ syncPullByRevEnabled: async () => false }));
 vi.mock('../../../../core/sync/changeCursor', () => ({ checkAndSyncCursor: async () => undefined }));
 vi.mock('../../../../core/auth', () => ({

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.33 — 2026-12-01
+
+- **[RU]** Разборы и векторы заметок с другого устройства приезжают по отметке сервера — расхождение часов на устройствах их больше не задерживает.
+- **[EN]** Note analysis and vectors from another device arrive by the server’s timestamp — clock differences between devices no longer delay them.
+- **[RU]** Открытая вкладка узнаёт, изменилось ли что-то на других устройствах, одним коротким запросом — меньше нагрузки на сервер и батарею.
+- **[EN]** An open tab checks whether anything changed on other devices with one short request — less load on the server and the battery.
+
 ## 0.11.32 — 2026-12-01
 
 - **[RU]** Новый собеседник — Транзактный аналитик: помогает услышать, кто в вас говорит — Родитель с его «должен» или Ребёнок с чувствами и желаниями, — и дать Взрослому решить, как учесть обоих.

@@ -2,6 +2,7 @@ import { getSupabase } from '../../supabase/client';
 import { ProviderRecord } from '../types';
 import { AI_SUMMARY_FIELDS, AI_SUMMARY_REV, toDb, fromDb } from './fields';
 import { pageAll, ownRows, ownRow } from './pageAll';
+import { withStamp } from './localStore';
 
 export async function getSummary(userId: string, documentId: string): Promise<ProviderRecord | null> {
   const { data, error } = await getSupabase()
@@ -59,10 +60,11 @@ export async function getUserSummaries(userId: string, sinceMs?: number): Promis
       .from('ai_summaries')
       .select('*')
       .eq('user_id', userId);
-    if (sinceMs !== undefined) q = q.gt('processed_at', Math.floor(sinceMs));
+    // 0049: серверная отметка, не processed_at с часов автора (класс S0-6).
+    if (sinceMs !== undefined) q = q.gt('stamped_at', new Date(Math.floor(sinceMs)).toISOString());
     return q.order('document_id', { ascending: true }).range(from, to);
   });
-  return ownRows(allRows, userId).map(row => fromDb(AI_SUMMARY_REV, row as Record<string, unknown>));
+  return ownRows(allRows, userId).map(row => withStamp(fromDb(AI_SUMMARY_REV, row as Record<string, unknown>), row));
 }
 
 /** Число сводок в облаке — head-запросом: тела нет, сервер отвечает одним

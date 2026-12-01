@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   server: '2026-11-27T10:00:00Z' as string | null,
 }));
 
+// 0049: голова изменений в этих тестах не отвечает — забор идёт как раньше.
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: async () => { throw new Error('нет sync_head'); } }));
 vi.mock('../../../../core/auth', () => ({ getCurrentUser: () => ({ uid: 'u_da10' }) }));
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('../../../../core/sync/cloudSyncEnabled', () => ({ cloudSyncEnabled: () => h.enabled }));

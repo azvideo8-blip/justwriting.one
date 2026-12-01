@@ -46,7 +46,6 @@
   "src/features/ai/hooks/useBackgroundSync.ts|useBackgroundSync|continueEmbeddingDownload|failed": 1,
   "src/features/ai/hooks/useBackgroundSync.ts|useBackgroundSync|reattachOrphanedAnalysis|failed": 1,
   "src/features/ai/hooks/useBackgroundSync.ts|fastPull|restoreAIDataFromCloud|analysisJournalUnreadable": 1,
-  "src/features/ai/hooks/useBackgroundSync.ts|fastPull|restoreAIDataFromCloud|failed": 1,
   "src/features/ai/hooks/useBackgroundSync.ts|useBackgroundSync|restoreAIDataFromCloud|analysisJournalUnreadable": 1,
   "src/features/ai/hooks/useBackgroundSync.ts|useBackgroundSync|retryPendingAnalysisDeletes|failed": 1,
   "src/features/ai/hooks/useDiagnosticsData.ts|handleSyncAllToCloud|SyncService.syncAllUnlinked|skippedIds": 1,

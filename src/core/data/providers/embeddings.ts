@@ -2,6 +2,7 @@ import { getSupabase } from '../../supabase/client';
 import { ProviderRecord } from '../types';
 import { AI_EMBEDDING_FIELDS, AI_EMBEDDING_REV, toDb, fromDb } from './fields';
 import { pageAll, ownRows, ownRow } from './pageAll';
+import { withStamp } from './localStore';
 
 export async function getEmbedding(userId: string, documentId: string): Promise<ProviderRecord | null> {
   const { data, error } = await getSupabase()
@@ -90,7 +91,7 @@ export async function getEmbeddingsPage(userId: string, limitCount: number, star
   return ownRows(data ?? [], userId).map(row => fromDb(AI_EMBEDDING_REV, row));
 }
 
-/** Векторы, посчитанные после `sinceMs` (`processed_at`) — для обычной догрузки:
+/** Векторы, изменённые после `sinceMs` (серверная `stamped_at`, 0049) — для обычной догрузки:
  *  заметки, разобранные на другом устройстве с прошлого прохода. */
 export async function getUserEmbeddingsSince(userId: string, sinceMs: number): Promise<ProviderRecord[]> {
   const allRows = await pageAll((from, to) =>
@@ -98,11 +99,11 @@ export async function getUserEmbeddingsSince(userId: string, sinceMs: number): P
       .from('ai_embeddings')
       .select('*')
       .eq('user_id', userId)
-      .gt('processed_at', Math.floor(sinceMs))
+      .gt('stamped_at', new Date(Math.floor(sinceMs)).toISOString())
       .order('document_id', { ascending: true })
       .range(from, to),
   );
-  return ownRows(allRows, userId).map(row => fromDb(AI_EMBEDDING_REV, row as Record<string, unknown>));
+  return ownRows(allRows, userId).map(row => withStamp(fromDb(AI_EMBEDDING_REV, row as Record<string, unknown>), row));
 }
 
 export async function getUserEmbeddings(userId: string): Promise<ProviderRecord[]> {

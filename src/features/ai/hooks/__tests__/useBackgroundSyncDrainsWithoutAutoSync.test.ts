@@ -6,6 +6,8 @@ import { useBackgroundSync } from '../useBackgroundSync';
 const mockSyncPending = vi.fn().mockResolvedValue({ drained: 1, failed: 0 });
 const mockRestore = vi.fn().mockResolvedValue({ restored: 0, hasMore: false });
 
+// 0049: голова изменений в этих тестах не отвечает — забор идёт как раньше.
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: async () => { throw new Error('нет sync_head'); } }));
 vi.mock('../../../../core/auth', () => ({
   getCurrentUser: () => ({ uid: 'u_no_autosync_1' }),
 }));
