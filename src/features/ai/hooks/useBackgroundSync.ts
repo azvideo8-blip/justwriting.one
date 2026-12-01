@@ -31,6 +31,8 @@ import { nextPullCursor, pullSince } from '../services/pullCursor';
 
 const IDLE_TIMEOUT_MS = 5_000;
 const POLL_INTERVAL_MS = 120_000;
+// Быстрая полоса на видимой вкладке (владелец 30.11: «чтобы всё работало молниеносно»).
+const FAST_POLL_MS = 15_000;
 const PULL_FIRST_WINDOW_MS = 24 * 60 * 60_000;
 const AI_RESTORE_RETRY_MS = 30 * 60_000;
 
@@ -41,6 +43,92 @@ async function retryLocalPurges(uid: string): Promise<void> {
     await retryPendingLocalPurges(uid);
   } catch (e) {
     reportError(e, { action: 'backgroundSync_retryPendingLocalPurges' });
+  }
+}
+
+/**
+ * Быстрая полоса: только дешёвые заборы, без суточных шагов. Зовётся из
+ * медленного прохода, по возврату во вкладку (без паузы 5 с) и раз в 15 с на
+ * видимой вкладке. `notes: false` — на возврате во вкладку заметки забирает
+ * свой вход (AppProviders, SYNC-CURSOR-2), второй забор не нужен.
+ */
+async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promise<void> {
+  const { SyncService } = await import('../../../core/services/SyncService');
+  const { restoreAIDataFromCloud } = await import('../services/AIRestoreService');
+  if (notes) {
+    // DA-10 (владелец 27.11): заметки забирались только на входе, по возврату во
+    // вкладку и сети — вкладка, всё время открытая на экране, не видела правок с
+    // телефона. Теперь проход забирает и их, но дёшево: только видимая вкладка
+    // (скрытую догонит забор по видимости) и только если серверная отметка
+    // изменений ушла вперёд с прошлого фонового забора — два `limit 1`, а не
+    // забор: тот при заметке «только на устройстве» читает весь список облака
+    // (перепривязка), и раз в 120 с в каждой вкладке это было бы дорого.
+    if (typeof document === 'undefined' || !document.hidden) {
+      try {
+        const { fetchServerCursor, isServerCursorAhead } = await import('../../../core/sync/changeCursor');
+        const seenKey = `bg_pull_seen_cursor_${uid}`;
+        const server = await fetchServerCursor(uid);
+        if (isServerCursorAhead(server, localStorage.getItem(seenKey))) {
+          const { syncPullByRevEnabled } = await import('../../../core/sync/syncFlags');
+          if (await syncPullByRevEnabled(uid) && !SyncService.isRevPullUnavailable(uid)) {
+            const res = await SyncService.pullNotes(uid); // намеренно: skipped/corrupted — уже применённое (пропуск своих, нечитаемые версии названы самим забором), отметку не держат
+            // Дейлик 29.11 (Н-2): отметка «увидена» — только на чистом заборе, как у
+            // checkAndSyncCursor: сейф заперт, забор встал на занятой строке или не
+            // применил — следующий проход заберёт снова. Отложенные (deferred) отметку
+            // не держат: это накопленный хвост стойко нечитаемых строк, каждый забор
+            // перечитывает его сам, а иначе одна такая строка гоняла бы полный забор
+            // раз в 120 с (ревью 0.11.30).
+            const clean = !res.locked && !res.paused && (res.failed ?? 0) === 0;
+            if (server && clean) localStorage.setItem(seenKey, server);
+          } else {
+            const { checkAndSyncCursor } = await import('../../../core/sync/changeCursor');
+            // Свою отметку здесь не ставим: у checkAndSyncCursor свой курсор, и он
+            // сам не двигает его на неполном проходе — следующий проход повторит.
+            await checkAndSyncCursor(uid);
+          }
+        }
+      } catch (e) {
+        reportError(e, { action: 'backgroundSync_pullNotes' });
+      }
+    }
+  }
+  // Журнал прода 30.11: ноутбук проснулся в 19:06, а диалог с телефона забрал
+  // только в 19:14 — проход сначала шёл суточной сверкой заметок (весь список
+  // облака, 6 мин). Дешёвый забор по курсору — раньше тяжёлых суточных шагов.
+  // Каждый проход, а не однократно: заметки приезжают из облака по одной,
+  // и приехавшая позже всё ещё должна найти свой разбор. Дёшево, когда
+  // осиротевшего ничего нет — выходит до всякого хеширования.
+  // Разбор и диалоги, сделанные на другом устройстве, забираем каждый проход,
+  // а не раз в день: раньше разбор с компьютера доезжал до ноутбука только
+  // на следующие сутки. Берём изменённое после прошлого забора; курсор — по
+  // серверной отметке строки (W-5), поэтому запаса на часы нет (pullSince).
+  try {
+    const pullKey = `ai_pull_since_${uid}`;
+    const startedAt = Date.now();
+    const last = Number(localStorage.getItem(pullKey)) || startedAt - PULL_FIRST_WINDOW_MS;
+    const pulled = await restoreAIDataFromCloud(uid, { sinceMs: pullSince(last), countHolds });
+    // Формула — общая с сетевым фуззом (pullCursor.ts): по отметке, реально
+    // увиденной в облаке, с часами устройства только как потолком.
+    // Раздел упал (сбой чтения облака) — курсор стоит: иначе непрочитанное за
+    // это окно больше не приедет («нет ответа» ≠ «нечего забирать»). Повтор
+    // перечитает окно целиком, запись строк идемпотентна.
+    if (!pulled.skippedLocked && !pulled.sectionFailed) {
+      localStorage.setItem(pullKey, String(nextPullCursor(startedAt, last, pulled.maxUpdatedAt)));
+    }
+  } catch (e) {
+    reportError(e, { action: 'backgroundSync_pullAIData' });
+  }
+}
+
+/** Выгрузка при уходе в фон: iOS может заморозить вкладку раньше таймера 1,5 с. */
+async function flushOnHide(uid: string): Promise<void> {
+  if (!cloudSyncEnabled(uid)) return;
+  try {
+    const { LocalStoreSyncService } = await import('../../../core/services/LocalStoreSyncService');
+    const { SyncService } = await import('../../../core/services/SyncService');
+    await Promise.all([LocalStoreSyncService.flushPending(), SyncService.syncPending(uid)]);
+  } catch (e) {
+    reportError(e, { action: 'backgroundSync_flushOnHide' });
   }
 }
 
@@ -55,6 +143,26 @@ export function useBackgroundSync(): void {
   const runPassRef = useRef<((sweepNow?: boolean) => Promise<void>) | null>(null);
   // Жив ли ещё хук: догон в `finally` обязан молчать после unmount.
   const aliveRef = useRef(true);
+  const fastRunningRef = useRef(false);
+  const runFastRef = useRef<((notes: boolean, countHolds?: boolean) => Promise<void>) | null>(null);
+  const fastPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Свой замок: дешёвый забор не ждёт тяжёлого прохода, и два дешёвых не идут разом.
+  // countHolds — только из медленного прохода: удержания отказов считаются его шагом.
+  const runFast = useCallback(async (notes: boolean, countHolds = false) => {
+    if (fastRunningRef.current) return;
+    const uid = getCurrentUser()?.uid;
+    if (!uid || !cloudSyncEnabled(uid)) return;
+    fastRunningRef.current = true;
+    try {
+      await fastPull(uid, notes, countHolds);
+    } catch (e) {
+      reportError(e, { action: 'backgroundSync_fastPull' });
+    } finally {
+      fastRunningRef.current = false;
+    }
+  }, []);
+  useEffect(() => { runFastRef.current = runFast; }, [runFast]);
 
   const runPass = useCallback(async (sweepNow = false) => {
     if (runningRef.current) {
@@ -88,45 +196,15 @@ export function useBackgroundSync(): void {
         await retryLocalPurges(uid);
         return;
       }
-      // DA-10 (владелец 27.11): заметки забирались только на входе, по возврату во
-      // вкладку и сети — вкладка, всё время открытая на экране, не видела правок с
-      // телефона. Теперь проход забирает и их, но дёшево: только видимая вкладка
-      // (скрытую догонит забор по видимости) и только если серверная отметка
-      // изменений ушла вперёд с прошлого фонового забора — два `limit 1`, а не
-      // забор: тот при заметке «только на устройстве» читает весь список облака
-      // (перепривязка), и раз в 120 с в каждой вкладке это было бы дорого.
-      if (typeof document === 'undefined' || !document.hidden) {
-        try {
-          const { fetchServerCursor, isServerCursorAhead } = await import('../../../core/sync/changeCursor');
-          const seenKey = `bg_pull_seen_cursor_${uid}`;
-          const server = await fetchServerCursor(uid);
-          if (isServerCursorAhead(server, localStorage.getItem(seenKey))) {
-            const { syncPullByRevEnabled } = await import('../../../core/sync/syncFlags');
-            if (await syncPullByRevEnabled(uid) && !SyncService.isRevPullUnavailable(uid)) {
-              const res = await SyncService.pullNotes(uid); // намеренно: skipped/corrupted — уже применённое (пропуск своих, нечитаемые версии названы самим забором), отметку не держат
-              // Дейлик 29.11 (Н-2): отметка «увидена» — только на чистом заборе, как у
-              // checkAndSyncCursor: сейф заперт, забор встал на занятой строке или не
-              // применил — следующий проход заберёт снова. Отложенные (deferred) отметку
-              // не держат: это накопленный хвост стойко нечитаемых строк, каждый забор
-              // перечитывает его сам, а иначе одна такая строка гоняла бы полный забор
-              // раз в 120 с (ревью 0.11.30).
-              const clean = !res.locked && !res.paused && (res.failed ?? 0) === 0;
-              if (server && clean) localStorage.setItem(seenKey, server);
-            } else {
-              const { checkAndSyncCursor } = await import('../../../core/sync/changeCursor');
-              // Свою отметку здесь не ставим: у checkAndSyncCursor свой курсор, и он
-              // сам не двигает его на неполном проходе — следующий проход повторит.
-              await checkAndSyncCursor(uid);
-            }
-          }
-        } catch (e) {
-          reportError(e, { action: 'backgroundSync_pullNotes' });
-        }
-      }
       const { CloudSyncService } = await import('../../../core/services/CloudSyncService');
       // Лениво: сервис восстановления нужен только при включённой синхронизации,
       // а не на старте (бюджет стартового куска).
       const { restoreAIDataFromCloud, reattachOrphanedAnalysis, continueEmbeddingDownload } = await import('../services/AIRestoreService');
+      // Быстрая полоса (заметки по курсору, диалоги и разбор) — общая с опросом 15 с
+      // и возвратом во вкладку; идёт раньше тяжёлых суточных шагов (прод 30.11:
+      // диалог с телефона ждал 8 мин за сверкой заметок).
+      await runFastRef.current?.(true, true);
+
       // Раз в сутки на аккаунт: вернуть заметки и разбор, которых на
       // устройстве нет. Оба сканирования ниже читают только локальные
       // хранилища, поэтому после очистки они бы сочли, что ничего никогда
@@ -165,8 +243,12 @@ export function useBackgroundSync(): void {
       // «сделано за сегодня» по-прежнему ставится только после полного успеха.
       const restoreRetryKey = `ai_restore_retry_after_${uid}`;
       const retryAfter = Number(localStorage.getItem(restoreRetryKey)) || 0;
-      if (localStorage.getItem(restoreDoneKey) !== today && Date.now() >= retryAfter) {
+      // Замок быстрой полосы: полный и дешёвый заборы ИИ-данных пишут одни и те же
+      // хранилища — не идут разом. Занято — полный повторит следующий проход
+      // (отметка «сделано» ставится только после успеха).
+      if (localStorage.getItem(restoreDoneKey) !== today && Date.now() >= retryAfter && !fastRunningRef.current) {
         const backOff = () => localStorage.setItem(restoreRetryKey, String(Date.now() + AI_RESTORE_RETRY_MS));
+        fastRunningRef.current = true;
         try {
           const aiRestored = await restoreAIDataFromCloud(uid);
           if (!aiRestored.skippedLocked && (aiRestored.failed ?? 0) === 0 && !aiRestored.sectionFailed) {
@@ -178,31 +260,9 @@ export function useBackgroundSync(): void {
         } catch (e) {
           backOff();
           reportError(e, { action: 'backgroundSync_restoreFromCloud' });
+        } finally {
+          fastRunningRef.current = false;
         }
-      }
-
-      // Каждый проход, а не однократно: заметки приезжают из облака по одной,
-      // и приехавшая позже всё ещё должна найти свой разбор. Дёшево, когда
-      // осиротевшего ничего нет — выходит до всякого хеширования.
-      // Разбор и диалоги, сделанные на другом устройстве, забираем каждый проход,
-      // а не раз в день: раньше разбор с компьютера доезжал до ноутбука только
-      // на следующие сутки. Берём изменённое после прошлого забора; курсор — по
-      // серверной отметке строки (W-5), поэтому запаса на часы нет (pullSince).
-      try {
-        const pullKey = `ai_pull_since_${uid}`;
-        const startedAt = Date.now();
-        const last = Number(localStorage.getItem(pullKey)) || startedAt - PULL_FIRST_WINDOW_MS;
-        const pulled = await restoreAIDataFromCloud(uid, { sinceMs: pullSince(last) });
-        // Формула — общая с сетевым фуззом (pullCursor.ts): по отметке, реально
-        // увиденной в облаке, с часами устройства только как потолком.
-        // Раздел упал (сбой чтения облака) — курсор стоит: иначе непрочитанное за
-        // это окно больше не приедет («нет ответа» ≠ «нечего забирать»). Повтор
-        // перечитает окно целиком, запись строк идемпотентна.
-        if (!pulled.skippedLocked && !pulled.sectionFailed) {
-          localStorage.setItem(pullKey, String(nextPullCursor(startedAt, last, pulled.maxUpdatedAt)));
-        }
-      } catch (e) {
-        reportError(e, { action: 'backgroundSync_pullAIData' });
       }
 
       // В-1 (замер 08.10.2026): начатая догрузка векторов продолжается ЭТИМ
@@ -282,9 +342,21 @@ export function useBackgroundSync(): void {
     scheduleIdle();
 
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') scheduleIdle();
+      if (document.visibilityState === 'visible') {
+        void runFast(false);
+        scheduleIdle();
+        return;
+      }
+      const uid = getCurrentUser()?.uid;
+      if (uid) void flushOnHide(uid);
     };
     document.addEventListener('visibilitychange', onVisibility);
+    const onPageHide = () => {
+      const uid = getCurrentUser()?.uid;
+      if (uid) void flushOnHide(uid);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    fastPollRef.current = setInterval(() => { if (!document.hidden) void runFast(true); }, FAST_POLL_MS);
 
     // RA1-1: сеть вернулась — ссып сразу, а не через опрос 120 с. Без порога
     // возраста: заметка, сохранённая офлайн минуту назад, ещё не «старая».
@@ -296,9 +368,11 @@ export function useBackgroundSync(): void {
     return () => {
       aliveRef.current = false;
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      if (fastPollRef.current) clearInterval(fastPollRef.current);
       window.removeEventListener('online', onOnline);
       if (timerRef.current) clearTimeout(timerRef.current);
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [scheduleIdle, runPass]);
+  }, [scheduleIdle, runPass, runFast]);
 }

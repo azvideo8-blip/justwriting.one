@@ -54,6 +54,12 @@ export const AIMonthlyDigestService = {
 async function generateForMonthInner(month: string, opts?: CallAiOptions): Promise<boolean> {
     const db = await getLocalDb();
     const existing = await db.get('aiMonthlyDigest', month);
+    // Дейлик 01.12 Н-1: номер заметки из обзора, которой на устройстве нет вовсе (сняли
+    // локальную копию; обзор собран на другом устройстве со своими номерами), — «не
+    // знаем», а не «заметки нет». Удалить или пересобрать без неё — стереть или обеднить
+    // обзор и в облаке. Скрытая здесь заметка строку имеет, удалённую убрала уборка
+    // purgeNoteDerivatives. Сбой чтения — тоже «не знаем»: не трогаем.
+    if (existing?.noteIds?.length && await referencesUnknownNotes(existing.noteIds)) return true;
 
     const entries = await AITimelineService.getByMonth(month);
     // Дайджест собран из хронологии, а она скрытые и корзинные заметки уже не
@@ -158,5 +164,20 @@ async function coversOnlyLiveNotes(digest: AIMonthlyDigest): Promise<boolean> {
     return digest.noteIds.every(id => live.has(id));
   } catch {
     return false;
+  }
+}
+
+async function referencesUnknownNotes(noteIds: string[]): Promise<boolean> {
+  try {
+    const db = await getLocalDb();
+    const known = new Set<string>();
+    for (const d of await db.getAll('documents')) {
+      known.add(d.id);
+      if (d.uuid) known.add(d.uuid);
+      if (d.linkedCloudId) known.add(d.linkedCloudId);
+    }
+    return noteIds.some(id => !known.has(id));
+  } catch {
+    return true;
   }
 }

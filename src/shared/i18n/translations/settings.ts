@@ -82,6 +82,7 @@ export const settingsTranslations: Translations = {
   storage_confirm_delete_only_hint: { ru: 'Документ будет храниться в корзине 10 дней', en: 'Document will be kept in trash for 10 days' },
   storage_delete_confirm: { ru: 'Удалить', en: 'Delete' },
   storage_deleted_local: { ru: 'Локальная копия удалена', en: 'Local copy removed' },
+  storage_deleted_local_partial: { ru: 'Локальная копия удалена. Часть её разборов на этом устройстве убрать не вышло — ИИ их больше не использует', en: 'Local copy removed. Some of its AI analysis on this device could not be cleared — the AI no longer uses it' },
   storage_deleted_cloud: { ru: 'Облачная копия удалена', en: 'Cloud copy removed' },
   storage_uploaded_cloud: { ru: 'Загружено в облако', en: 'Uploaded to cloud' },
   storage_local_only_notice: {
@@ -389,6 +390,10 @@ export const settingsTranslations: Translations = {
   settings_ai_data_clear_failed: {
     ru: 'Не удалось очистить данные ИИ',
     en: 'Failed to clear AI data',
+  },
+  settings_ai_data_clear_partial: {
+    ru: 'Часть данных ИИ уже удалена, но не всё. Нажмите «Удалить все данные ИИ» ещё раз, чтобы довести до конца.',
+    en: 'Some AI data was deleted, but not all. Press “Delete all AI data” again to finish.',
   },
 
   // AccountAISection

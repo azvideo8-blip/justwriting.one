@@ -102,6 +102,15 @@ describe('FEAT-5 Archive Trash Service', () => {
     unsub();
   });
 
+  // Ревью 0.11.32 (мелочь 2): удаление снято — на другом устройстве восстановили; экран
+  // не пишет «удалено». Мутация: снять ветку restoredElsewhere в deleteArchiveSession — красный.
+  it('удаление снято восстановлением на другом устройстве — reason restored, не «удалено»', async () => {
+    vi.mocked(StorageService.deleteDocument).mockResolvedValueOnce({ cloudSynced: true, derivativesOk: true, applied: true, restoredElsewhere: true });
+    const session = makeSession({ id: 's_rs', _isLocal: false, _hasCloudCopy: true, _linkedCloudId: 'c_rs' });
+    const result = await deleteArchiveSession(session, 'u1');
+    expect(result).toMatchObject({ applied: false, reason: 'restored' });
+  });
+
   it('deleteArchiveSession permanently deletes note via StorageService.deleteDocument', async () => {
     const session = makeSession({ id: 's1', _isLocal: true, _hasCloudCopy: true, _linkedCloudId: 'c1' });
     const addActivitySpy = vi.spyOn(useActivityLogStore.getState(), 'addActivity');
@@ -111,7 +120,7 @@ describe('FEAT-5 Archive Trash Service', () => {
     const result = await deleteArchiveSession(session, 'u1');
 
     expect(result).toEqual({ cloudSynced: true, derivativesOk: true, applied: true });
-    expect(StorageService.deleteDocument).toHaveBeenCalledWith('u1', 's1', 'c1');
+    expect(StorageService.deleteDocument).toHaveBeenCalledWith('u1', 's1', 'c1', { fromTrash: false });
     // DY6-5: note.deleted эмитит ядро StorageService.deleteDocument (здесь оно замотано)
     // — фича больше не добавляет своё событие: иначе двойная очистка.
     expect(domainEvents).toEqual([]);
@@ -149,7 +158,7 @@ describe('FEAT-5 Archive Trash Service', () => {
 
     expect(prunedCount).toBe(1);
     expect(remainingSessions.map(s => s.id)).toEqual(['active_1', 'trash_recent']);
-    expect(StorageService.deleteDocument).toHaveBeenCalledWith('u1', 'trash_expired', undefined);
+    expect(StorageService.deleteDocument).toHaveBeenCalledWith('u1', 'trash_expired', undefined, { fromTrash: true });
     expect(StorageService.deleteDocument).toHaveBeenCalledTimes(1);
   });
 

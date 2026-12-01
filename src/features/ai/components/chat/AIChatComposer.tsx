@@ -24,6 +24,8 @@ export interface AIChatComposerProps {
   /** MR-2: на телефоне композер стоит над панелью навигации и едет за клавиатурой. */
   isMobile: boolean;
   pendingAttachments: PendingAttachment[];
+  /** Случай #31: среди приложенных есть неразобранная — поиск похожих по ней грубее. */
+  attachedUnanalysed?: boolean | undefined;
   removePendingAttachment: (idx: number) => void;
   onPasteAsNote: () => void;
   /** Заметка приложена, вопроса нет: «Разобрать» — строгий ход по ней. */
@@ -89,6 +91,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
     onSend,
     isMobile,
     pendingAttachments,
+    attachedUnanalysed,
     removePendingAttachment,
     onPasteAsNote,
     onAnalyzeNote,
@@ -246,6 +249,9 @@ export function AIChatComposer(props: AIChatComposerProps) {
               {/* A9 (FN-2б): под одной приложенной — подсказка приложить и ту, о которой речь. */}
               {pendingAttachments.length === 1 && (
                 <p className="basis-full text-xs text-text-main/50" data-testid="ai-attach-more-hint">{t('ai_attach_more_hint')}</p>
+              )}
+              {attachedUnanalysed && (
+                <p className="basis-full text-xs text-accent-warning" data-testid="ai-attach-unanalysed-hint">{t('ai_attach_unanalysed_hint')}</p>
               )}
             </div>
           )}

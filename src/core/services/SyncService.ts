@@ -654,8 +654,18 @@ async function _drainPendingQueue(userId: string, deletesOnly = false): Promise<
           // Удаление снимает локальную строку той же транзакцией, что ставит задачу
           // (SB-2). Строка на устройстве есть — заметку вернули, задача устарела.
           const alive = (await db.getAll('documents')).some(d => d.linkedCloudId === task.documentId || d.uuid === task.documentId);
-          if (alive) reportError(new Error('Stale removal dropped: the note is alive on this device'), { action: 'drainPendingQueue_staleRemoval', documentId: task.documentId }, 'warning');
-          else await CloudSyncService.removeCloudCopy(userId, task.documentId);
+          if (alive) {
+            reportError(new Error('Stale removal dropped: the note is alive on this device'), { action: 'drainPendingQueue_staleRemoval', documentId: task.documentId }, 'warning');
+            return task.id;
+          }
+          // Подозрение 2 дейлика 30.11: удаление из корзины, а в облаке заметка уже не в
+          // корзине — её восстановили на другом устройстве; восстановление сильнее.
+          // Сбой чтения облака — исключение (задача ждёт повтора), а не «можно сносить».
+          if (task.fromTrash && await CloudSyncService.isRestoredInCloud(userId, task.documentId)) {
+            reportError(new Error('Removal dropped: the note was restored on another device'), { action: 'drainPendingQueue_restoredElsewhere', documentId: task.documentId }, 'warning');
+            return task.id;
+          }
+          await CloudSyncService.removeCloudCopy(userId, task.documentId);
           return task.id;
         }, { queueOnHeld: false, onLockHeld: () => null, ownerId: userId });
       })

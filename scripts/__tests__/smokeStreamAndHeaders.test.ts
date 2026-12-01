@@ -130,6 +130,54 @@ describe('post-deploy smoke: обрыв стрима при не-200', () => {
   });
 });
 
+// SM-1 (выкатка 0.11.31 откатилась 30.11 на исправном сервере): в обычной ветке
+// списание при обрыве — гонка порога (быстрый ответ перевалил 200 символов до обрыва),
+// это не провал; ветка с рассуждениями остаётся строгой.
+// Мутация: вернуть обычной ветке expectRefund: true — первый тест красный; сделать
+// ветку с рассуждениями нестрогой — второй красный.
+describe('post-deploy smoke: SM-1 — гонка порога в обычной ветке', () => {
+  async function run(chargeReasoning: boolean, chargeOrdinary: boolean) {
+    vi.stubEnv('SMOKE_JWT_SECRET', 's');
+    vi.stubEnv('SMOKE_UID', 'u');
+    let used = 3;
+    ({ server } = await serve((req, res) => {
+      let raw = '';
+      req.on('data', (c: Buffer) => { raw += c.toString(); });
+      req.on('end', () => {
+        if (req.url === '/api/getAIUsageStats') {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ result: { events: [{ used }] } }));
+          return;
+        }
+        const reasoning = Boolean((JSON.parse(raw) as { reasoning?: boolean }).reasoning);
+        if (reasoning ? chargeReasoning : chargeOrdinary) used++;
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write('data: {}\n\n');
+      });
+    }));
+    const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/`;
+    const realTimeout = setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+      realTimeout(fn, ms === 12_000 ? 0 : ms)) as unknown as typeof setTimeout);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors = await checkChatStreamRefund(base);
+    return { errors, warned: warn.mock.calls.flat().join('\n') };
+  }
+
+  it('обычный чат списал слот (гонка) — не провал, но предупреждение в журнале', async () => {
+    const { errors, warned } = await run(false, true);
+    expect(errors).toEqual([]);
+    expect(warned).toContain('Обрыв стрима (обычный чат): слот списан');
+  });
+
+  it('чат с рассуждениями списал слот — провал выкатки', async () => {
+    const { errors } = await run(true, false);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('чат с рассуждениями');
+  });
+});
+
 // M-9 (L-7): приёмка L-7 — чужой Host на :80 не отражается в Location, sw.js
 // отдаёт ровно один content-type. fetch склеил бы дубли в «a, b», поэтому
 // считаем по rawHeaders.

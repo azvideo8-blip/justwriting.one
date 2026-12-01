@@ -1949,6 +1949,16 @@ export const CloudSyncService = {
     );
   },
 
+  /**
+   * Подозрение 2 дейлика 30.11 (владелец: «побеждает восстановление»): удаление из
+   * корзины, а в облаке заметка уже не в корзине и не удалена — её восстановили на
+   * другом устройстве. Сбой чтения облака — исключение, не «можно сносить».
+   */
+  async isRestoredInCloud(userId: string, cloudDocumentId: string): Promise<boolean> {
+    const [row] = await withRateLimitRetry(() => DataProvider.getDocumentsByUuidsWithDeleted(userId, [cloudDocumentId]));
+    return row !== undefined && !(row as { deletedAt?: unknown }).deletedAt && !(row as { trashedAt?: unknown }).trashedAt;
+  },
+
   async removeCloudCopy(userId: string, cloudDocumentId: string, localDocumentId?: string): Promise<void> {
     // Сводку и вектор удаляет сам deleteDocument (providers/documents.ts), с
     // проверкой ошибки на каждом шаге и до надгробия. Повторное удаление здесь

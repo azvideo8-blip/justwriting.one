@@ -154,9 +154,14 @@ export function AccountAISection({ userId, onIndexPending }: AccountAISectionPro
     if (!ok) return;
 
     setClearing(true);
+    // Дейлик 30.11 (подозрение 5): сбой посередине оставлял часть стёртой, а тост
+    // говорил «не удалось» — как будто ничего не тронуто. Шаги повторяемы, поэтому
+    // человеку прямо говорится: часть удалена, нажмите ещё раз.
+    let progressed = false;
     try {
       // 1. Server-side deletes FIRST (S-16): embeddings, summaries, mirrored local stores, and profile portrait
       await DataProvider.deleteAllEmbeddings(userId);
+      progressed = true;
       await DataProvider.deleteAllSummaries(userId);
       await DataProvider.deleteLocalStoreRecordsByStores(userId, [...SUPPORTED_LOCAL_STORES]);
       await DataProvider.updateProfile(userId, {
@@ -191,8 +196,8 @@ export function AccountAISection({ userId, onIndexPending }: AccountAISectionPro
 
       showToast(t('settings_ai_data_cleared'), 'success');
     } catch (e) {
-      reportError(e, { action: 'clearAiData', userId });
-      showToast(t('settings_ai_data_clear_failed'), 'error');
+      reportError(e, { action: 'clearAiData', userId, progressed });
+      showToast(t(progressed ? 'settings_ai_data_clear_partial' : 'settings_ai_data_clear_failed'), 'error');
     } finally {
       setClearing(false);
     }

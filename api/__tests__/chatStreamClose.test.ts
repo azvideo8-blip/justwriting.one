@@ -478,6 +478,40 @@ describe('3.8 stream disconnect', () => {
     expect(refundGlobal).toHaveBeenCalledTimes(1);
   });
 
+  // SM-1 (ревью 0.11.32): смоук после выкатки больше не держит возврат в обычной ветке
+  // (гонка порога на живом сервере) — порог этой ветки держит этот тест.
+  // Мутация: в api/chat.ts обычной ветки считать объём ×100 (или по сырому кадру) — красный.
+  it('обычный чат: «Стоп» в начале ответа (меньше порога) возвращает дневной слот', async () => {
+    const enc = new TextEncoder();
+    const fetchMock = vi.mocked(fetch as unknown as ReturnType<typeof vi.fn>);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- типы vi.fn() здесь затёрты кастом
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) { streamController = controller; },
+        cancel() { streamController = null; },
+      }),
+      { status: 200 },
+    )));
+
+    const req = new FakeReq(plainChatBody);
+    const res = new FakeRes();
+    const done = handleChat(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+
+    await vi.waitFor(() => expect(streamController).not.toBeNull(), { timeout: 2000 });
+    // Несколько мелких кадров — текста меньше порога, обёрток SSE — больше.
+    for (let i = 0; i < 12; i++) {
+      const chunk = JSON.stringify({ choices: [{ index: 0, delta: { content: 'Ти' } }] });
+      streamController?.enqueue(enc.encode(`data: ${chunk}\n\n`));
+    }
+    await vi.waitFor(() => expect(res.body.length).toBeGreaterThan(0), { timeout: 2000 });
+    res.destroyed = true;
+    res.emit('close');
+    streamController?.close();
+    await done;
+
+    expect(refundDaily, 'ответа почти не было — слот обязан вернуться').toHaveBeenCalledTimes(1);
+  });
+
   it('DEEP-8 / FU-1: обычный чат не возвращает слот, но сверяет резерв токенов при уходе клиента', async () => {
     // DLG-Q2: подборка примеров вопросов в промпте случайна от хода к ходу, а
     // тест пересобирает промпт сам, чтобы посчитать длину. Общую случайность

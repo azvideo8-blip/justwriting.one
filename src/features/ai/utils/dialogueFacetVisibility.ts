@@ -23,9 +23,11 @@ export function dialogueFacetVisible(
  * входит: proactive её не проверял, и строже он стал бы только с замером.
  */
 export function dialogueCitesHidden(
-  dialogue: Pick<AIDialogue, 'documentId' | 'messages'>,
+  dialogue: Pick<AIDialogue, 'documentId' | 'documentUuid' | 'messages'>,
   hiddenIds: HiddenNoteIds,
 ): boolean {
-  if (dialogue.documentId && hiddenIds.has(dialogue.documentId)) return true;
+  // Случай #31: uuid один на всех устройствах, местный номер — только у автора.
+  const noteKey = dialogue.documentUuid ?? dialogue.documentId;
+  if (noteKey && hiddenIds.has(noteKey)) return true;
   return dialogue.messages.some(m => citesAnyId(m.content, hiddenIds));
 }

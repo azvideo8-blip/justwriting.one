@@ -336,10 +336,13 @@ export async function deleteArchiveSession(
       if (fresh?.linkedCloudId) cloudId = fresh.linkedCloudId;
     } catch { /* намеренно: берём снимок; StorageService повторит поиск и скажет, если не смог */ }
   }
-  const result = await StorageService.deleteDocument(userId, localId, cloudId);
+  const result = await StorageService.deleteDocument(userId, localId, cloudId, { fromTrash: Boolean(session.trashedAt) });
   if (!result.applied) {
     return result;
   }
+  // Ревью 0.11.32: удаление снято — заметку восстановили на другом устройстве; она
+  // вернётся с облака. Не «удалено»: тот же ответ, что у перечитки корзины выше.
+  if (result.restoredElsewhere) return { cloudSynced: true, derivativesOk: true, applied: false, reason: 'restored' };
   // DY6-5: note.deleted эмитит ядро StorageService.deleteDocument — второй
   // копии сигнала не было бы (подписчики чистят производные один раз).
   if (result.derivativesOk === false) {

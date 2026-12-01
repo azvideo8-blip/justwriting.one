@@ -8,6 +8,7 @@ import { AIEmbeddingService } from '@/features/ai/services/AIEmbeddingService';
 import { LocalVersionService } from '@/core/services/LocalVersionService';
 import { useAiLimitStore } from '@/features/ai/store/useAiLimitStore';
 import { setIndexingConsent } from '@/core/ai/indexingConsent';
+import * as noteRetriever from '@/features/ai/utils/noteRetriever';
 
 vi.mock('@/shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('@/features/ai/utils/aiDegradationReporter', async (importOriginal) => {
@@ -80,5 +81,21 @@ describe('TR-9: кэш цитат по имени не переживает уд
     const { result } = renderHook(() => useAIChatContext('coach'));
     const ctx = await turn(result);
     expect(JSON.stringify(ctx)).not.toContain('MARKER_DAILY_QUOTE');
+  });
+});
+
+// Дейлик 01.12 Н-2: поиск по имени при сбое возвращает {notes:[], failed:true}, а блок
+// читал только notes — «ты не писал о Марине» при живом архиве, и пустота кэшировалась
+// на ход. Мутация: не читать extra.failed → красный.
+describe('Н-2: сбой поиска по имени назван, а не выдан за «записей нет»', () => {
+  it('поиск упал — модели пометка о сбое; следующий ход ищет снова', async () => {
+    const search = vi.spyOn(noteRetriever, 'searchNotesMulti').mockResolvedValue({ notes: [], failed: true, degraded: false } as never);
+    const { result } = renderHook(() => useAIChatContext('coach'));
+    const ctx1 = await turn(result);
+    expect(JSON.stringify(ctx1)).toContain('поиск записей об упомянутом человеке сейчас не удался');
+    const calls = search.mock.calls.filter(c => (c[0] as string[])[0] === 'марина' || /марин/i.test(String((c[0] as string[])[0]))).length;
+    await turn(result);
+    const callsAfter = search.mock.calls.filter(c => /марин/i.test(String((c[0] as string[])[0]))).length;
+    expect(callsAfter, 'сбой закэшировался на ход — второй ход не искал').toBeGreaterThan(calls);
   });
 });

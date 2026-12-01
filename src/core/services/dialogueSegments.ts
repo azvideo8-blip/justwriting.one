@@ -42,6 +42,7 @@ export interface DialogueHead {
   personaName: string;
   personaEmoji: string;
   documentId?: string | undefined;
+  documentUuid?: string | undefined;
   responseLength?: AIDialogue['responseLength'];
   reasoning?: boolean | undefined;
   closingSummary?: string | undefined;
@@ -134,7 +135,7 @@ export function headKeyOfRow(key: string): string {
  * `documentId` шифруется (R-7): связывает разговор с конкретной дневниковой записью пользователя.
  * Heads с открытым documentId от промежуточных сборок не поддерживаются (отказ, без fallback), так как в релиз не попадали.
  */
-export const HEAD_TEXT_FIELDS = ['title', 'personaName', 'closingSummary', 'documentId'] as const;
+export const HEAD_TEXT_FIELDS = ['title', 'personaName', 'closingSummary', 'documentId', 'documentUuid'] as const;
 
 export function headRowPayload(head: DialogueHead): Record<string, unknown> {
   return { ...head };
@@ -194,6 +195,7 @@ export function headOf(d: AIDialogue, segments: SegmentRef[] = []): DialogueHead
     segments,
   };
   if (d.documentId !== undefined) head.documentId = d.documentId;
+  if (d.documentUuid !== undefined) head.documentUuid = d.documentUuid;
   if (d.responseLength !== undefined) head.responseLength = d.responseLength;
   if (d.reasoning !== undefined) head.reasoning = d.reasoning;
   if (d.closingSummary !== undefined) head.closingSummary = d.closingSummary;
@@ -298,7 +300,7 @@ export function mergeHeads(a: DialogueHead, b: DialogueHead, now = Date.now()): 
   const deletedAt = Math.max(a.deletedAt ?? 0, b.deletedAt ?? 0);
   if (deletedAt > 0) head.deletedAt = deletedAt;
   if (deletedMessages.length > 0) head.deletedMessages = deletedMessages;
-  for (const k of ['documentId', 'responseLength', 'reasoning', 'closingSummary', 'archivedAt', 'lastExtractedMessageId', 'lastExtractedIdx'] as const) {
+  for (const k of ['documentId', 'documentUuid', 'responseLength', 'reasoning', 'closingSummary', 'archivedAt', 'lastExtractedMessageId', 'lastExtractedIdx'] as const) {
     const v = newer[k] ?? older[k];
     if (v !== undefined) (head as unknown as Record<string, unknown>)[k] = v;
   }
@@ -334,6 +336,7 @@ export function assembleDialogue(head: DialogueHead, segments: Map<string, Dialo
     schema: DIALOGUE_SCHEMA,
   };
   if (head.documentId !== undefined) d.documentId = head.documentId;
+  if (head.documentUuid !== undefined) d.documentUuid = head.documentUuid;
   if (head.responseLength !== undefined) d.responseLength = head.responseLength;
   if (head.reasoning !== undefined) d.reasoning = head.reasoning;
   if (head.closingSummary !== undefined) d.closingSummary = head.closingSummary;

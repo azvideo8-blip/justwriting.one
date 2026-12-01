@@ -72,25 +72,29 @@ async function queueMetadataRetry(userId: string, localId: string): Promise<void
 // Метка «снести облачный ряд» — одна на заметку и идемпотентная: её ставит и
 // транзакция удаления локальной строки (SB-2), и этот хелпер, когда локальной
 // строки нет вовсе (удаление только по облачному номеру).
-async function queueCloudRemoval(userId: string, cloudId: string): Promise<void> {
+async function queueCloudRemoval(userId: string, cloudId: string, fromTrash = false): Promise<void> {
   const db = await getLocalDb(userId);
   const existing = (await db.getAll('syncQueue')).find(t => t.type === 'delete' && t.documentId === cloudId);
   if (existing && !existing.dead && existing.revocable) return;
   // Повторное удаление оживляет задачу из карантина: мёртвая не дренируется, и
   // «из облака удалится позже» было бы неправдой (дейлик 25.11).
   // updatedAt — чтобы идущий проход, решивший снять прежнюю задачу, не снял новую (SB-1).
-  await db.put('syncQueue', existing ? { ...existing, dead: false, attempts: 0, revocable: true, updatedAt: Date.now() } : {
+  // Ревью 0.11.32: облачная заметка без локальной копии, удалённая из корзины, —
+  // та же метка, что ставит транзакция локального удаления (восстановление сильнее).
+  const trash = fromTrash ? { fromTrash: true } : {};
+  await db.put('syncQueue', existing ? { ...existing, dead: false, attempts: 0, revocable: true, updatedAt: Date.now(), ...trash } : {
     id: `delete_${cloudId}_${Date.now()}`,
     documentId: cloudId,
     type: 'delete' as const,
     createdAt: Date.now(),
     ownerId: userId,
     revocable: true,
+    ...trash,
   });
 }
 
-async function hasRemovalTask(userId: string, cloudId: string): Promise<boolean> {
-  return (await (await getLocalDb(userId)).getAll('syncQueue')).some(t => t.type === 'delete' && t.documentId === cloudId);
+async function removalTask(userId: string, cloudId: string) {
+  return (await (await getLocalDb(userId)).getAll('syncQueue')).find(t => t.type === 'delete' && t.documentId === cloudId);
 }
 
 // Подтверждённое удаление: очередь больше не должна помнить про ряд, иначе
@@ -116,21 +120,31 @@ async function withCloudRowLock(userId: string, cloudId: string, fn: () => Promi
   }
 }
 
-async function deleteDocumentUnlocked(userId: string, localId?: string, cloudId?: string): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean }> {
+async function deleteDocumentUnlocked(userId: string, localId?: string, cloudId?: string, fromTrash = false): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; restoredElsewhere?: true }> {
   const { cloudId: targetCloudId, failed: lookupFailed } = await resolveCloudId(userId, localId, cloudId);
   let derivativesOk = true;
   if (localId) {
     derivativesOk = await LocalStorageService.deleteDocument(localId, userId, { remove: true, cloudId: targetCloudId });
   } else if (targetCloudId) {
-    await queueCloudRemoval(userId, targetCloudId);
+    await queueCloudRemoval(userId, targetCloudId, fromTrash);
   }
   let cloudSynced = !lookupFailed;
+  let restoredElsewhere = false;
   if (targetCloudId && !lookupFailed) {
     try {
       // Замок облачной строки — общий со скачиванием, дренажом и восстановлением.
       // Занят — задача уже стоит, облако доделает дренаж.
       cloudSynced = await withDocumentLock(targetCloudId, async () => {
-        if (!(await hasRemovalTask(userId, targetCloudId))) return false; // сняли восстановлением
+        const task = await removalTask(userId, targetCloudId);
+        if (!task) return false; // сняли восстановлением
+        // Подозрение 2 дейлика 30.11: тот же вход, что у дренажа (SyncService) — эта
+        // вкладка ещё не забрала восстановление с другого устройства.
+        if (task.fromTrash && await CloudSyncService.isRestoredInCloud(userId, targetCloudId)) {
+          reportError(new Error('Removal dropped: the note was restored on another device'), { action: 'deleteDocument_restoredElsewhere', documentId: targetCloudId }, 'warning');
+          await clearCloudRemovalTasks(userId, targetCloudId);
+          restoredElsewhere = true;
+          return true;
+        }
         await CloudSyncService.removeCloudCopy(userId, targetCloudId);
         await clearCloudRemovalTasks(userId, targetCloudId);
         return true;
@@ -146,7 +160,7 @@ async function deleteDocumentUnlocked(userId: string, localId?: string, cloudId?
   // чистит производные (разбор, MiniSearch, кэш лексикона DY6-1), а не только
   // путь из архива. applied=false (замок/нет ряда) — события нет.
   emitDomainEvent({ type: 'note.deleted', documentId: localId ?? targetCloudId ?? '' });
-  return { cloudSynced, derivativesOk, applied: true };
+  return { cloudSynced, derivativesOk, applied: true, ...(restoredElsewhere ? { restoredElsewhere: true as const } : {}) };
 }
 
 export const StorageService = {
@@ -256,8 +270,9 @@ export const StorageService = {
     return { cloudSynced };
   },
 
-  async deleteDocument(userId: string, localId?: string, cloudId?: string): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean }> {
-    if (!localId) return deleteDocumentUnlocked(userId, localId, cloudId);
+  /** @param opts.fromTrash удаление из корзины — восстановленная на другом устройстве заметка не сносится. */
+  async deleteDocument(userId: string, localId?: string, cloudId?: string, opts?: { fromTrash?: boolean }): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; restoredElsewhere?: true }> {
+    if (!localId) return deleteDocumentUnlocked(userId, localId, cloudId, opts?.fromTrash === true);
     // R3-10: если дренаж как раз выгружает эту заметку впервые, облачный ряд
     // появится уже после удаления локальной — и downloadAllFromCloud её вернёт.
     // Ждём, пока выгрузка отпустит заметку, и удаляем под тем же замком.

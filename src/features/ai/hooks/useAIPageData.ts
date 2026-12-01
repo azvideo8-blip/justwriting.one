@@ -23,10 +23,11 @@ import { getChatExtrasEnabled } from '../../../core/ai/chatExtrasPreference';
 import { DataProvider } from '../../../core/data';
 import { getIndexingConsent, setIndexingConsent, INDEXING_CONSENT_VERSION } from '../../../core/ai/indexingConsent';
 import { indexPending } from '../utils/embeddingIndexer';
-import { looksLikeNoteSearch, splitAttachedMessage, legacyNoteHidden } from '../utils/aiChatTransport';
+import { looksLikeNoteSearch, legacyNoteHidden } from '../utils/aiChatTransport';
 import { attachedTurn } from '../utils/attachedNoteFormat';
 import { citesHiddenNote } from '../utils/hiddenNoteIds';
-import { noteHiddenFromAI, findNoteRow } from '../utils/isExcludedFromAI';
+import { noteHiddenFromAI, findNoteRow, isPastedAttachmentId } from '../utils/isExcludedFromAI';
+import { loadAnalysedIds } from '../utils/retrieval/docSnapshot';
 import { useLanguage } from '../../../shared/i18n';
 import { noteMetaFor } from '../utils/noteMeta';
 import { followUpKey } from '../utils/followUpKey';
@@ -408,30 +409,32 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     }, query);
   }, [checkIndexingConsentOrProceed, triggerForcedSearch]);
 
+  // Случай #31 (владелец 30.11): приложенная заметка не разобрана — приложение само
+  // говорит, что поиск по другим записям будет точнее после разбора. Модель это
+  // не говорит: она забывает или повторяет в каждом ходе. Сбой чтения — молчим.
+  const [pendingUnanalysed, setPendingUnanalysed] = useState(false);
+  useEffect(() => {
+    const ids = pendingAttachments.map(a => a.documentId).filter(id => !isPastedAttachmentId(id));
+    let alive = true;
+    (ids.length === 0 ? Promise.resolve(false) : loadAnalysedIds().then(analysed => ids.some(id => !analysed.has(id)))).then(
+      unanalysed => { if (alive) setPendingUnanalysed(unanalysed); },
+      (e: unknown) => { reportError(e, { action: 'useAIPageData/pendingUnanalysed' }); if (alive) setPendingUnanalysed(false); },
+    );
+    return () => { alive = false; };
+  }, [pendingAttachments]);
+
   const handleSuggestion = (text: string) => { void handleSendMessage(text); };
 
   // Кнопки при приложенной заметке и под строгим ответом. «Связать…» и
   // «Посмотреть в других записях» открывают широкий ход (turnScope).
   const handleAnalyzeNote = () => { void handleSendMessage('Разбери эту заметку'); };
   const handleRelateNote = () => { void handleSendMessage('Как эта заметка связана с другими моими записями?', { forceWide: true }); };
-  // Широкий ход ищет по последнему вопросу человека, а не по тексту кнопки (R3-049).
+  // Случай #31 (30.11): кнопка раньше подменяла вопрос последним вопросом
+  // человека (R3-049), и ветка «другие записи» (aiChatContext, DLG-Q7) его не
+  // узнавала — поиск не запускался вовсе. Текст кнопки и есть просьба: запрос
+  // строится из самой заметки.
   const handleLookWider = () => {
-    void (async () => {
-      const lastUser = [...(dialogue?.messages ?? [])].reverse().find(m => m.role === 'user' && m.type !== 'system');
-      let lastQuestion = '';
-      if (lastUser) {
-        // S-63: у старого хода без шапки хвост может быть телом скрытой заметки —
-        // тот же разбор, что у истории; ход с маркером без распознанного вопроса
-        // вопроса не даёт (сырой текст хода в запрос не идёт).
-        const opts = dialogue ? { legacyNoteHidden: await legacyNoteHidden(dialogue, await getLocalDb()) } : undefined;
-        const split = splitAttachedMessage(lastUser.content, opts);
-        lastQuestion = split ? split.question : (lastUser.content.startsWith('[Прикреплена заметка: "') ? '' : lastUser.content);
-      }
-      void handleSendMessage('Посмотри в других моих записях — как это связано?', {
-        forceWide: true,
-        ...(lastQuestion.trim() ? { question: lastQuestion.trim() } : {}),
-      });
-    })();
+    void handleSendMessage('Посмотри в других моих записях — как это связано?', { forceWide: true });
   };
 
   const handleFeedback = async (value: 'up' | 'down') => {
@@ -640,7 +643,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     consentRequired,
     clearError,
     stop,
-    pendingAttachments, removePendingAttachment, handlePasteAsNote,
+    pendingAttachments, pendingUnanalysed, removePendingAttachment, handlePasteAsNote,
     lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,

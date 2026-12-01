@@ -228,3 +228,54 @@ describe('S-63: «Посмотреть в других записях» never ta
     }
   });
 });
+
+// Случай #31 (30.11): кнопка подменяла вопрос последним вопросом человека, ветка
+// «другие записи» его не узнавала, и поиск не запускался вовсе. Мутация: вернуть
+// `question: lastQuestion` в handleLookWider → красный.
+describe('случай #31: «Посмотреть в других записях» шлёт свой текст, без подмены вопроса', () => {
+  it('прошлый вопрос без поисковых слов не становится вопросом хода', async () => {
+    vi.clearAllMocks();
+    sendMessage.mockResolvedValue('dlg_1');
+    state.dialogue = { id: 'dlg_1', messages: [{ role: 'user', content: 'Мне кажется, это выбор и ответственность' }, { role: 'assistant', content: 'ответ' }] };
+    pending.length = 0;
+    try {
+      const { result } = renderHook(() => useAIPageData());
+      act(() => { result.current.handleLookWider(); });
+      await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+      expect(sendMessage.mock.calls[0]![0]).toBe('Посмотри в других моих записях — как это связано?');
+      const opts = sendMessage.mock.calls[0]![4] as { question?: string; forceWide?: boolean } | undefined;
+      expect(opts?.question).toBeUndefined();
+      expect(opts?.forceWide).toBe(true);
+    } finally {
+      state.dialogue = null;
+    }
+  });
+});
+
+// Случай #31: строка «заметка не разобрана» — по разбору на устройстве.
+// Мутация: всегда false / не читать aiSummaries → красный.
+describe('случай #31: pendingUnanalysed', () => {
+  it('неразобранная приложенная → true, после разбора → false, вставленный текст не в счёт', async () => {
+    const db = await getLocalDb();
+    await db.clear('aiSummaries');
+    pending.length = 0;
+    pending.push({ documentId: 'local_un31', title: 'Аудио', content: 'тело' });
+    const first = renderHook(() => useAIPageData());
+    await waitFor(() => expect(first.result.current.pendingUnanalysed).toBe(true));
+    first.unmount();
+
+    await db.put('aiSummaries', { documentId: 'local_un31', summary: 'суть', processedAt: 1 } as never);
+    const second = renderHook(() => useAIPageData());
+    await new Promise(r => setTimeout(r, 20));
+    expect(second.result.current.pendingUnanalysed).toBe(false);
+    second.unmount();
+
+    pending.length = 0;
+    pending.push({ documentId: 'pasted-31', title: 'Вставленный текст', content: 'тело' });
+    const third = renderHook(() => useAIPageData());
+    await new Promise(r => setTimeout(r, 20));
+    expect(third.result.current.pendingUnanalysed).toBe(false);
+    third.unmount();
+    pending.length = 0;
+  });
+});

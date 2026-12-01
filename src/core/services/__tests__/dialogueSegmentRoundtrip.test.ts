@@ -16,6 +16,7 @@ const FULL: Required<AIDialogue> = {
   personaName: 'Коуч',
   personaEmoji: '🚀',
   documentId: 'local_doc',
+  documentUuid: '0b9c7d2e-uuid-doc',
   messages: Array.from({ length: 60 }, (_, i) => ({
     id: `m${i}`, role: i % 2 ? 'assistant' as const : 'user' as const,
     content: `реплика ${i} `.repeat(400), createdAt: 1_000 + i, updatedAt: 1_000 + i,

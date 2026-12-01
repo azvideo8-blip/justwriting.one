@@ -139,3 +139,17 @@ describe('Н-1: убрать локальную копию нельзя, пок�
     expect(mockShowToast).not.toHaveBeenCalledWith('storage_deleted_local', 'success');
   });
 });
+
+// Дейлик 01.12 Н-4: копия убрана, а уборка разборов недобрана — это не «не удалось
+// выполнить действие». Мутация: вернуть error_generic_action на derivativesOk:false → красный.
+describe('Н-4: копия убрана, уборка разборов недобрана', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it('предупреждение о недобранной уборке, не ошибка действия', async () => {
+    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: true, derivativesOk: false });
+    render(<Harness doc={{ localId: 'l1', cloudId: 'c1', hasLocal: true, hasCloud: true }} userId="user_123" onStorageChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'storage_delete_confirm' }));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('storage_deleted_local_partial', 'warning'));
+    expect(mockShowToast).not.toHaveBeenCalledWith('error_generic_action', 'error');
+  });
+});

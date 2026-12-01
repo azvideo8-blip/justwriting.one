@@ -52,7 +52,7 @@ export function AIPage() {
     attachMenuOpen, setAttachMenuOpen,
     messagesEndRef, fileInputRef, attachMenuRef,
     isLoading, streamingMessage, streamingReasoning, error, consentRequired, clearError,
-    stop, pendingAttachments, removePendingAttachment, handlePasteAsNote,
+    stop, pendingAttachments, pendingUnanalysed, removePendingAttachment, handlePasteAsNote,
     lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
@@ -211,6 +211,7 @@ export function AIPage() {
           onStop={() => stop()}
           onSend={() => { void handleSendMessage(); }}
           pendingAttachments={pendingAttachments}
+          attachedUnanalysed={pendingUnanalysed}
           removePendingAttachment={removePendingAttachment}
           onPasteAsNote={handlePasteAsNote}
           onAnalyzeNote={handleAnalyzeNote}

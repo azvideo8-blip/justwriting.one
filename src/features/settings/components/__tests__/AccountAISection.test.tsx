@@ -137,6 +137,20 @@ describe('AccountAISection — «Удалить все данные ИИ» (WT-2
     expect(executionLog.indexOf('updateProfile')).toBeLessThan(firstClear);
   });
 
+  // Дейлик 30.11 (подозрение 5): сбой после первого удаления — часть стёрта; тост это
+  // называет и зовёт повторить. Мутация: всегда прежний «не удалось» — красный.
+  it('сбой посередине — тост говорит, что удалено не всё', async () => {
+    mockDeleteAllSummaries.mockRejectedValueOnce(new Error('Server error: 503'));
+    renderWithProviders(<AccountAISection userId={userId} />);
+    fireEvent.click(screen.getByRole('button', { name: /Удалить все данные ИИ/i }));
+    await waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(
+        expect.stringMatching(/Часть данных ИИ уже удалена|settings_ai_data_clear_partial/),
+        'error'
+      );
+    });
+  });
+
   it('2. Server failure is not success: server rejection aborts local clear and shows error toast', async () => {
     mockDeleteAllEmbeddings.mockRejectedValueOnce(new Error('Server error: 503 Service Unavailable'));
 

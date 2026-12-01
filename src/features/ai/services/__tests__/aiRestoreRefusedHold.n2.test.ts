@@ -99,3 +99,15 @@ describe('DY4: отпущенный отказ — самая свежая ст�
     expect((await incremental()).maxUpdatedAt, 'курсор за отпущенной строкой').toBe(BAD_STAMP);
   });
 });
+
+// Ревью 0.11.33: быстрая полоса (тик 15 с) удержаний не считает — иначе 6 проходов
+// были бы 90 с, а не 12 мин. Мутация: игнорировать countHolds → красный.
+describe('удержание считают только медленные проходы', () => {
+  it('тики быстрой полосы не отпускают отказ', async () => {
+    cloud.rows = [...brokenSegmentDialogue(), goodNewer];
+    for (let i = 0; i < HOLD_PASSES * 3; i++) {
+      const r = await restoreAIDataFromCloud(UID, { sinceMs: pullSince(1000), countHolds: false });
+      expect(r.maxUpdatedAt, `тик ${i + 1}: удержан`).toBeLessThan(BAD_STAMP);
+    }
+  });
+});

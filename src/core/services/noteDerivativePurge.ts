@@ -59,6 +59,8 @@ export async function purgeNoteDerivatives(
       for (const key of [noteId, doc?.uuid].filter((x): x is string => !!x)) {
         if ((await db.getAllFromIndex('aiDialogues', 'by-document', key)).length > 0) { hadDerivatives = true; break; }
       }
+      // Случай #31: разговор с другого устройства несёт чужой местный номер и uuid.
+      if (!hadDerivatives && doc?.uuid && (await db.getAll('aiDialogues')).some(d => d.documentUuid === doc.uuid)) hadDerivatives = true;
     }
     const at = doc?.lastSessionAt ?? doc?.firstSessionAt;
     if (at) months.add(localMonthKey(at));

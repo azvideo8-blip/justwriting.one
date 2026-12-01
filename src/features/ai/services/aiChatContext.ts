@@ -594,6 +594,23 @@ export function useAIChatContext(personaId: string): {
     const attachedIds = attached?.blocks.map(b => b.documentId) ?? [];
     const hid = attached ? await hideExcludedNotes(attached.blocks, db) : { text: '', visible: [] };
     const subjectId = hid.visible.find(b => !isPastedAttachmentId(b.documentId))?.documentId;
+    // Вектор самой заметки-темы: средний по её сохранённым кускам. К29-2 (владелец
+    // 25.11) и случай #31 (владелец 30.11): у неразобранной вектора нет — считаем его
+    // в этом ходе по действию человека и не храним (разобранной она не становится).
+    // Только при согласии на индексацию; скрытость перечитывается прямо перед
+    // отправкой — за ход заметку могли скрыть, провайдер её не получает.
+    const attachedNoteVector = async (all: Awaited<ReturnType<typeof AIEmbeddingService.getAll>>): Promise<number[] | undefined> => {
+      if (!subjectId) return undefined;
+      let own = all.find(e => e.documentId === subjectId)?.vectors ?? [];
+      if (own.length === 0 && hasIndexingConsent(uid) && !isExcludedFromAI(await db.get('documents', subjectId))) {
+        const subject = hid.visible.find(b => b.documentId === subjectId)?.content ?? '';
+        const res = await AIService.embed({ content: subject });
+        if (res.ok) own = res.vectors;
+      }
+      return own.length > 0 ? own[0]!.map((_, i) => own.reduce((sum, v) => sum + (v[i] ?? 0), 0) / own.length) : undefined;
+    };
+    // Случай #31: вектор запроса «похожих», когда запрос строится из самой заметки.
+    let similarQueryVector: number[] | undefined;
     // Заметка диалога без сборщика (fromLink) — сырой текст под своей пометкой.
     const attachedContent = attached?.fromLink ? (hid.visible[0]?.content ?? '') : hid.text;
     if (attached) {
@@ -654,6 +671,7 @@ export function useAIChatContext(personaId: string): {
     // начало тела. Тело скрытой от ИИ заметки в запрос не попадает.
     if (!forcedSearchQuery && attached && !isAttachedExcluded && params.scope === 'wide' && asksForOtherNotes(text)) {
       if (asksForSimilarNotes(text)) {
+        let queryFromNote = false;
         // ED-1 (ревью 09.10): если в диалоге уже есть ответ Редактора, «эта
         // тема» — тема ответа, а не всё, что разобрала заметка. Диагноз на
         // синтетическом архиве: запрос из разбора многотемной заметки давал
@@ -677,12 +695,19 @@ export function useAIChatContext(personaId: string): {
           if (fromSummary.trim()) {
             similarNotesQuery = fromSummary;
           } else {
+            // Случай #31: у голосовой записи первые сотни знаков — дата, время, «добрый
+            // вечер»; тема дальше. Текст нужен только словам и реранку, кандидатов
+            // поднимает вектор всей заметки ниже.
             const title = subjectId ? (await docAt(subjectId))?.title : undefined;
-            const body = attachedContent.replace(/\s+/g, ' ').trim().slice(0, 600);
+            const body = attachedContent.replace(/\s+/g, ' ').trim().slice(0, 1500);
             const built = [title, body].filter(Boolean).join('. ');
-            if (built.trim()) similarNotesQuery = built;
+            if (built.trim()) { similarNotesQuery = built; queryFromNote = true; }
           }
         }
+        // Неразобранная: текст запроса — начало заметки (дата, время), его вектор темы
+        // не несёт; кандидатов поднимает вектор всей заметки. У разобранной запрос —
+        // её разбор (DLG-Q7), у поста и названной темы — свой текст и свой вектор.
+        if (queryFromNote) similarQueryVector = await attachedNoteVector(await AIEmbeddingService.getAll());
         if (similarNotesQuery) {
           explicitSearch = true;
           effectiveQuery = similarNotesQuery;
@@ -758,17 +783,8 @@ export function useAIChatContext(personaId: string): {
         else {
           if (subjectId) {
             const all = await AIEmbeddingService.getAll();
-            let own = all.find(e => e.documentId === subjectId)?.vectors ?? [];
-            // К29-2 (владелец 25.11, вариант «а»): запись не разобрана — вектора нет. На прямую
-            // просьбу считаем его в этом же ходе, только для подбора опор, и не храним: запись
-            // разобранной не становится. Сбой — ход без опор, с облегчённым правилом.
-            // Ревью AP2: за время чтения флага заметку могли скрыть — провайдер её не получает.
-            if (own.length === 0 && hasIndexingConsent(uid) && !isExcludedFromAI(await db.get('documents', subjectId))) {
-              const subject = hid.visible.find(b => b.documentId === subjectId)?.content ?? '';
-              const res = await AIService.embed({ content: subject });
-              if (res.ok) own = res.vectors;
-            }
-            const noteEmb = own.length > 0 ? own[0]!.map((_, i) => own.reduce((sum, v) => sum + (v[i] ?? 0), 0) / own.length) : undefined;
+            // К29-2: сбой расчёта вектора — ход без опор, с облегчённым правилом.
+            const noteEmb = await attachedNoteVector(all);
             directHyp = await buildHypothesisBlock({
               text: `${attachedContent.slice(0, 1500)}\n\n${text}`.slice(0, 2000),
               turnEmb: noteEmb, db, minTime: undefined, maxTime: undefined, injectedDocumentIds, allEmbeddings: all,
@@ -1008,6 +1024,7 @@ export function useAIChatContext(personaId: string): {
         if (!skipSemantic) {
           const searchQuery = explicitSearch || topicShift ? effectiveQuery : `${lastSearchQueryRef.current}\n${text}`;
           try {
+            if (queryEmb === undefined && similarQueryVector && searchQuery === effectiveQuery) queryEmb = similarQueryVector;
             if (queryEmb === undefined && hasIndexingConsent(uid)) {
               // AUDIT-M5: при searchQuery === text переиспользуем turnEmb —
               // один текст за ход векторизуется один раз.
@@ -1270,8 +1287,13 @@ export function useAIChatContext(personaId: string): {
       const hypothesisAsk = (!attached || directHypothesisAsk(text, effectivePersonaId, attachedContent)) && !noteIntentNoText && !crisis ? hypothesisAskOf(text, effectivePersonaId) : null;
       const hypothesisWanted = hypothesisAsk !== null && (hypothesisAsk === 'why' || hypothesisAsk === 'direct' || !lastTurnHypothesisRef.current);
       if (hypothesisWanted) hypoStatsOut = { cands: 0, picked: 0, quoted: 0, diverse: 0, shown: 0 };
+      // Случай #31: при заметке-теме опоры ищутся по её вектору, как в строгом ходе
+      // (К26-1), — вектор реплики «какие тут версии?» темы не несёт.
+      const anchorEmb = hypothesisWanted && attached && hypothesisAsk === 'direct'
+        ? (await attachedNoteVector(allEmbeddings ?? await AIEmbeddingService.getAll())) ?? turnEmb
+        : turnEmb;
       const hypothesis = hypothesisWanted
-        ? await buildHypothesisBlock({ text, turnEmb, db, minTime, maxTime, injectedDocumentIds, allEmbeddings, enabled: () => chatHypothesesEnabled(uid), pick: AIService.pickAnchors, direct: hypothesisAsk === 'direct', excludeIds: attachedIds, stats: hypoStatsOut })
+        ? await buildHypothesisBlock({ text, turnEmb: anchorEmb, db, minTime, maxTime, injectedDocumentIds, allEmbeddings, enabled: () => chatHypothesesEnabled(uid), pick: AIService.pickAnchors, direct: hypothesisAsk === 'direct', excludeIds: attachedIds, stats: hypoStatsOut })
         : null;
       lastTurnHypothesisRef.current = hypothesis !== null;
       if (hypothesis) {
@@ -1341,6 +1363,9 @@ export function useAIChatContext(personaId: string): {
             injectedDocumentIds.push(...cached.ids);
           } else {
             let extraSearchUsed = false;
+            // Дейлик 01.12 Н-2: сбой поиска по имени — «нет ответа», а не «таких записей
+            // нет». Такой итог не кэшируется на ход, а модель получает пометку о сбое.
+            let personSearchFailed = false;
             const blockIds: string[] = [];
             const chunks: string[] = [];
             for (const person of persons) {
@@ -1358,7 +1383,10 @@ export function useAIChatContext(personaId: string): {
                     skipRerank: true,
                   });
                   pool = extra.notes;
-                } catch { /* поиск не удался — блока просто нет */ }
+                  if (extra.failed) personSearchFailed = true;
+                } catch {
+                  personSearchFailed = true;
+                }
               }
               const notes: PersonNote[] = [];
               for (const n of pool) {
@@ -1376,7 +1404,19 @@ export function useAIChatContext(personaId: string): {
                 blockIds.push(...ids);
               }
             }
-            personQuotesCacheRef.current = { key: cacheKey, block: chunks.length > 0 ? chunks.join('\n\n') : undefined, ids: [...new Set(blockIds)] };
+            if (personSearchFailed) {
+              chunks.push('[ОШИБКА ПОИСКА: поиск записей об упомянутом человеке сейчас не удался — не говори, что таких записей нет; скажи, что поиск недоступен]');
+              personQuotesCacheRef.current = null;
+            }
+            const blockNow = chunks.length > 0 ? chunks.join('\n\n') : undefined;
+            if (!personSearchFailed) personQuotesCacheRef.current = { key: cacheKey, block: blockNow, ids: [...new Set(blockIds)] };
+            else if (blockNow) {
+              const marker = 'Результаты поиска по архиву';
+              const at = (searchContext ?? '').indexOf(marker);
+              searchContext = at > 0
+                ? `${(searchContext as string).slice(0, at)}${blockNow}\n\n${(searchContext as string).slice(at)}`
+                : `${searchContext ?? ''}\n\n${blockNow}`.trim();
+            }
           }
           const personBlock = personQuotesCacheRef.current?.block;
           if (personBlock) {

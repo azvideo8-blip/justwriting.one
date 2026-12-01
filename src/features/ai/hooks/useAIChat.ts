@@ -1,3 +1,4 @@
+import { addChoiceExit } from '../../../shared/ai/choiceExit';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { getCurrentUser } from '../../../core/auth';
 import { getChatExtrasEnabled } from '../../../core/ai/chatExtrasPreference';
@@ -332,9 +333,11 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
         // suppressed) without the user re-attaching.
         if (d?.documentId && !context.getAttachedNote()) {
           try {
-            const content = await LocalVersionService.getLatestContent(d.documentId);
-            const doc = await LocalDocumentService.getDocument(d.documentId);
-            if (content && !cancelled) context.setAttachedNote({ blocks: [{ documentId: d.documentId, title: doc?.title ?? '', lastSessionAt: doc?.lastSessionAt, content }], fromLink: true, ...(doc ? noteMetaFor(doc) : {}) });
+            // Случай #31: разговор с другого устройства несёт его номер заметки.
+            const noteId = (await AIDialogueService.noteIdOf(d)) ?? d.documentId;
+            const content = await LocalVersionService.getLatestContent(noteId);
+            const doc = await LocalDocumentService.getDocument(noteId);
+            if (content && !cancelled) context.setAttachedNote({ blocks: [{ documentId: noteId, title: doc?.title ?? '', lastSessionAt: doc?.lastSessionAt, content }], fromLink: true, ...(doc ? noteMetaFor(doc) : {}) });
           } catch { /* non-critical */ }
         }
       });
@@ -872,6 +875,9 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
         return reasoningPart ? guarded : polishAnswer(guarded);
       };
       let savedText = clean(extractAnswer(fullText), false);
+      // 31.6: выбор «или — или» в конце — с выходом. У Редактора вопрос в конце —
+      // о правке поста, его не трогаем.
+      if (effectivePersonaId !== 'editor') savedText = addChoiceExit(savedText);
       const rawReasoning = extractReasoning(fullText);
       let savedReasoning = rawReasoning ? clean(rawReasoning, true) : rawReasoning;
 

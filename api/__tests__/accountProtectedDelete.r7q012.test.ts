@@ -8,12 +8,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const clientQuery = vi.fn();
 const release = vi.fn();
 const poolQuery = vi.fn();
+const connectFails = vi.hoisted(() => ({ value: false }));
 
 vi.mock('../db', () => ({
   pool: {
     on: vi.fn(),
     query: poolQuery,
-    connect: () => Promise.resolve({ query: clientQuery, release, on: vi.fn(), removeListener: vi.fn() }),
+    connect: () => (connectFails.value
+      ? Promise.reject(new Error('ECONNREFUSED'))
+      : Promise.resolve({ query: clientQuery, release, on: vi.fn(), removeListener: vi.fn() })),
   },
 }));
 
@@ -74,4 +77,31 @@ describe('R7Q-012: deleteAccount не сносит служебный аккау
     await expect(deleteAccountLogic(null, ADMIN_WITH_PEER)).resolves.toEqual({ success: true });
     expect(deletes().length).toBeGreaterThan(0);
   });
+
+  // Дейлик 30.11 (подозрение 1): слот кулдауна брался до транзакции и на сбое базы
+  // оставался сожжённым на час. Мутация: снять releaseDeleteSlot в catch — красный.
+  it('сбой базы при удалении — слот возвращён, повтор сразу не упирается в кулдаун', async () => {
+    const uid = '12121212-1212-4121-8121-121212121212';
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.startsWith('delete from public.users')) throw new Error('connection reset');
+      return { rowCount: 0, rows: [] };
+    });
+    await expect(deleteAccountLogic(null, uid)).rejects.toMatchObject({ code: 'internal' });
+    clientQuery.mockImplementation(async (sql: string) =>
+      sql.startsWith('delete from auth.users') ? { rowCount: 1, rows: [] } : { rowCount: 0, rows: [] });
+    await expect(deleteAccountLogic(null, uid)).resolves.toEqual({ success: true });
+  });
+
+  // Ревью 0.11.32: база недоступна (connect) — слот возвращается и здесь.
+  // Мутация: снять releaseDeleteSlot в catch вокруг pool.connect — красный.
+  it('база недоступна — слот возвращён', async () => {
+    const uid = '13131313-1313-4131-8131-131313131313';
+    connectFails.value = true;
+    await expect(deleteAccountLogic(null, uid)).rejects.toMatchObject({ code: 'internal' });
+    connectFails.value = false;
+    clientQuery.mockImplementation(async (sql: string) =>
+      sql.startsWith('delete from auth.users') ? { rowCount: 1, rows: [] } : { rowCount: 0, rows: [] });
+    await expect(deleteAccountLogic(null, uid)).resolves.toEqual({ success: true });
+  });
 });
+

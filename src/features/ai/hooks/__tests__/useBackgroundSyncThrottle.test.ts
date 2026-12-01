@@ -78,6 +78,20 @@ describe('AUD-13 restore throttle is per-account and only after success', () => 
     expect(localStorage.getItem('notes_restore_done_date_u_throttle_1')).toBeNull();
   });
 
+  // Журнал прода 30.11: ноутбук после сна 8 минут листал суточную сверку
+  // заметок, и диалог с телефона ждал за ней. Мутация: вернуть забор по курсору
+  // после суточных шагов → красный.
+  it('забор диалогов и разбора по курсору идёт раньше суточной сверки заметок', async () => {
+    mockRestore.mockResolvedValue({ restored: 0, hasMore: false });
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(5_100);
+
+    const incremental = mockRestoreAi.mock.calls.findIndex(c => (c[1] as { sinceMs?: number } | undefined)?.sinceMs !== undefined);
+    expect(incremental).toBeGreaterThanOrEqual(0);
+    expect(mockRestore).toHaveBeenCalled();
+    expect(mockRestoreAi.mock.invocationCallOrder[incremental]!).toBeLessThan(mockRestore.mock.invocationCallOrder[0]!);
+  });
+
   // Журнал владельца 30.10: упавший полный проход ИИ-данных (десятки МБ) шёл
   // заново каждые 120 с. Теперь пауза 30 минут. Мутация: убрать проверку
   // retryAfter → красный (второй полный проход через 2 минуты).

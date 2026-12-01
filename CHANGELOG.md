@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.11.32 — 2026-12-01
+
+- **[RU]** Новый собеседник — Транзактный аналитик: помогает услышать, кто в вас говорит — Родитель с его «должен» или Ребёнок с чувствами и желаниями, — и дать Взрослому решить, как учесть обоих.
+- **[EN]** New companion — the Transactional Analyst: helps you hear who is speaking inside — the Parent with its “must” or the Child with its feelings and wishes — and lets the Adult decide how to take both into account.
+- **[RU]** Спросите «какие тут могут быть версии?» — собеседник предложит две-три осторожные гипотезы с опорой на ваши записи других дней и скажет, как проверить каждую.
+- **[EN]** Ask “what could be behind this?” and the companion offers two or three careful hypotheses grounded in your entries from other days, with a way to check each one.
+- **[RU]** Выводы из разговоров: вывод, с которым вы согласились или который сохранили кнопкой «Сохранить вывод», попадает в «Инсайты» памяти ИИ — его можно открыть вместе с разговором или удалить.
+- **[EN]** Takeaways from conversations: a takeaway you agreed with or saved with “Save takeaway” goes to Insights in the AI memory — you can open it with its conversation or delete it.
+- **[RU]** Изменения с другого устройства появляются на открытом экране примерно за 15 секунд, а телефон отправляет разговор, как только вы его свернули.
+- **[EN]** Changes from another device show up on an open screen within about 15 seconds, and your phone sends a chat as soon as you switch away from it.
+- **[RU]** Заметка, которую восстановили из корзины на одном устройстве, больше не удаляется навсегда отложенным удалением с другого.
+- **[EN]** A note restored from the trash on one device is no longer permanently deleted by a pending deletion from another device.
+- **[RU]** Если удаление аккаунта сорвалось из-за сбоя сервера, повторить его можно сразу, а не через час.
+- **[EN]** If account deletion fails because of a server error, you can retry right away instead of waiting an hour.
+- **[RU]** «Удалить все данные ИИ» при сбое посередине говорит, что удалено не всё, и предлагает нажать ещё раз.
+- **[EN]** “Delete all AI data” now says when only part was deleted after a failure and asks you to press it again.
+- **[RU]** «Обновить профиль» больше не стирает обзор месяца на всех устройствах, если на этом убрали локальную копию заметки.
+- **[EN]** “Refresh profile” no longer erases a month’s overview on all devices when a note’s local copy was removed on this one.
+- **[RU]** Если поиск записей о человеке не удался, собеседник говорит о сбое, а не что о нём записей нет.
+- **[EN]** If searching your entries about a person fails, the companion says so instead of claiming there are no entries about them.
+- **[RU]** На телефоне поле тега в окне «Завершить» больше не приближает экран.
+- **[EN]** On the phone, the tag field in the Finish sheet no longer zooms the screen in.
+- **[RU]** После «Удалить локальную копию» сообщение говорит, что копия удалена, даже если часть разборов на устройстве убрать не вышло.
+- **[EN]** After “Remove local copy” the message says the copy was removed even if some analysis on the device could not be cleared.
+- **[RU]** Разговор с ИИ, начатый на телефоне, доходит до компьютера сразу, как тот проснулся, а не после долгой сверки заметок.
+- **[EN]** A chat started on your phone reaches your computer as soon as it wakes up, not after a long note check.
+- **[RU]** Разговор с другого устройства больше не удаляется как пустой, если его реплики доехали с задержкой.
+- **[EN]** A chat from another device is no longer deleted as empty when its messages arrive late.
+- **[RU]** «Посмотри в других моих записях» снова ищет по теме заметки, а не отвечает «ничего не нашлось»; у неразобранной заметки — по всему её тексту, а не по началу с датой.
+- **[EN]** «Look in my other entries» searches by the note’s topic again instead of answering «nothing found»; for a note that isn’t analysed yet — by its whole text, not by the opening with the date.
+- **[RU]** Под приложенной неразобранной заметкой — подсказка: поиск по другим записям точнее после разбора.
+- **[EN]** Under an attached note that isn’t analysed yet, a hint says search across other entries works better after analysis.
+- **[RU]** Разговор о заметке, начатый на другом устройстве, открывается вместе с ней, виден в списке разговоров заметки и удаляется вместе с ней.
+- **[EN]** A chat about a note started on another device opens with that note, shows in the note’s chat list and is deleted together with it.
+- **[RU]** Если ответ кончается выбором «или — или», к нему добавляется «или что-то другое?» — можно ответить своим вариантом.
+- **[EN]** When an answer ends with an either-or question, «or something else?» is added so you can answer in your own words.
+
 ## 0.11.31 — 2026-11-30
 
 - **[RU]** «Удалить локальную копию» больше не стирает правки, которые ещё не дошли до облака: пока облако не догнало заметку, кнопки нет, а иконка объясняет почему.

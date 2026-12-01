@@ -246,7 +246,9 @@ describe('DC-A3 useNoteStorageActions: удаление копий', () => {
     });
   });
 
-  it('_removeLocalCopy true — успех, false — generic error (N-67)', async () => {
+  // Дейлик 01.12 Н-4: «копия убрана, уборка разборов недобрана» — предупреждение, а
+  // «ошибка действия» — только когда копия не убрана (removed: false).
+  it('_removeLocalCopy: убрана — успех, уборка недобрана — предупреждение, не убрана — generic error (N-67)', async () => {
     vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: true, derivativesOk: true });
     const view = render(<Harness doc={{ localId: 'local_1', cloudId: 'cloud_1', hasLocal: true, hasCloud: true }} userId={userId} onStorageChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
@@ -258,7 +260,14 @@ describe('DC-A3 useNoteStorageActions: удаление копий', () => {
     view.unmount();
 
     vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: true, derivativesOk: false });
-    render(<Harness doc={{ localId: 'local_2', cloudId: 'cloud_2', hasLocal: true, hasCloud: true }} userId={userId} onStorageChange={onChange} />);
+    const view2 = render(<Harness doc={{ localId: 'local_2', cloudId: 'cloud_2', hasLocal: true, hasCloud: true }} userId={userId} onStorageChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
+    fireEvent.click(screen.getByRole('button', { name: 'storage_delete_confirm' }));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('storage_deleted_local_partial', 'warning'));
+    view2.unmount();
+
+    vi.mocked(StorageService.removeLocalCopy).mockResolvedValueOnce({ removed: false, derivativesOk: true });
+    render(<Harness doc={{ localId: 'local_3', cloudId: 'cloud_3', hasLocal: true, hasCloud: true }} userId={userId} onStorageChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'request-local' }));
     fireEvent.click(screen.getByRole('button', { name: 'storage_delete_confirm' }));
     await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('error_generic_action', 'error'));

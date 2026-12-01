@@ -30,6 +30,11 @@ export function acquireDeleteSlot(uid: string, now: number = Date.now()): boolea
   return true;
 }
 
+/** Дейлик 30.11 (подозрение 1): сбой сервера — не попытка человека; слот возвращается. */
+function releaseDeleteSlot(uid: string): void {
+  lastDeleteAttempt.delete(uid);
+}
+
 /**
  * Every row of one account, in one order — shared by self-deletion and the
  * admin «delete user» (2026-10-05), so the two can't drift apart. The caller
@@ -99,7 +104,15 @@ export async function deleteAccountLogic(_ctx: unknown, uid: string): Promise<un
   if (!acquireDeleteSlot(uid)) {
     throw new AiError('resource-exhausted', 'Too many deletion attempts. Try again later.');
   }
-  const client = await pool.connect();
+  // Ревью 0.11.32: база недоступна — самый частый сбой; слот возвращается и здесь.
+  let client: PoolClient;
+  try {
+    client = await pool.connect();
+  } catch (e) {
+    console.error('[api/account] deleteAccount connect failed:', safeErrorShape(e));
+    releaseDeleteSlot(uid);
+    throw new AiError('internal', 'Account deletion failed.');
+  }
   const onClientError = (err: unknown) => {
     console.error('[api/account] deleteAccount client error', safeErrorShape(err));
   };
@@ -114,6 +127,9 @@ export async function deleteAccountLogic(_ctx: unknown, uid: string): Promise<un
       await client.query('rollback');
     } catch { /* ignore rollback failure */ }
     console.error('[api/account] deleteAccount failed:', safeErrorShape(e));
+    // Сбой базы — не попытка человека: иначе после случайной ошибки повторить
+    // удаление нельзя целый час, хотя ничего не удалено (откат выше).
+    releaseDeleteSlot(uid);
     throw new AiError('internal', 'Account deletion failed.');
   } finally {
     client.removeListener('error', onClientError);

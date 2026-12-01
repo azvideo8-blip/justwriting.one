@@ -199,6 +199,16 @@ export const LocalDocumentService = {
            (Boolean(linkedCloudId) && t.documentId === linkedCloudId))
     );
 
+    // Дейлик 30.11, подозрение 2 (владелец: «побеждает восстановление»): удаление из
+    // корзины помечается — дренаж перед отправкой перечитает облако и не снесёт
+    // заметку, восстановленную на другом устройстве. Только если корзина этой
+    // заметки уже в облаке (своих неотправленных задач нет): иначе «не в корзине» в
+    // облаке значило бы «наша корзина не доехала», а не «восстановили».
+    // Ревью 0.11.32: корзина, помеченная «не отправлена» (вкладка упала до постановки
+    // задачи), — тоже не доехавшая.
+    const fromTrash = Boolean(doc?.trashedAt) && !matchingTasks.some(t => t.type !== 'delete')
+      && !(doc?.metadataDirtyFields ?? []).includes('trashedAt');
+
     await Promise.all([
       ...versions.map(v => verStore.delete(v.id)),
       ...matchingTasks.map(t => queueStore.delete(t.id)),
@@ -210,6 +220,7 @@ export const LocalDocumentService = {
             createdAt: Date.now(),
             ownerId: targetOwner,
             revocable: true,
+            ...(fromTrash ? { fromTrash: true } : {}),
           })]
         : []),
       docStore.delete(id),
@@ -249,7 +260,10 @@ export const LocalDocumentService = {
     try {
       const db = await getLocalDb(ownerId);
       await Promise.all(['aiSummaries', 'aiEmbeddings', 'aiTimeline'].map(store =>
-        db.delete(store as 'aiSummaries', documentId).catch(() => { ok = false; })));
+        db.delete(store as 'aiSummaries', documentId).catch((e: unknown) => {
+          ok = false;
+          reportError(e, { action: 'dropLocalNoteDerivatives', store, documentId }, 'warning');
+        })));
       invalidateEmbeddingIndexCache();
     } catch (e) {
       reportError(e, { action: 'dropLocalNoteDerivatives', documentId });
@@ -315,7 +329,10 @@ export const LocalDocumentService = {
 
       // 2. Delete aiDialogues & related aiChatMemory
       try {
-        const dialogues = await db.getAllFromIndex('aiDialogues', 'by-document', documentId);
+        const byId = await db.getAllFromIndex('aiDialogues', 'by-document', documentId);
+        // Случай #31: разговор о заметке, начатый на другом устройстве, — по uuid.
+        const byUuid = canonicalId ? (await db.getAll('aiDialogues')).filter(d => d.documentUuid === canonicalId && d.documentId !== documentId) : [];
+        const dialogues = [...byId, ...byUuid];
         for (const d of dialogues) {
           try {
             const memories = await db.getAllFromIndex('aiChatMemory', 'by-dialogue', d.id);

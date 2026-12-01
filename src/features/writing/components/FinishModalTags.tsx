@@ -163,7 +163,7 @@ export function FinishModalTags({
               </Button>
             ))}
           </div>
-          {addTagInput('min-h-11 rounded-xl border border-border-subtle bg-transparent px-3 text-[15px] text-text-main outline-none placeholder:text-text-subtle focus:border-text-main/40')}
+          {addTagInput('min-h-11 rounded-xl border border-border-subtle bg-transparent px-3 text-[16px] text-text-main outline-none placeholder:text-text-subtle focus:border-text-main/40')}
         </div>
       </div>
     );

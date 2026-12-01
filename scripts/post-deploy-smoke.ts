@@ -591,7 +591,12 @@ export async function checkChatStreamRefund(baseUrl: string): Promise<string[]> 
   // тарификации и проверка становится пустой.
   const cases = [
     { reasoning: true, name: 'чат с рассуждениями', expectRefund: true },
-    { reasoning: false, name: 'обычный чат', expectRefund: true },
+    // SM-1 (выкатка 0.11.31 откатилась 30.11 на исправном сервере): в обычной ветке
+    // заголовки уходят после первой выдачи, и быстрый ответ успевает перевалить порог
+    // возврата (200 символов) раньше, чем сервер видит обрыв. 0 и +1 здесь оба верны;
+    // порог держит api/__tests__/chatStreamClose.test.ts («обычный чат: «Стоп» в начале ответа…»),
+    // а то, что возврат на проде вообще работает, — строгая ветка с рассуждениями выше.
+    { reasoning: false, name: 'обычный чат', expectRefund: false },
   ];
 
   for (const c of cases) {
@@ -653,8 +658,11 @@ export async function checkChatStreamRefund(baseUrl: string): Promise<string[]> 
           `Обрыв стрима (${c.name}): счётчик ai_daily_limit ${before} → ${after}, ожидалось 0 или +1 ` +
           '(обрыв не должен списывать больше одного слота).',
         );
+      } else if (delta === 1) {
+        // Гонка порога, не провал: видно в журнале выкатки, если станет постоянным.
+        console.warn(`::warning::Обрыв стрима (${c.name}): слот списан (${before} → ${after}) — ответ перевалил порог возврата до обрыва.`);
       } else {
-        console.log(`✅ Обрыв стрима (${c.name}): списано не больше одного слота (${before} → ${after}).`);
+        console.log(`✅ Обрыв стрима (${c.name}): слот возвращён (${before} → ${after}).`);
       }
     } catch (err) {
       errors.push(`Кейс обрыва стрима (${c.name}) не выполнился: ${String(err)}`);

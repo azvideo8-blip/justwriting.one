@@ -47,6 +47,18 @@ describe('AIChatComposer attach-more hint', () => {
   });
 });
 
+// Случай #31: приложенная неразобранная — строка от приложения про точность поиска.
+// Мутация: убрать блок attachedUnanalysed → красный.
+describe('AIChatComposer unanalysed-note hint', () => {
+  it('видна только при неразобранной приложенной', () => {
+    const { unmount } = renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={[{ title: 'Аудио' }]} attachedUnanalysed />);
+    expect(screen.getByTestId('ai-attach-unanalysed-hint')).toHaveTextContent(/не разобрана|isn’t analysed/i);
+    unmount();
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={[{ title: 'Аудио' }]} attachedUnanalysed={false} />);
+    expect(screen.queryByTestId('ai-attach-unanalysed-hint')).toBeNull();
+  });
+});
+
 describe('AIChatComposer quota indicator', () => {
   it('disables send button and displays reset text when dailyLimitRemaining is 0', () => {
     renderWithProviders(

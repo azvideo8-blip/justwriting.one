@@ -408,8 +408,12 @@ async function fetchMissingSegments(userId: string, store: string, keys: string[
  * устройствах после этой отметки (регулярный фоновый проход). Без него —
  * полное восстановление (раз в день, после очистки устройства).
  */
-export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: number }): Promise<AIRestoreResult> {
+export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: number; countHolds?: boolean }): Promise<AIRestoreResult> {
   const sinceMs = opts?.sinceMs;
+  // Ревью 0.11.33: удержание отказа считается проходами, откалиброванными под
+  // 120 с. Быстрая полоса (тик 15 с) не считает — иначе 6 проходов = 90 с, и
+  // недосланный с телефона диалог отпускался бы до суточного прохода.
+  const countHolds = opts?.countHolds ?? true;
   const result: AIRestoreResult = { summaries: 0, embeddings: 0, localStoreRecords: 0, markedSynced: 0, failed: 0, oversized: 0, skippedLocked: false, sectionFailed: false, maxUpdatedAt: 0 };
   if (!userId) return result;
 
@@ -549,7 +553,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // true — отпущен: это уже не сбой прохода (R-8).
     const holdRefused = (store: string, rows: CloudRow[], baseKey: string, stamp: number | null | undefined): boolean => {
       const holdKey = `${store}:${baseKey}:${stamp ?? ''}`;
-      nextHolds[holdKey] = (prevHolds[holdKey] ?? 0) + 1;
+      nextHolds[holdKey] = (prevHolds[holdKey] ?? 0) + (countHolds ? 1 : 0);
       const released = nextHolds[holdKey] > INCOMPLETE_HOLD_PASSES;
       markRefused(rows, baseKey, released);
       // DY4 П-в: отпущенный — для курсора как применённый, иначе самая свежая

@@ -24,6 +24,29 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.32',
+    date: '2026-12-01',
+    items: [
+      added('Новый собеседник — Транзактный аналитик: помогает услышать, кто в вас говорит — Родитель с его «должен» или Ребёнок с чувствами и желаниями, — и дать Взрослому решить, как учесть обоих.', 'New companion — the Transactional Analyst: helps you hear who is speaking inside — the Parent with its “must” or the Child with its feelings and wishes — and lets the Adult decide how to take both into account.'),
+      added('Спросите «какие тут могут быть версии?» — собеседник предложит две-три осторожные гипотезы с опорой на ваши записи других дней и скажет, как проверить каждую.', 'Ask “what could be behind this?” and the companion offers two or three careful hypotheses grounded in your entries from other days, with a way to check each one.'),
+      added('Выводы из разговоров: вывод, с которым вы согласились или который сохранили кнопкой «Сохранить вывод», попадает в «Инсайты» памяти ИИ — его можно открыть вместе с разговором или удалить.', 'Takeaways from conversations: a takeaway you agreed with or saved with “Save takeaway” goes to Insights in the AI memory — you can open it with its conversation or delete it.'),
+      fix('Заметка, которую восстановили из корзины на одном устройстве, больше не удаляется навсегда отложенным удалением с другого.', 'A note restored from the trash on one device is no longer permanently deleted by a pending deletion from another device.'),
+      fix('Если удаление аккаунта сорвалось из-за сбоя сервера, повторить его можно сразу, а не через час.', 'If account deletion fails because of a server error, you can retry right away instead of waiting an hour.'),
+      fix('«Удалить все данные ИИ» при сбое посередине говорит, что удалено не всё, и предлагает нажать ещё раз.', '“Delete all AI data” now says when only part was deleted after a failure and asks you to press it again.'),
+      fix('«Обновить профиль» больше не стирает обзор месяца на всех устройствах, если на этом убрали локальную копию заметки.', '“Refresh profile” no longer erases a month’s overview on all devices when a note’s local copy was removed on this one.'),
+      fix('Если поиск записей о человеке не удался, собеседник говорит о сбое, а не что о нём записей нет.', 'If searching your entries about a person fails, the companion says so instead of claiming there are no entries about them.'),
+      fix('На телефоне поле тега в окне «Завершить» больше не приближает экран.', 'On the phone, the tag field in the Finish sheet no longer zooms the screen in.'),
+      fix('После «Удалить локальную копию» сообщение говорит, что копия удалена, даже если часть разборов на устройстве убрать не вышло.', 'After “Remove local copy” the message says the copy was removed even if some analysis on the device could not be cleared.'),
+      better('Изменения с другого устройства появляются на открытом экране примерно за 15 секунд, а телефон отправляет разговор, как только вы его свернули.', 'Changes from another device show up on an open screen within about 15 seconds, and your phone sends a chat as soon as you switch away from it.'),
+      better('Разговор с ИИ, начатый на телефоне, доходит до компьютера сразу, как тот проснулся, а не после долгой сверки заметок.', 'A chat started on your phone reaches your computer as soon as it wakes up, not after a long note check.'),
+      fix('Разговор с другого устройства больше не удаляется как пустой, если его реплики доехали с задержкой.', 'A chat from another device is no longer deleted as empty when its messages arrive late.'),
+      fix('«Посмотри в других моих записях» снова ищет по теме заметки, а не отвечает «ничего не нашлось»; у неразобранной заметки — по всему её тексту, а не по началу с датой.', '«Look in my other entries» searches by the note’s topic again instead of answering «nothing found»; for a note that isn’t analysed yet — by its whole text, not by the opening with the date.'),
+      fix('Под приложенной неразобранной заметкой — подсказка: поиск по другим записям точнее после разбора.', 'Under an attached note that isn’t analysed yet, a hint says search across other entries works better after analysis.'),
+      fix('Разговор о заметке, начатый на другом устройстве, открывается вместе с ней, виден в списке разговоров заметки и удаляется вместе с ней.', 'A chat about a note started on another device opens with that note, shows in the note’s chat list and is deleted together with it.'),
+      fix('Если ответ кончается выбором «или — или», к нему добавляется «или что-то другое?» — можно ответить своим вариантом.', 'When an answer ends with an either-or question, «or something else?» is added so you can answer in your own words.'),
+    ],
+  },
+  {
     version: '0.11.31',
     date: '2026-11-30',
     announce: false,

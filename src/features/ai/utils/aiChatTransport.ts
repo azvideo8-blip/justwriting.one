@@ -273,7 +273,7 @@ type LegacyLookupDb = Pick<Awaited<ReturnType<typeof getLocalDb>>, 'get' | 'getA
  * тоже «скрыта»). Ходов без шапки нет — проверять нечего.
  */
 export async function legacyNoteHidden(
-  dialogue: { documentId?: string | undefined; messages: { role: string; content: string }[] },
+  dialogue: { documentId?: string | undefined; documentUuid?: string | undefined; messages: { role: string; content: string }[] },
   db: LegacyLookupDb,
 ): Promise<boolean> {
   const legacyTitles = new Set<string>();
@@ -283,7 +283,11 @@ export async function legacyNoteHidden(
   }
   if (legacyTitles.size === 0) return false;
   try {
-    if (dialogue.documentId) return isExcludedFromAI(await db.get('documents', dialogue.documentId));
+    if (dialogue.documentId) {
+      const own = await db.get('documents', dialogue.documentId);
+      const byUuid = !own && dialogue.documentUuid ? (await db.getAll('documents')).find(d => d.uuid === dialogue.documentUuid) : undefined;
+      return isExcludedFromAI(own ?? byUuid);
+    }
     const sameTitle = (await db.getAll('documents')).filter(d => legacyTitles.has(cleanAttachedTitle(d.title ?? '')));
     return sameTitle.length === 0 || sameTitle.every(d => isExcludedFromAI(d));
   } catch {

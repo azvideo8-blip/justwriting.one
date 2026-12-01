@@ -152,6 +152,11 @@ async function attachedNoteAppendix(
   return blocks.length > 0 ? `\n\n${blocks.join('\n\n')}` : '';
 }
 
+function isEmptyDialogue(d: AIDialogue): boolean {
+  const nonSystem = d.messages.filter(m => m.type !== 'system');
+  return nonSystem.length === 0 || nonSystem.every(m => m.content.trim() === '');
+}
+
 export const AIDialogueService = {
   async create(data: Omit<AIDialogue, 'id' | 'createdAt' | 'updatedAt'>): Promise<AIDialogue> {
     const db = await getLocalDb();
@@ -171,7 +176,10 @@ export const AIDialogueService = {
       updatedAt: now,
     };
     await db.put('aiDialogues', dialogue);
-    LocalStoreSyncService.scheduleStoreSync('aiDialogues', dialogue.id);
+    // Пустая оболочка в облако не едет: первая реплика (appendMessage) сама
+    // поставит диалог в выгрузку. Иначе другое устройство видело диалог без
+    // реплик, пока ответ ещё шёл, и его cleanupEmpty считал его мусором.
+    if (dialogue.messages.length > 0) LocalStoreSyncService.scheduleStoreSync('aiDialogues', dialogue.id);
     return dialogue;
   },
 
@@ -205,8 +213,21 @@ export const AIDialogueService = {
 
   async listByDocument(documentId: string): Promise<AIDialogue[]> {
     const db = await getLocalDb();
-    const all = (await db.getAllFromIndex('aiDialogues', 'by-document', documentId)).filter(d => !d.deletedAt).map(withMessageIds);
+    const byId = await db.getAllFromIndex('aiDialogues', 'by-document', documentId);
+    // Случай #31: разговор, начатый на другом устройстве, несёт его местный номер.
+    const uuid = (await db.get('documents', documentId))?.uuid;
+    const byUuid = uuid ? (await db.getAll('aiDialogues')).filter(d => d.documentUuid === uuid && d.documentId !== documentId) : [];
+    const all = [...byId, ...byUuid].filter(d => !d.deletedAt).map(withMessageIds);
     return all.sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+
+  /** Случай #31: местный номер заметки-темы на ЭТОМ устройстве (по номеру, затем по uuid). */
+  async noteIdOf(d: Pick<AIDialogue, 'documentId' | 'documentUuid'>): Promise<string | undefined> {
+    if (!d.documentId) return undefined;
+    const db = await getLocalDb();
+    if (await db.get('documents', d.documentId)) return d.documentId;
+    if (!d.documentUuid) return d.documentId;
+    return (await db.getAll('documents')).find(x => x.uuid === d.documentUuid)?.id ?? d.documentId;
   },
 
   async appendMessage(
@@ -391,10 +412,14 @@ export const AIDialogueService = {
 
   async setDocumentId(id: string, documentId: string): Promise<void> {
     const db = await getLocalDb();
+    // Случай #31: вместе с местным номером — uuid заметки, общий для устройств.
+    // Диалог, связанный раньше без uuid, получает его на следующем ходе.
+    const documentUuid = (await db.get('documents', documentId))?.uuid;
     const tx = db.transaction('aiDialogues', 'readwrite');
     const existing = await tx.store.get(id);
-    if (!existing || existing.documentId === documentId) { await tx.done; return; }
+    if (!existing || (existing.documentId === documentId && (!documentUuid || existing.documentUuid === documentUuid))) { await tx.done; return; }
     existing.documentId = documentId;
+    if (documentUuid) existing.documentUuid = documentUuid;
     existing.updatedAt = Date.now();
     await tx.store.put(existing);
     await tx.done;
@@ -664,12 +689,20 @@ export const AIDialogueService = {
       if (d.id === excludeId) continue;
       const ts = d.updatedAt || d.createdAt;
       if (now - ts < STALE_MS) continue;
-      const nonSystem = d.messages.filter(m => m.type !== 'system');
-      const isEmpty = nonSystem.length === 0 || nonSystem.every(m => m.content.trim() === '');
-      if (isEmpty) {
-        await this.delete(d.id);
+      if (!isEmptyDialogue(d)) continue;
+      // Только локально: без надгробия и без удаления в облаке. Пустой здесь
+      // может быть чужой диалог, реплики которого ещё не доехали с другого
+      // устройства, — надгробие побеждает при слиянии и стёрло бы его везде.
+      // Перечитываем в той же транзакции: забор мог дописать реплики после list().
+      const db = await getLocalDb();
+      const tx = db.transaction('aiDialogues', 'readwrite');
+      const cur = await tx.store.get(d.id);
+      const stale = !!cur && now - (cur.updatedAt || cur.createdAt) >= STALE_MS;
+      if (cur && stale && !cur.deletedAt && isEmptyDialogue(cur)) {
+        await tx.store.delete(d.id);
         count++;
       }
+      await tx.done;
     }
     return count;
   },

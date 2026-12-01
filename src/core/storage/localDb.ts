@@ -246,6 +246,12 @@ export interface AIDialogue {
   personaName: string;
   personaEmoji: string;
   documentId?: string | undefined;
+  /**
+   * Случай #31: постоянный uuid заметки-темы. `documentId` — местный номер устройства,
+   * где начат разговор; на другом устройстве у заметки свой номер, и разговор
+   * находит свою копию заметки по uuid.
+   */
+  documentUuid?: string | undefined;
   messages: DialogueMessage[];
   createdAt: number;
   updatedAt: number;
@@ -512,7 +518,9 @@ export interface JustWritingDB extends DBSchema {
     key: string;
     value: { id: string; documentId: string; type: 'document' | 'version' | 'delete' | 'portrait'; createdAt: number; updatedAt?: number | undefined; ownerId?: string | undefined; attempts?: number | undefined; dead?: boolean | undefined; lastError?: string | undefined; ownerToken?: string | undefined; networkSince?: number | undefined; networkStallReported?: boolean | undefined;
       /** PR-1: удаление, которое «Восстановить» снимает. Задачи до 0.11.27 без отметки не исполняются. */
-      revocable?: boolean | undefined; };
+      revocable?: boolean | undefined;
+      /** Удаление из корзины: дренаж перечитывает облако — восстановленную на другом устройстве не сносит. */
+      fromTrash?: boolean | undefined; };
   };
   drafts: { key: string; value: LocalDraft; };
   pending_sessions: { key: number; value: PendingSession; autoIncrement: true; };

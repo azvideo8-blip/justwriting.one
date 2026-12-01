@@ -220,19 +220,19 @@ describe('deleteArchiveSession', () => {
   it('local → StorageService.deleteDocument with localId', async () => {
     const { StorageService } = await import('../../../../core/services/StorageService');
     await deleteArchiveSession(makeSession({ _isLocal: true, _hasCloudCopy: false }), 'user1');
-    expect(StorageService.deleteDocument).toHaveBeenCalledWith('user1', 's1', undefined);
+    expect(StorageService.deleteDocument).toHaveBeenCalledWith('user1', 's1', undefined, { fromTrash: false });
   });
 
   it('cloud → StorageService.deleteDocument with cloudId', async () => {
     const { StorageService } = await import('../../../../core/services/StorageService');
     await deleteArchiveSession(makeSession({ _isLocal: false, _hasCloudCopy: true, _linkedCloudId: 'cloud1' }), 'user1');
-    expect(StorageService.deleteDocument).toHaveBeenCalledWith('user1', undefined, 'cloud1');
+    expect(StorageService.deleteDocument).toHaveBeenCalledWith('user1', undefined, 'cloud1', { fromTrash: false });
   });
 
   it('local with cloud copy → StorageService.deleteDocument with both ids', async () => {
     const { StorageService } = await import('../../../../core/services/StorageService');
     await deleteArchiveSession(makeSession({ _isLocal: true, _hasCloudCopy: true, _linkedCloudId: 'cloud1' }), 'user1');
-    expect(StorageService.deleteDocument).toHaveBeenCalledWith('user1', 's1', 'cloud1');
+    expect(StorageService.deleteDocument).toHaveBeenCalledWith('user1', 's1', 'cloud1', { fromTrash: false });
   });
 
   it('does NOT emit note.deleted or write activity when applied=false', async () => {
