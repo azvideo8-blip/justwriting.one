@@ -78,7 +78,7 @@ describe('A-3.2 (F-007): dialogue closing summary resurrection protection', () =
     const store = 'aiDialogues';
     const recordId = 'missing-dialogue-record';
 
-    LocalStoreSyncService.scheduleStoreDelete(store, recordId);
+    LocalStoreSyncService.scheduleStoreDelete(store, recordId, 'any');
 
     // scheduleStoreSync should check IDB and, finding no record, ignore the upsert
     LocalStoreSyncService.scheduleStoreSync(store, recordId);

@@ -123,6 +123,9 @@ export async function indexDocument(documentId: string, force = false): Promise<
     return 'error';
   }
 
+  // Аудит 02.12 (L-8): заметку могли скрыть, пока считался вектор, — уборка уже
+  // прошла, и запись после неё вернула бы производное скрытой заметки.
+  if (isExcludedFromAI(await (await getLocalDb()).get('documents', documentId))) return 'skip';
   await AIEmbeddingService.save({
     documentId,
     vectors: result.vectors,

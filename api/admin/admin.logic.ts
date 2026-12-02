@@ -364,6 +364,13 @@ export async function adminDeleteUserLogic(
         `Не больше ${ADMIN_DELETES_PER_HOUR} удалений в час. Повторите позже — или разберите списки по одному.`,
       );
     }
+    // Аудит 02.12 (L-1): «цель — админ» решает чтение под замком в той же транзакции;
+    // сбой чтения — исключение и откат, а не «не админ» (isAdmin выше глотает сбой).
+    const targetRole = await client.query('select role from public.users where uid = $1 for update', [target]);
+    if ((targetRole.rows[0] as { role?: string } | undefined)?.role === 'admin') {
+      await client.query('rollback');
+      throw new AiError('permission-denied', 'Администратора удалить нельзя.');
+    }
     const deleted = await deleteUserRows(client, target);
     if (deleted === 0) {
       await client.query('rollback');

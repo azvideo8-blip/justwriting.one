@@ -40,7 +40,7 @@ import {
   API_MSG_CAP,
   _streamUnavailableUntil
 } from '../utils/aiChatTransport';
-import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
+import { hiddenNoteIdsFromDocs, topicHidden } from '../utils/hiddenNoteIds';
 import { localDocIds } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI, isPastedAttachmentId, findNoteRow, noteHiddenFromAI } from '../utils/isExcludedFromAI';
 import { aiWrittenNoteIds, humanQuestions } from '../utils/aiAuthorship';
@@ -635,7 +635,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       const allDocs = await localDb.getAll('documents');
       const hiddenCiteIds = hiddenNoteIdsFromDocs(allDocs);
       // Н-1: тот же разбор (без названий скрытых заметок) — и для извлечения памяти ниже.
-      const parseOpts = { ...legacyParse, hiddenCitationIds: hiddenCiteIds };
+      const parseOpts = { ...legacyParse, hiddenCitationIds: hiddenCiteIds, topicHidden: topicHidden(currentDialogue, hiddenCiteIds) };
       const apiMessages = prepareApiMessages(sourceForApi, parseOpts);
 
       const isFirstTurn = baseMessages.filter(m => m.type !== 'system').length === 0;
@@ -998,6 +998,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
           prevUser: prevUserMsg?.content ?? '',
           hiddenCiteIds,
           parseOpts,
+          topic: currentDialogue,
           docs: allDocs,
           t,
         });

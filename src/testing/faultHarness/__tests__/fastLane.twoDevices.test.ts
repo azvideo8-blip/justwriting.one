@@ -9,8 +9,12 @@ import {
   getPendingStoreDeleteKeys,
   getDeadStoreUpserts,
   _resetReportedForTests,
+  cloudBaseOf,
+  CLOUD_STAMP_FIELD,
+  CLOUD_BASE_HASH_FIELD,
 } from '../../../core/services/LocalStoreSyncService';
 import { fastPull } from '../../../features/ai/hooks/useBackgroundSync';
+import { peekPullRewind } from '../../../core/sync/pullRewind';
 
 /**
  * SYS-2 (02.12): стенд двух устройств на быструю полосу 0.11.32–0.11.33.
@@ -75,11 +79,10 @@ describe('SYS-2: быстрая полоса на двух устройства�
     return out;
   }
 
-  // SYS-5 (находка SYS-2, старое поведение): удаление записи памяти стирает облачную
-  // строку без надгробия, забор по курсору отсутствие не видит — на другом устройстве
-  // удалённый факт живёт и уходит ИИ дальше. Тест помечен `fails`: починка удаления
-  // сделает его красным — тогда снять `fails` и допуск `deletedBy` в сверке IC ниже.
-  it.fails('SYS-5: удалённая на A запись памяти исчезает и на B', async () => {
+  // SYS-5 (находка SYS-2): удаление записи памяти стирало облачную строку без следа,
+  // забор по курсору отсутствие не видит — на другом устройстве удалённый факт жил и
+  // уходил ИИ дальше. С 0051 сервер ведёт журнал удалений, забор его применяет.
+  it('SYS-5: удалённая на A запись памяти исчезает и на B', async () => {
     const A = new Device('A');
     const B = new Device('B');
     activateDevice(A);
@@ -92,17 +95,152 @@ describe('SYS-2: быстрая полоса на двух устройства�
     await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
     mA.scheduleStoreSync(STORE, 'm1');
     await mA.flushPending();
+    // m2 новее: удаление m1 не двигает максимум отметок записей — голову сдвигает
+    // только журнал удалений (`del_at`).
+    await (await getLocalDb(uid)).put(STORE, memory('m2', 'другой факт', 1_002));
+    mA.scheduleStoreSync(STORE, 'm2');
+    await mA.flushPending();
     activateDevice(B);
     await fastPull(uid, true, false);
     expect((await localMemories(uid)).has('m1')).toBe(true);
     activateDevice(A);
+    const seenA = await (await getLocalDb(uid)).get(STORE, 'm1');
     await (await getLocalDb(uid)).delete(STORE, 'm1');
-    mA.scheduleStoreDelete(STORE, 'm1');
+    mA.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(STORE, seenA));
     await mA.flushPending();
     expect(cloudLive().has('m1')).toBe(false);
     activateDevice(B);
     await fastPull(uid, true, false);
     expect((await localMemories(uid)).has('m1')).toBe(false);
+    expect((await localMemories(uid)).has('m2')).toBe(true);
+  });
+
+  it('SYS-5: своя неотправленная правка не теряется от удаления на другом устройстве', async () => {
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    const mB = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    // B правит, но выгрузить не успевает.
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'правка B', 1_002));
+    mB.scheduleStoreSync(STORE, 'm1');
+    activateDevice(A);
+    const seenA = await (await getLocalDb(uid)).get(STORE, 'm1');
+    await (await getLocalDb(uid)).delete(STORE, 'm1');
+    mA.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(STORE, seenA));
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('правка B');
+  });
+
+  // SYS-5 (часть 1): удаление несёт версию, которую устройство видело. A правит
+  // запись, B её удаляет, не увидев правки: правка A остаётся в облаке, удаление B ей
+  // уступает, и B забирает правку обратно (заявка на перечитку — голова облака не
+  // изменилась). Мутации: слепое удаление → облако теряет правку A; без заявки → B
+  // запись не возвращает.
+  it('SYS-5: удаление уступает правке, которую устройство не видело', async () => {
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    const mB = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('факт');
+    activateDevice(A);
+    await (await getLocalDb(uid)).put(STORE, { ...(await (await getLocalDb(uid)).get(STORE, 'm1'))!, text: 'уточнённый факт', updatedAt: 1_002 });
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    const seenB = await (await getLocalDb(uid)).get(STORE, 'm1');
+    await (await getLocalDb(uid)).delete(STORE, 'm1');
+    mB.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(STORE, seenB));
+    await mB.flushPending();
+    expect(cloudLive().get('m1')).toBe('уточнённый факт');
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('уточнённый факт');
+  });
+
+  // Заявка на перечитку нужна, когда забор уже прошёл мимо чужой версии: B держал свою
+  // неотправленную правку (T-8: она не проигрывает), курсор и голова ушли вперёд. После
+  // уступившего удаления голова облака та же — без заявки B запись не вернёт никогда.
+  it('SYS-5: уступившее удаление возвращает запись, мимо которой забор уже прошёл', async () => {
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    const mB = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    // B правит, не отправляя.
+    await (await getLocalDb(uid)).put(STORE, { ...(await (await getLocalDb(uid)).get(STORE, 'm1'))!, text: 'правка B', updatedAt: 1_002 });
+    mB.scheduleStoreSync(STORE, 'm1');
+    activateDevice(A);
+    await (await getLocalDb(uid)).put(STORE, { ...(await (await getLocalDb(uid)).get(STORE, 'm1'))!, text: 'правка A', updatedAt: 1_003 });
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false); // своя правка не проигрывает; курсор и голова — вперёд
+    expect((await localMemories(uid)).get('m1')).toBe('правка B');
+    const seenB = await (await getLocalDb(uid)).get(STORE, 'm1');
+    await (await getLocalDb(uid)).delete(STORE, 'm1');
+    mB.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(STORE, seenB));
+    await mB.flushPending();
+    expect(cloudLive().get('m1')).toBe('правка A');
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('правка A');
+  });
+
+  // SYS-5 (ревью): запись, синхронизированная до серверных отметок, своей отметки не
+  // несёт. Удаление по просьбе человека сверяет содержимое: в облаке та же версия —
+  // удаляется (иначе удалённый факт возвращался бы без всякой чужой правки).
+  it('SYS-5: запись без отметки удаляется, если в облаке то же содержимое', async () => {
+    const A = new Device('A');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    A.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'старый факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    const db = await getLocalDb(uid);
+    const legacy = { ...(await db.get(STORE, 'm1'))! } as Record<string, unknown>;
+    delete legacy[CLOUD_STAMP_FIELD];
+    delete legacy[CLOUD_BASE_HASH_FIELD];
+    await db.put(STORE, legacy as never);
+    await db.delete(STORE, 'm1');
+    mA.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(STORE, legacy));
+    await mA.flushPending();
+    expect(cloudLive().has('m1')).toBe(false);
   });
 
   it.each(SEEDS)('случайный сценарий, seed %i', async (seed) => {
@@ -134,8 +272,6 @@ describe('SYS-2: быстрая полоса на двух устройства�
     // Правка — существующей записи (на этом устройстве), создание — с новым номером.
     let n = 0;
     let nextId = 0;
-    // ключ → устройства, которые об удалении могут не узнать (все, кроме удалившего)
-    const deletedBy = new Map<string, Set<Device>>();
 
     // IH: запомненная голова == голова облака → каждая живая облачная запись здесь
     // (или ждёт выгрузки/удаления этого устройства).
@@ -144,6 +280,9 @@ describe('SYS-2: быстрая полоса на двух устройства�
       const seen = localStorage.getItem(`sync_head_seen_${uid}`);
       const head = JSON.stringify(runner.interceptor.postgres.syncHead(uid));
       if (seen !== head) return;
+      // SYS-5: удаление уступило чужой версии и попросило перечитать — устройство знает,
+      // что голова не полна; заявка исполняется следующим чистым забором (IC это держит).
+      if (peekPullRewind(uid) !== null) return;
       const local = await localMemories(uid);
       const pendingUp = getPendingUpsertKeySet(uid) ?? new Set<string>();
       const pendingDel = getPendingStoreDeleteKeys(uid) ?? new Set<string>();
@@ -177,9 +316,9 @@ describe('SYS-2: быстрая полоса на двух устройства�
           const existing = [...(await localMemories(uid)).keys()];
           if (existing.length === 0) continue;
           const id = pick(existing);
+          const seen = await (await getLocalDb(uid)).get(STORE, id);
           await (await getLocalDb(uid)).delete(STORE, id);
-          tab.mgr.scheduleStoreDelete(STORE, id);
-          deletedBy.set(id, new Set([...(deletedBy.get(id) ?? []), A, B].filter(d => d !== tab.dev)));
+          tab.mgr.scheduleStoreDelete(STORE, id, cloudBaseOf(STORE, seen));
           log.push(`${tab.name} delete ${id}`);
         } else if (x < 0.55) {
           await tab.mgr.flushPending();
@@ -227,9 +366,6 @@ describe('SYS-2: быстрая полоса на двух устройства�
     for (const tab of [tabs[0]!, tabs[2]!]) {
       switchTo(tab);
       const local = await localMemories(uid);
-      // SYS-5 (тест выше): об удалении на другом устройстве это устройство не узнаёт.
-      // Лишняя запись допустима, только если её удалили на другом устройстве.
-      const extra = [...local.keys()].filter(k => !cloud.has(k) && !deletedBy.get(k)?.has(tab.dev));
       // S0-1 (так задумано): правка, наткнувшаяся на чужую правку той же записи, не
       // перетирает её и остаётся своей копией — но только честно неотправленной
       // (ждёт выгрузки или в списке «не отправлено»). Иное расхождение значения — баг.
@@ -238,7 +374,9 @@ describe('SYS-2: быстрая полоса на двух устройства�
         ...getDeadStoreUpserts(uid).map(d => `${d.store}:${d.key}`),
       ]);
       const view = Object.fromEntries([...local]
-        .filter(([k]) => cloud.has(k) || extra.includes(k))
+        // Своя неотправленная правка удалённой на другом устройстве записи тоже
+        // остаётся (журнал удалений её не трогает) — то же правило S0-1.
+        .filter(([k]) => cloud.has(k) || !unsent.has(`${STORE}:${k}`))
         .map(([k, v]) => [k, cloud.has(k) && v !== cloud.get(k) && unsent.has(`${STORE}:${k}`) ? cloud.get(k)! : v]));
       expect(view, `IC: ${tab.dev.name} разошёлся с облаком\n${log.join('\n')}`)
         .toEqual(Object.fromEntries(cloud));

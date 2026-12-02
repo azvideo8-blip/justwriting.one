@@ -371,7 +371,7 @@ export const AIProfileFacetBuilder = {
       for (const f of oldFacets) {
         if (!newIds.has(f.id)) {
           await tx.store.delete(f.id);
-          LocalStoreSyncService.scheduleStoreDelete('aiProfileFacets', f.id);
+          LocalStoreSyncService.scheduleStoreDelete('aiProfileFacets', f.id, 'any');
         }
       }
       await tx.done;

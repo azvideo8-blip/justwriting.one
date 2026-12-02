@@ -102,4 +102,18 @@ describe('embeddingIndexer excludes AI-hidden and trashed notes (D-1)', () => {
     await expect(indexDocument('local_missing_note')).resolves.toBe('skip');
     expect(AIService.embed).not.toHaveBeenCalled();
   });
+
+  // Аудит 02.12 (L-8): заметку скрыли, пока считался вектор, — уборка прошла раньше
+  // записи; вектор после неё не пишется. Мутация: убрать перечитку перед save → красный.
+  it('заметку скрыли во время расчёта вектора — вектор не сохраняется', async () => {
+    const db = await getLocalDb();
+    vi.spyOn(AIService, 'embed').mockImplementation(async () => {
+      const row = await db.get('documents', NORMAL_ID);
+      await db.put('documents', { ...row!, excludedFromAI: true } as never);
+      return { ok: true, vectors: [[0.1, 0.2]], chunks: ['x'], model: 'test-model', dim: 2 } as never;
+    });
+    const res = await indexDocument(NORMAL_ID);
+    expect(res).toBe('skip');
+    expect(AIEmbeddingService.save).not.toHaveBeenCalled();
+  });
 });

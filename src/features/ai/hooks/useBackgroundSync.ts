@@ -1,3 +1,4 @@
+import { peekPullRewind, clearPullRewind } from '../../../core/sync/pullRewind';
 import { useRef, useEffect, useCallback } from 'react';
 import { getCurrentUser } from '../../../core/auth';
 import { reportError } from '../../../shared/errors/reportError';
@@ -63,7 +64,10 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
   } catch {
     head = null;
   }
-  if (head !== null && head === localStorage.getItem(headKey)) return;
+  // SYS-5: удаление уступило чужой версии — облако не двинулось, но здешнюю копию
+  // надо вернуть: заявка отменяет ранний выход и откатывает курсор ИИ-данных.
+  const rewind = peekPullRewind(uid);
+  if (rewind === null && head !== null && head === localStorage.getItem(headKey)) return;
   // Отпечаток запоминается, только когда оба забора прошли чисто и заметки тоже
   // проверялись (`notes`): иначе пропущенное больше не забралось бы.
   let notesClean = false;
@@ -123,7 +127,8 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
   try {
     const pullKey = `ai_pull_since_${uid}`;
     const startedAt = Date.now();
-    const last = Number(localStorage.getItem(pullKey)) || startedAt - PULL_FIRST_WINDOW_MS;
+    const stored = Number(localStorage.getItem(pullKey)) || startedAt - PULL_FIRST_WINDOW_MS;
+    const last = rewind === null ? stored : Math.min(stored, rewind);
     const pulled = await restoreAIDataFromCloud(uid, { sinceMs: pullSince(last), countHolds });
     // Формула — общая с сетевым фуззом (pullCursor.ts): по отметке, реально
     // увиденной в облаке, с часами устройства только как потолком.
@@ -134,6 +139,7 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
       localStorage.setItem(pullKey, String(nextPullCursor(startedAt, last, pulled.maxUpdatedAt)));
       // Удержанный отказом курсор — забор неполный: голову не запоминаем, тик повторит.
       aiClean = (pulled.failed ?? 0) === 0 && !pulled.cursorHeld;
+      if (aiClean && rewind !== null) clearPullRewind(uid, rewind);
     }
   } catch (e) {
     reportError(e, { action: 'backgroundSync_pullAIData' });

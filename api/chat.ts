@@ -148,6 +148,7 @@ interface Settlement {
   readonly upstreamProduced?: boolean | undefined;
   readonly settled?: boolean | undefined;
   markUpstreamProduced: (chars?: number) => void;
+  markSent: () => void;
   recordUsage: (tokensIn: number, tokensOut: number, opts?: { model?: string; fn?: string }) => Promise<void>;
   settle: (reason: SettleReason, usage?: CallReservationUsage) => Promise<void>;
 }
@@ -185,6 +186,9 @@ function createSettlement(
     },
     markUpstreamProduced: (chars = 0) => {
       callRes.markProduced(chars);
+    },
+    markSent: () => {
+      callRes.markSent();
     },
     recordUsage: async (tokensIn: number, tokensOut: number, opts?: { model?: string; fn?: string }) => {
       await callRes.recordUsage(tokensIn, tokensOut, opts);
@@ -233,8 +237,12 @@ async function streamOpenRouterReasoning(
   // в журнале неотличим от «провайдер сам закончил».
   let timedOut = false;
   const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 120_000);
+  // M-1 (ревью): клиент ушёл раньше, чем повесили обработчик `close`, — поставщику
+  // ничего не шлём, возврат честный. После отправки обрыв ловит `close` (лимит возвратов).
+  if (res.destroyed || clientClosed) { clearTimeout(timeoutId); await settlement.settle('closed'); return; }
   let upstream: Response;
   try {
+    settlement.markSent();
     upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
       signal: controller.signal,
       method: 'POST',
@@ -689,6 +697,9 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
     maxTokens: maxOutputTokens,
     audit: answerAudit(answerText),
   });
+  // M-1 (ревью): см. ветку рассуждений — ушедшему клиенту поставщика не зовём.
+  if (res.destroyed || clientClosed) { clearTimeout(deadlineId); await settlement.settle('closed'); return; }
+  settlement.markSent();
   const result = streamText({
     model: chatModel,
     system: providerRequest.system,

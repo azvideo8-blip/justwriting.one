@@ -1,3 +1,4 @@
+import { requestPullRewind } from '../sync/pullRewind';
 import { getLocalDb } from '../storage/localDb';
 import { contentHash } from '../utils/contentHash';
 import type { AIDialogue } from '../storage/localDb';
@@ -145,7 +146,14 @@ export function splitStringIntoChunks(str: string, maxBytesPerChunk = PAGE_SPLIT
 const PENDING_DELETES_BASE = 'ai_sync_pending_deletes';
 const CORRUPT_DELETES_BACKUP_PREFIX = 'ai_sync_pending_deletes.corrupt.';
 
-export interface PersistedDelete { uid: string; store: string; key: string }
+/**
+ * SYS-5: `base` — версия записи, которую устройство видело перед удалением:
+ * серверная отметка, а у записи без отметки (синхронизирована до неё) — хэш
+ * содержимого; `'any'` — удалить любую версию (уборка производных удалённой/скрытой
+ * заметки, «забыть всё»). Поля нет — запись журнала старого клиента: любая версия.
+ */
+export type DeleteBase = number | { hash: string } | 'any';
+export interface PersistedDelete { uid: string; store: string; key: string; base?: DeleteBase }
 
 let hasReportedJournalUnknownThisPageLoad = false;
 
@@ -157,7 +165,26 @@ function isDeleteRow(v: unknown): v is PersistedDelete {
   return v !== null && typeof v === 'object'
     && typeof (v as Record<string, unknown>).uid === 'string'
     && typeof (v as Record<string, unknown>).store === 'string'
-    && typeof (v as Record<string, unknown>).key === 'string';
+    && typeof (v as Record<string, unknown>).key === 'string'
+    && isDeleteBase((v as Record<string, unknown>).base);
+}
+
+function isDeleteBase(b: unknown): boolean {
+  return b === undefined || b === 'any' || (typeof b === 'number' && Number.isFinite(b))
+    || (b !== null && typeof b === 'object' && typeof (b as { hash?: unknown }).hash === 'string');
+}
+
+/**
+ * SYS-5: версия, которую устройство видело: серверная отметка локальной копии, а
+ * если её нет (запись синхронизирована до отметок) — хэш облачного вида содержимого.
+ * Записи здесь нет — «ничего не видел» (`hash: ''`, не совпадёт ни с чем): живую
+ * облачную запись другого устройства такое удаление не стирает, а возвращает сюда.
+ */
+export function cloudBaseOf(store: string, record: unknown): DeleteBase {
+  if (!record || typeof record !== 'object') return { hash: '' };
+  const v = (record as Record<string, unknown>)[CLOUD_STAMP_FIELD];
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  return { hash: contentHash(JSON.stringify(cloudFormOf(store, record))) };
 }
 
 /** Сырой текст своего журнала удалений — для починки битого JSON. */
@@ -272,15 +299,17 @@ function writePersistedDeletes(uid: string | null, list: PersistedDelete[]): voi
   }
 }
 
-function persistDelete(uid: string, store: string, key: string): void {
+function persistDelete(uid: string, store: string, key: string, base: DeleteBase): void {
   const list = readPersistedDeletes(uid);
   // Перечитать нечего — значит и дописать нельзя: запись одного нового
   // обязательства стёрла бы все прежние, а их нельзя вывести заново.
   if (list === null) return reportDeleteJournalUnknown('persistDelete_deleteJournalUnknown', uid);
-  if (!list.some(d => d.uid === uid && d.store === store && d.key === key)) {
-    list.push({ uid, store, key });
-    writePersistedDeletes(uid, list);
-  }
+  const same = list.find(d => d.uid === uid && d.store === store && d.key === key);
+  // SYS-5: повторное удаление того же ключа — база последнего удаления.
+  if (same && same.base === base) return;
+  const next = list.filter(d => d !== same);
+  next.push({ uid, store, key, base });
+  writePersistedDeletes(uid, next);
 }
 
 function forgetPersistedDelete(uid: string, store: string, key: string): void {
@@ -733,6 +762,8 @@ interface PendingSyncItem {
   isDelete?: boolean;
   /** R3-8: сколько раз обновление уже не доехало (только для upsert). */
   attempts?: number;
+  /** SYS-5: база удаления (см. DeleteBase); нет — удалить любую версию. */
+  base?: DeleteBase;
 }
 
 // R3-8: неудавшееся обновление повторяем в следующих проходах, но не вечно —
@@ -1152,17 +1183,24 @@ export class LocalStoreSyncManager {
     this.resetTimer();
   }
 
-  public scheduleStoreDelete(store: SupportedLocalStoreName, key: string): void {
+  /**
+   * SYS-5: `base` обязателен — каждый вход решает явно. Удаление, о котором просит
+   * человек (факт памяти, обещание, собеседник), — `cloudBaseOf(store, запись до
+   * удаления)`: правка другого устройства, которую это не видело, не стирается.
+   * Уборка производных удалённой или скрытой заметки и «забыть всё» — `'any'`. Ворота —
+   * src/test/storeDeleteBaseGate.test.ts.
+   */
+  public scheduleStoreDelete(store: SupportedLocalStoreName, key: string, base: DeleteBase): void {
     const itemKey = `${store}:${key}`;
     const uid = getCurrentUser()?.uid;
     if (uid) {
-      persistDelete(uid, store, key);
+      persistDelete(uid, store, key, base);
       // Обязательство «доехать как обновление» закрыто: теперь это удаление.
       applyUpsertMarkerChanges(uid, { attempts: new Map(), dropped: new Set([itemKey]) }, () => false);
       forgetDeadUpserts(uid, [{ store, key }]);
     }
     this.deleteGen.set(itemKey, (this.deleteGen.get(itemKey) ?? 0) + 1);
-    this.pending.set(itemKey, { store, key, isDelete: true });
+    this.pending.set(itemKey, { store, key, isDelete: true, base });
     this.resetTimer();
   }
 
@@ -1841,7 +1879,7 @@ export class LocalStoreSyncManager {
       for (const d of persistedDeletes) {
         if (d.uid !== uid || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)) continue;
         const k = `${d.store}:${d.key}`;
-        if (!this.pending.has(k)) this.pending.set(k, { store: d.store as SupportedLocalStoreName, key: d.key, isDelete: true });
+        if (!this.pending.has(k)) this.pending.set(k, { store: d.store as SupportedLocalStoreName, key: d.key, isDelete: true, ...(d.base !== undefined ? { base: d.base } : {}) });
       }
     }
 
@@ -1909,8 +1947,31 @@ export class LocalStoreSyncManager {
         }
         try {
           if (item.isDelete) {
-            if (item.store === 'aiDialogues') await this.tombstoneDialogueRow(uid, item.key);
-            await DataProvider.deleteLocalStoreRecord(uid, item.store, item.key);
+            const base = item.base;
+            if (item.store !== 'aiDialogues' && typeof base === 'object') {
+              // SYS-5: запись без серверной отметки — сверка по содержимому облака.
+              const cloud = await readCloudScalar(uid, item.store, item.key);
+              if (cloud === null || contentHash(cloud.json) === base.hash) {
+                await DataProvider.deleteLocalStoreRecord(uid, item.store, item.key);
+              } else {
+                reportError(new Error(`SYS-5: ${item.store} record changed on another device — delete yields to it`),
+                  { action: 'storeDelete_yield', store: item.store }, 'warning');
+                requestPullRewind(uid, cloud.stampedAt);
+              }
+            } else if (item.store !== 'aiDialogues' && typeof base === 'number' && DataProvider.deleteLocalStoreRecordIfStamped) {
+              // SYS-5: удаление версии, которую видели. Чужая новее — удаление уступает:
+              // её заберёт следующий забор (заявка на перечитку), правка не стёрта.
+              const res = await DataProvider.deleteLocalStoreRecordIfStamped(uid, item.store, item.key, base);
+              if (res.result === 'conflict') {
+                reportError(new Error(`SYS-5: ${item.store} record changed on another device — delete yields to it`),
+                  { action: 'storeDelete_yield', store: item.store }, 'warning');
+                // Здешняя копия стёрта, облако не двинулось — без заявки забор её не вернёт.
+                requestPullRewind(uid, res.stampedAt);
+              }
+            } else {
+              if (item.store === 'aiDialogues') await this.tombstoneDialogueRow(uid, item.key);
+              await DataProvider.deleteLocalStoreRecord(uid, item.store, item.key);
+            }
             forgetPersistedDelete(uid, item.store, item.key);
             removeOversizedRecord(uid, item.store, item.key);
             markerChanges.dropped.add(itemKey);

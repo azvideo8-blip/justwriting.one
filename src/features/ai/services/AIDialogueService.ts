@@ -8,7 +8,7 @@ import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { isTombstoned, stampMessage, tombstoneDialogue, withMessageIds } from '../../../core/storage/dialogueMerge';
 import { toApiContent, legacyNoteHidden, citesAnyId, HIDDEN_ANSWER_PLACEHOLDER } from '../utils/aiChatTransport';
-import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
+import { hiddenNoteIdsFromDocs, topicHidden } from '../utils/hiddenNoteIds';
 import { isExcludedFromAI, isPastedAttachmentId } from '../utils/isExcludedFromAI';
 import { AI_WRITTEN_LINE } from '../utils/attachedNoteFormat';
 import { ATTACHED_QUESTION_SEP } from '../../../shared/ai/languageNudge';
@@ -199,7 +199,7 @@ export const AIDialogueService = {
         // S-58: надгробие старше срока снимается — здесь и в облаке.
         if (!isTombstoned(d, now)) {
           await db.delete('aiDialogues', d.id);
-          LocalStoreSyncService.scheduleStoreDelete('aiDialogues', d.id);
+          LocalStoreSyncService.scheduleStoreDelete('aiDialogues', d.id, 'any');
         }
         continue;
       }
@@ -544,6 +544,8 @@ export const AIDialogueService = {
       // AP-2: итог не пересказывает скрытую заметку — ответ с её цитатой
       // уходит в модель заглушкой, как и в истории чата.
       const hiddenIds = hiddenNoteIdsFromDocs(await db.getAll('documents'));
+      // M-2: тема скрыта — итог не строится: о ней говорят и реплики человека.
+      if (topicHidden(dialogue, hiddenIds)) return;
       const { AIService } = await import('./AIService');
       const response = await AIService.chat({
         personaId: 'custom',
@@ -633,7 +635,7 @@ export const AIDialogueService = {
     await tx.objectStore('aiDialogueEvents').delete(id);
     await tx.done;
     LocalStoreSyncService.scheduleStoreSync('aiDialogues', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id);
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id, 'any');
   },
 
   async delete(id: string): Promise<void> {
@@ -663,7 +665,7 @@ export const AIDialogueService = {
     if (existing) await tx.store.put(tombstoneDialogue(existing, Date.now()));
     await tx.done;
     if (existing) LocalStoreSyncService.scheduleStoreSync('aiDialogues', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id);
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id, 'any');
   },
 
   /**
@@ -677,7 +679,7 @@ export const AIDialogueService = {
     const empty = !!existing && existing.messages.every(m => m.type === 'system' || m.content.trim() === '');
     if (empty) await tx.store.delete(id);
     await tx.done;
-    if (empty) LocalStoreSyncService.scheduleStoreDelete('aiDialogues', id);
+    if (empty) LocalStoreSyncService.scheduleStoreDelete('aiDialogues', id, 'any');
   },
 
   async cleanupEmpty(excludeId?: string): Promise<number> {

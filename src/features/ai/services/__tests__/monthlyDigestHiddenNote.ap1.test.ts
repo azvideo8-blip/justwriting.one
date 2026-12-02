@@ -103,7 +103,7 @@ describe('AP-1: скрытая заметка не остаётся в меся�
     emitDomainEvent({ type: 'note.excludedFromAI', documentId: DOC_HIDDEN, excluded: true });
     await waitUntil(async () => (await db.get('aiMonthlyDigest', '2026-09')) === undefined);
 
-    expect(del).toHaveBeenCalledWith('aiMonthlyDigest', '2026-09');
+    expect(del).toHaveBeenCalledWith('aiMonthlyDigest', '2026-09', 'any');
 
     const proactive = await buildProactiveBlock({ personaId: 'editor' });
     expect(proactive).not.toContain(MARKER);

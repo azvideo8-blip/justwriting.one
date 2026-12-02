@@ -321,7 +321,7 @@ export const LocalDocumentService = {
       invalidateEmbeddingIndexCache();
       // Облачные копии тех же трёх. Локального удаления мало: восстановление
       // из облака вернуло бы разбор удалённой заметки обратно на устройство.
-      LocalStoreSyncService.scheduleStoreDelete('aiTimeline', documentId);
+      LocalStoreSyncService.scheduleStoreDelete('aiTimeline', documentId, 'any');
       if (skipCloud) {
         // облачного ряда нет или он остаётся — удалять в облаке нечего
       } else if (canonicalId) {
@@ -353,7 +353,7 @@ export const LocalDocumentService = {
             const memories = await db.getAllFromIndex('aiChatMemory', 'by-dialogue', d.id);
             for (const m of memories) {
               await db.delete('aiChatMemory', m.id).catch(fail);
-              LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', m.id);
+              LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', m.id, 'any');
             }
           } catch { fail(); }
           // S-58: надгробие вместо стирания — см. AIDialogueService.delete.
@@ -368,7 +368,7 @@ export const LocalDocumentService = {
         for (const c of commitments) {
           if (c.documentId === documentId) {
             await db.delete('aiCommitments', c.id).catch(fail);
-            LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id);
+            LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id, 'any');
           }
         }
       } catch { fail(); }
@@ -379,7 +379,7 @@ export const LocalDocumentService = {
         for (const t of threads) {
           if ((t as { documentId?: string }).documentId === documentId) {
             await db.delete('aiThreads', t.id).catch(fail);
-            LocalStoreSyncService.scheduleStoreDelete('aiThreads', t.id);
+            LocalStoreSyncService.scheduleStoreDelete('aiThreads', t.id, 'any');
           }
         }
       } catch { fail(); }
@@ -392,7 +392,7 @@ export const LocalDocumentService = {
             const updatedSources = entry.sourceDocumentIds.filter(sid => sid !== documentId);
             if (updatedSources.length === 0) {
               await db.delete('lifeStory', entry.eventDate).catch(fail);
-              LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate);
+              LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate, 'any');
             } else {
               await db.put('lifeStory', { ...entry, sourceDocumentIds: updatedSources }).catch(fail);
             }
@@ -411,7 +411,7 @@ export const LocalDocumentService = {
             const newCount = Math.max(0, record.count - 1);
             if (filteredEv.length === 0 || newCount === 0) {
               await db.delete('aiThemeLedger', record.id).catch(fail);
-              LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', record.id);
+              LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', record.id, 'any');
             } else {
               await db.put('aiThemeLedger', { ...record, evidence: filteredEv, count: newCount }).catch(fail);
             }
@@ -435,7 +435,7 @@ export const LocalDocumentService = {
             const filteredEv = evidence.filter(e => e.noteId !== documentId && e.id !== documentId);
             if (filteredEv.length === 0) {
               await tx.store.delete(b.id);
-              LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', b.id);
+              LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', b.id, 'any');
             } else {
               b.evidence = filteredEv;
               b.clusterSize = filteredEv.length;

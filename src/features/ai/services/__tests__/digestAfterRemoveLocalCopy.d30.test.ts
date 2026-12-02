@@ -53,7 +53,7 @@ describe('пересборка обзора месяца не стирает е�
     await LocalDocumentService.deleteDocument('A', U);
     vi.mocked(LocalStoreSyncService.scheduleStoreDelete).mockClear();
     expect(await AIMonthlyDigestService.generateForMonth('2026-11', { charge: 'user' } as never)).toBe(true);
-    expect(LocalStoreSyncService.scheduleStoreDelete).not.toHaveBeenCalledWith('aiMonthlyDigest', '2026-11');
+    expect(LocalStoreSyncService.scheduleStoreDelete).not.toHaveBeenCalledWith('aiMonthlyDigest', '2026-11', expect.anything());
     expect(await (await getLocalDb(U)).get('aiMonthlyDigest', '2026-11')).toBeDefined();
   });
 
@@ -62,6 +62,6 @@ describe('пересборка обзора месяца не стирает е�
     await db.put('documents', { ...doc('B'), excludedFromAI: true } as never);
     vi.mocked(LocalStoreSyncService.scheduleStoreDelete).mockClear();
     expect(await AIMonthlyDigestService.generateForMonth('2026-11', { charge: 'user' } as never)).toBe(true);
-    expect(LocalStoreSyncService.scheduleStoreDelete).toHaveBeenCalledWith('aiMonthlyDigest', '2026-11');
+    expect(LocalStoreSyncService.scheduleStoreDelete).toHaveBeenCalledWith('aiMonthlyDigest', '2026-11', 'any');
   });
 });

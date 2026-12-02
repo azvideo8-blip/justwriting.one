@@ -20,6 +20,27 @@ const SANITIZE_SCHEMA = {
   },
 };
 
+/**
+ * L-5: ссылка, по которой текст мог бы уйти наружу, — вернуть, что показать вместо
+ * перехода (хост), иначе null. Рискованна: не полный http(s)-адрес (относительная,
+ * `//хост`, не разбирается — ошибка разбора тоже риск), длинный хвост после хоста
+ * (путь + параметры + # + учётные данные > 60) или длинное имя хоста (> 40).
+ */
+export function riskyLinkHost(href: string | undefined): string | null {
+  if (!href) return null;
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return href.slice(0, 40) || '?';
+  }
+  // mailto: с телом/темой (`?body=…`) выносит текст в предзаполненное письмо — тоже риск.
+  if (u.protocol === 'mailto:') return u.search.length > 0 || u.pathname.length > 64 ? 'mailto' : null;
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return u.protocol;
+  const tail = u.pathname.length + u.search.length + u.hash.length + u.username.length + u.password.length;
+  return tail > 60 || u.hostname.length > 40 ? u.host : null;
+}
+
 interface MarkdownRendererProps {
   content: string;
   className?: string;
@@ -95,6 +116,11 @@ export const MarkdownRenderer = React.memo(
                   </button>
                 );
               }
+              // Аудит 02.12 (L-5): внедрённая в заметку инструкция может заставить модель
+              // выдать ссылку с текстом заметки (в параметрах, пути, поддомене) — по
+              // клику он ушёл бы на чужой сервер. Такая ссылка — текстом и с хостом.
+              const host = riskyLinkHost(href);
+              if (host) return <span title={host}>{children} <span className="text-text-main/50">({host})</span></span>;
               return <a href={href} className="text-brand-soft hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>;
             },
           }}

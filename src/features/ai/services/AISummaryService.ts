@@ -221,7 +221,7 @@ export const AISummaryService = {
     const db = await getLocalDb();
     await db.delete('aiSummaries', documentId);
     await db.delete('aiTimeline', documentId);
-    LocalStoreSyncService.scheduleStoreDelete('aiTimeline', documentId);
+    LocalStoreSyncService.scheduleStoreDelete('aiTimeline', documentId, 'any');
   },
 
   async hasAll(): Promise<Record<string, boolean>> {

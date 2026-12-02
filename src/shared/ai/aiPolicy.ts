@@ -225,6 +225,23 @@ export function parseCharge(value: unknown): ChargeTarget {
 
 export const REFUND_IF_PRODUCED_UNDER_CHARS = 200;
 
+/**
+ * Аудит 02.12 (M-1): обрыв соединения после отправки поставщику — «Стоп» в начале
+ * ответа — возвращает слот и резерв (решение T-1: удобство человека), но не чаще
+ * этого числа раз в сутки на учётку. Дальше вход оплачен: слот не возвращается,
+ * резерв сверяется по оценке входа. Иначе «отправить и оборвать» давало тысячи
+ * ходов в сутки мимо дневного лимита и выбирало общий котёл.
+ * ponytail: счётчик в памяти процесса API (один процесс); перезапуск его обнуляет —
+ * в базу, если процессов станет больше.
+ */
+export const CLOSED_REFUNDS_PER_DAY = 10;
+const closedRefunds = new Map<string, number>();
+
+/** Для тестов: сбросить счётчик возвратов при обрыве. */
+export function _resetClosedRefundsForTests(): void {
+  closedRefunds.clear();
+}
+
 export type SettleReason = 'done' | 'failed' | 'closed' | 'abort';
 
 export interface CallReservationUsage {
@@ -251,6 +268,8 @@ export interface CallReservation {
   readonly estimatedInputTokens?: number | undefined;
   attachGlobalReservation(res: GlobalReservation | null, estimatedInputTokens?: number): void;
   markProduced(chars?: number): void;
+  /** Аудит 02.12 (M-1): запрос ушёл поставщику — вход оплачен, даже если ответа не будет. */
+  markSent(): void;
   recordUsage(tokensIn: number, tokensOut: number, opts?: { model?: string; fn?: string }): Promise<void>;
   settle(reason: SettleReason, usage?: CallReservationUsage): Promise<void>;
 }
@@ -266,6 +285,7 @@ export function createCallReservation(
 ): CallReservation {
   let isSettled = false;
   let upstreamProduced = false;
+  let upstreamSent = false;
   let producedChars = 0;
   let currentGlobal = globalReservation;
   let currentEstimatedInput = estimatedInputTokens;
@@ -316,6 +336,9 @@ export function createCallReservation(
       upstreamProduced = true;
       producedChars += chars;
     },
+    markSent() {
+      upstreamSent = true;
+    },
     async recordUsage(tokensIn: number, tokensOut: number, opts?: { model?: string; fn?: string }) {
       if (usageRecorded) return;
       // R4-053: защёлка ставится сразу (защита от гонки с параллельным
@@ -353,7 +376,20 @@ export function createCallReservation(
       // REFUND_IF_PRODUCED_UNDER_CHARS, whatever the settle reason.
       // Upstream failure before production (producedChars === 0) still refunds.
       // A stream or call that produced substantial text keeps the slot charged.
-      if (producedChars < REFUND_IF_PRODUCED_UNDER_CHARS) {
+      // Аудит 02.12 (M-1): обрыв соединения после того, как запрос ушёл поставщику, —
+      // вход уже оплачен. Слот не возвращается, а глобальный резерв сверяется по
+      // оценке входа: иначе «отправить и оборвать» давало ходы без дневного лимита
+      // и выбирало общий котёл. Обрыв до отправки — возврат как прежде.
+      let closedAfterSend = false;
+      // Счёт — только обрывов, которые вернули бы слот (короткий ответ): «Стоп» на
+      // длинном ответе возврата и так не даёт и лимит не тратит (ревью 0.11.35).
+      if (reason === 'closed' && upstreamSent && producedChars < REFUND_IF_PRODUCED_UNDER_CHARS) {
+        const k = `${uid}:${day}`;
+        const used = closedRefunds.get(k) ?? 0;
+        if (used >= CLOSED_REFUNDS_PER_DAY) closedAfterSend = true;
+        else closedRefunds.set(k, used + 1);
+      }
+      if (producedChars < REFUND_IF_PRODUCED_UNDER_CHARS && !closedAfterSend) {
         res.refunded = true;
         if (charge === 'user') {
           if (kind && kind !== 'chat') {
@@ -368,9 +404,9 @@ export function createCallReservation(
           await ctx.refundBulkLimit(uid, day, kind ?? 'bulk');
         }
       }
-      if (!upstreamProduced && currentGlobal) {
+      if (!upstreamProduced && !closedAfterSend && currentGlobal) {
         await ctx.refundGlobalRequest(currentGlobal);
-      } else if (upstreamProduced && (!currentGlobal || !currentGlobal.refunded)) {
+      } else if ((upstreamProduced || closedAfterSend) && (!currentGlobal || !currentGlobal.refunded)) {
         // FU-1 & FU-4: Stream aborted or failed mid-stream after upstream produced chunks.
         // Reconcile global token reservation against actual or estimated usage so
         // the unconsumed remainder is refunded to ai_global_daily.
@@ -403,6 +439,7 @@ export function createCallReservation(
     estimatedInputTokens: { enumerable: false },
     attachGlobalReservation: { enumerable: false },
     markProduced: { enumerable: false },
+    markSent: { enumerable: false },
     recordUsage: { enumerable: false },
     settle: { enumerable: false },
   });

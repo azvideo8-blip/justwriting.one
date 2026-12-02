@@ -31,21 +31,8 @@ async function signInWithEmail(email: string, password: string): Promise<{ user:
       // D-28: сейф на другом пароле (вход сбросили по почте). Ручная разблокировка
       // прежним паролем перешифрует сейф этим — см. pendingLoginPassword.ts.
       setPendingLoginPassword(currentUid, password);
-      const pendingRaw = sessionStorage.getItem(`pending_keys_${currentUid}`);
-      if (pendingRaw) {
-        try {
-          const keys = JSON.parse(pendingRaw);
-          await DataProvider.updateProfile(currentUid, keys);
-          sessionStorage.removeItem(`pending_keys_${currentUid}`);
-          const repairedUnlocked = await unlockVaultFromPendingKeys(keys, password, currentUid);
-          if (repairedUnlocked) {
-            sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(currentUid));
-            clearPendingLoginPassword(currentUid);
-          }
-        } catch (repairErr) {
-          reportError(repairErr, { action: 'repairEncryptionKeys' });
-        }
-      }
+      // Аудит 02.12 (N-1): ветка «ключи из pending_keys_<uid>» снята — писателя у
+      // ключа нет, а её запись уходила в профиль целиком (любые поля).
     } else {
       sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(currentUid));
     }
@@ -317,8 +304,6 @@ async function unlockVaultFromProfile(profileData: VaultProfileData, password: s
   // а создать мету молча означало бы сейф без кода восстановления (AUD-14).
   // Для этого вида есть интерактивная миграция: EncryptionPasswordModal →
   // `migrateFromLegacy`, которая фиксирует `iterations` и выдаёт код.
-  // `unlockVaultFromPendingKeys` ниже — та же старая форма, восстановленная из
-  // sessionStorage, поэтому и тот же путь.
   if (profileData.encryptionSalt && profileData.encryptedDataKey) {
     const salt = fromBase64(profileData.encryptionSalt);
     try {
@@ -335,14 +320,6 @@ async function unlockVaultFromProfile(profileData: VaultProfileData, password: s
   }
 
   return false;
-}
-
-async function unlockVaultFromPendingKeys(keys: { encryptionSalt: string; encryptedDataKey: string }, password: string, userId: string): Promise<boolean> {
-  const salt = fromBase64(keys.encryptionSalt);
-  const { dataKey } = await unwrapDataKeyWithPassword(keys.encryptedDataKey, password, salt);
-  setSessionKey(dataKey);
-  setEncryptionEnabled(userId, true);
-  return true;
 }
 
 // AUD-20: удаление необратимо — живой сессии недостаточно, нужен пароль снова.
@@ -406,7 +383,6 @@ export const AuthService = {
   getCurrentUserId,
   getCurrentUser,
   unlockVaultFromProfile,
-  unlockVaultFromPendingKeys,
   recoverVault,
   deleteAccount,
   wipeDeviceDataForUid,

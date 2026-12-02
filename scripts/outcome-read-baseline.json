@@ -52,7 +52,6 @@
   "src/features/ai/hooks/useDiagnosticsData.ts|useDiagnosticsData|AdminUserService.getUsers|statusesFailed": 1,
   "src/features/ai/hooks/useDiagnosticsData.ts|useDiagnosticsData|AdminUserService.getUsers|truncated": 1,
   "src/features/ai/services/AIDerivedDataSyncService.ts|sweepCloudTombstoned|deleteCloudTombstoned|failed": 1,
-  "src/features/ai/services/AIProfileService.ts|autoGeneratePortrait|this.generate|partial": 1,
   "src/features/ai/services/AIRestoreService.ts|restoreAIDataFromCloud|LocalStoreSyncService.flushPending|failed": 1,
   "src/features/ai/services/AIRestoreService.ts|restoreAIDataFromCloud|LocalStoreSyncService.flushPending|skippedLocked": 1,
   "src/features/ai/services/AIRestoreService.ts|restoreAIDataFromCloud|LocalStoreSyncService.flushPending|skippedOversized": 1,

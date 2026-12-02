@@ -47,7 +47,7 @@ describe('пустой диалог не уходит в облако и не х
     expect(n).toBe(1);
     expect(await db.get('aiDialogues', 'd_from_phone'), 'локальная запись осталась').toBeUndefined();
     expect(LocalStoreSyncService.scheduleStoreSync).not.toHaveBeenCalled();
-    expect(LocalStoreSyncService.scheduleStoreDelete).not.toHaveBeenCalledWith('aiDialogues', expect.anything());
+    expect(LocalStoreSyncService.scheduleStoreDelete).not.toHaveBeenCalledWith('aiDialogues', expect.anything(), expect.anything());
   });
 
   it('свежую пустую и непустую не трогает', async () => {

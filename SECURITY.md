@@ -317,6 +317,15 @@ Weaknesses identified in previous security audits that have been resolved and ve
 
 ## Documented trade-offs
 
+- **The vault encrypts the cloud copy, not the device.** Notes, versions and
+  derived AI data live in IndexedDB as plaintext, and locking the vault only
+  drops the in-memory key — the archive stays readable on the device. The
+  vault protects data on the server and in backups; device protection is the
+  operating system's (disk encryption, screen lock). (Security audit 2026-12-02, L-4.)
+- **«Stop» right after sending refunds the daily slot at most 10 times a day.**
+  Past that, a connection closed after the provider got the request keeps the
+  slot charged and reconciles the global reservation by the input estimate
+  (audit 2026-12-02, M-1). The counter lives in the API process memory.
 - **The session draft is stored in IndexedDB as plaintext even for vault users.**
   A draft is an autosave of working state rather than a stored note: it is
   overwritten when the session ends and removed on sign-out with erasure. The

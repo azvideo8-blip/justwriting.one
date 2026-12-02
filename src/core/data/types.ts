@@ -142,6 +142,9 @@ export interface IDataProvider {
   saveLocalStoreRecordIfUnstamped(userId: string, store: string, key: string, payload: ProviderRecord, baseStampedAt: number | null): Promise<ConditionalScalarWrite>;
   getLocalStoreRecord(userId: string, store: string, key: string): Promise<LocalStoreRecordRow | null>;
   getLocalStoreRecords(userId: string, store?: string, sinceMs?: number): Promise<LocalStoreRecordRow[]>;
+  /** SYS-5 (0052): журнал «ключ удалён на сервере» с серверными отметками; `sinceMs` — после отметки.
+   *  Необязателен только ради тестовых заглушек: у провайдера он есть всегда. */
+  getLocalStoreDeletionsSince?(userId: string, sinceMs?: number): Promise<Array<{ store: string; key: string; stamped_at: number }>>;
   /** T-8: ключи и серверные отметки без нагрузки («Отправить всё»). Необязателен ради тестовых заглушек. */
   getLocalStoreStamps?(userId: string): Promise<Array<{ store: string; key: string; stamped_at?: number }>>;
   /** S-49: страницы записи `key#…` (оба формата). Необязателен только ради тестовых заглушек: у провайдера он есть всегда. */
@@ -151,6 +154,8 @@ export interface IDataProvider {
   countLocalStoreRecords(userId: string, stores: readonly string[]): Promise<number>;
   deleteLocalStoreRecord(userId: string, store: string, key: string): Promise<void>;
   deleteLocalStoreExactRecord?(userId: string, store: string, key: string): Promise<void>;
+  /** SYS-5: удаление версии `baseStampedAt`; чужая версия — `conflict`. Необязателен ради тестовых заглушек. */
+  deleteLocalStoreRecordIfStamped?(userId: string, store: string, key: string, baseStampedAt: number): Promise<{ result: 'deleted' } | { result: 'conflict'; stampedAt: number | null }>;
   deleteLocalStorePagedRecords?(userId: string, store: string, key: string, keepPages?: number): Promise<void>;
   deleteLocalStoreRecordsByStore(userId: string, store: string): Promise<void>;
   deleteLocalStoreRecordsByStores(userId: string, stores: string[]): Promise<void>;

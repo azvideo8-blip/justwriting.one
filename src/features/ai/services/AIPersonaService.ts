@@ -1,7 +1,7 @@
 import { getLocalDb, randomUUID } from '../../../core/storage/localDb';
 import type { AIPersona } from '../../../core/storage/localDb';
 import { callAi } from '../../../core/ai/callAi';
-import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
+import { LocalStoreSyncService, cloudBaseOf } from '../../../core/services/LocalStoreSyncService';
 
 /** `nameInstrumental` — имя в творительном падеже для «Диалог с …»: подставить
  *  именительный в этот слот значит получить «Диалог с Группа консультантов». */
@@ -49,8 +49,10 @@ export const AIPersonaService = {
 
   async delete(id: string): Promise<void> {
     const db = await getLocalDb();
+    // SYS-5: удаляется версия, которую видели; чужая правка не стирается.
+    const seen = await db.get('aiPersonas', id);
     await db.delete('aiPersonas', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiPersonas', id);
+    LocalStoreSyncService.scheduleStoreDelete('aiPersonas', id, cloudBaseOf('aiPersonas', seen));
   },
 
   async validate(systemPrompt: string): Promise<{ valid: boolean; reason?: string }> {

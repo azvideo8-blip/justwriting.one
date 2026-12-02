@@ -5,7 +5,7 @@ import { AIService } from './AIService';
 import { cosineSimilarity } from '../utils/vectorSearch';
 import { reportError } from '../../../shared/errors/reportError';
 import { reportAIDegradation } from '../utils/aiDegradationReporter';
-import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
+import { LocalStoreSyncService, cloudBaseOf } from '../../../core/services/LocalStoreSyncService';
 import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { withMessageIds } from '../../../core/storage/dialogueMerge';
@@ -444,8 +444,10 @@ export const AIChatMemoryService = {
 
   async delete(id: string): Promise<void> {
     const db = await getLocalDb();
+    // SYS-5: удаляется версия, которую видели; чужая правка этого факта не стирается.
+    const seen = await db.get('aiChatMemory', id);
     await db.delete('aiChatMemory', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', id);
+    LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', id, cloudBaseOf('aiChatMemory', seen));
   },
 
   async deleteAll(): Promise<void> {
@@ -453,7 +455,8 @@ export const AIChatMemoryService = {
     const all = await db.getAll('aiChatMemory');
     await db.clear('aiChatMemory');
     for (const m of all) {
-      LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', m.id);
+      // «Забыть всё» — любая версия: человек просит забыть всё, а не одну правку.
+      LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', m.id, 'any');
     }
   },
 
@@ -465,7 +468,8 @@ export const AIChatMemoryService = {
     const keys = await index.getAllKeys(IDBKeyRange.only(dialogueId));
     for (const key of keys) {
       await tx.store.delete(key);
-      LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', String(key));
+      // Разговор удалён — его факты уходят в любой версии.
+      LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', String(key), 'any');
     }
     await tx.done;
   },

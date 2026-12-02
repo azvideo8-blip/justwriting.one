@@ -94,4 +94,25 @@ describe('adminDeleteUserLogic', () => {
     expect(String(poolQuery.mock.calls[0]?.[0])).toContain('public.service_accounts');
     expect(clientQuery).not.toHaveBeenCalled();
   });
+
+  // Аудит 02.12 (L-1): ранняя проверка isAdmin глотает сбой и отвечает «не админ».
+  // Решает чтение роли под замком в транзакции. Мутация: убрать его — красный.
+  it('цель — админ, а ранняя проверка не прочиталась: удаления нет', async () => {
+    vi.mocked(ctx.isAdmin).mockImplementation(async (uid: string) => uid === ADMIN); // сбой для цели → false
+    clientQuery.mockImplementation(async (sql: string) =>
+      sql.startsWith('select role from public.users') ? { rowCount: 1, rows: [{ role: 'admin' }] }
+        : sql.startsWith('delete from auth.users') ? { rowCount: 1, rows: [] } : { rowCount: 0, rows: [] });
+    await expect(adminDeleteUserLogic(ctx, ADMIN, { uid: OTHER_ADMIN })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(statements().some(q => q.startsWith('delete from'))).toBe(false);
+    vi.mocked(ctx.isAdmin).mockImplementation(async (uid: string) => uid === ADMIN || uid === OTHER_ADMIN);
+  });
+
+  it('чтение роли цели упало — удаления нет', async () => {
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.startsWith('select role from public.users')) throw new Error('db down');
+      return { rowCount: 0, rows: [] };
+    });
+    await expect(adminDeleteUserLogic(ctx, ADMIN, { uid: TARGET })).rejects.toBeTruthy();
+    expect(statements().some(q => q.startsWith('delete from'))).toBe(false);
+  });
 });

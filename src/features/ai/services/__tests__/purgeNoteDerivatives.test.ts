@@ -39,9 +39,9 @@ describe('N-4: a note leaves no derivatives behind', () => {
     expect(await db.get('aiThemeLedger', 't2')).toBeUndefined();
     expect(await db.get('lifeStory', '2026-09-01')).toBeUndefined();
     expect(await db.get('aiBeliefs', 'b1')).toBeUndefined();
-    expect(del).toHaveBeenCalledWith('aiBeliefs', 'b1');
-    expect(del).toHaveBeenCalledWith('aiTimeline', D);
-    expect(del).toHaveBeenCalledWith('aiThemeLedger', 't2');
+    expect(del).toHaveBeenCalledWith('aiBeliefs', 'b1', 'any');
+    expect(del).toHaveBeenCalledWith('aiTimeline', D, 'any');
+    expect(del).toHaveBeenCalledWith('aiThemeLedger', 't2', 'any');
   });
 
   it('open commitments of a note hidden from AI do not reach the chat', async () => {

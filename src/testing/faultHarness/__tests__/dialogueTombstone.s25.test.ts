@@ -49,7 +49,7 @@ describe('S2-5: надгробие удалённого диалога', () => {
     // A снимает диалог (срок S-58 вышел / пустой диалог).
     activateDevice(A);
     await (await getLocalDb(uid)).delete('aiDialogues', 'd1');
-    managerOf(A).scheduleStoreDelete('aiDialogues', 'd1');
+    managerOf(A).scheduleStoreDelete('aiDialogues', 'd1', 'any');
     await managerOf(A).flushPending();
     return { A, B, uid };
   }

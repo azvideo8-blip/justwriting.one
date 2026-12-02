@@ -32,7 +32,7 @@ describe('Area 1: LocalStoreSyncService delete queue must retry on network failu
     });
 
     // Schedule a deletion
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogues', 'diag_to_delete');
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogues', 'diag_to_delete', 'any');
 
     // Run 1: Network fails
     const run1 = await LocalStoreSyncService.syncAllLocalStores(USER);

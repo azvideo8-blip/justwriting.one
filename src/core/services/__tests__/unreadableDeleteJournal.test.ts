@@ -79,7 +79,7 @@ describe('A-5 (R2-012): an unreadable delete journal is unknown, not empty', () 
     localStorage.setItem(DELETES_KEY, CORRUPT);
 
     const tab = new LocalStoreSyncManager();
-    tab.scheduleStoreDelete('aiPortrait', 'p2');
+    tab.scheduleStoreDelete('aiPortrait', 'p2', 'any');
     await tab.flushPending(true);
 
     expect(DataProvider.deleteLocalStoreRecord).toHaveBeenCalledWith(USER, 'aiPortrait', 'p2');

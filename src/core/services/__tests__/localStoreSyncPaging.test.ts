@@ -35,6 +35,7 @@ describe('SYNC-4: LocalStoreSyncService and AIRestoreService paged records', () 
     vi.spyOn(DataProvider as Required<typeof DataProvider>, 'getLocalStoreRecordPages').mockResolvedValue([]);
     vi.spyOn(DataProvider, 'deleteLocalStoreRecordsByKeys').mockResolvedValue(undefined as never);
     vi.spyOn(DataProvider, 'getLocalStoreRecordsByKeyPrefix').mockResolvedValue([]);
+    vi.spyOn(DataProvider as Required<typeof DataProvider>, 'getLocalStoreDeletionsSince').mockResolvedValue([]);
     const db = await getLocalDb();
     await db.clear('aiDialogues');
   });
@@ -193,7 +194,7 @@ describe('SYNC-4: LocalStoreSyncService and AIRestoreService paged records', () 
     it('deleting a record removes exact key and all paged records', async () => {
       const deleteRecordSpy = vi.spyOn(DataProvider, 'deleteLocalStoreRecord').mockResolvedValue(undefined as never);
 
-      LocalStoreSyncService.scheduleStoreDelete('aiDialogues', 'dialogue_large');
+      LocalStoreSyncService.scheduleStoreDelete('aiDialogues', 'dialogue_large', 'any');
       const { synced, failed } = await LocalStoreSyncService.flushPending(true);
 
       expect(synced).toBe(1);

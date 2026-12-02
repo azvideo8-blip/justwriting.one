@@ -506,6 +506,12 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
       'warning',
     );
   } else try {
+    // SYS-5 (0052): журнал удалений читается ДО записей. Запись, снова созданная
+    // между двумя запросами, стирает свою отметку на сервере и приходит вторым
+    // запросом — применяется после удаления и остаётся.
+    const deletions = DataProvider.getLocalStoreDeletionsSince
+      ? await DataProvider.getLocalStoreDeletionsSince(userId, sinceMs)
+      : [];
     const cloudRecords = await DataProvider.getLocalStoreRecords(userId, undefined, sinceMs);
     // DE-2: счётчик переписывается целиком — head, которого проход не увидел
     // (починен или уже за курсором), из него выпадает.
@@ -578,6 +584,45 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
       if (released) markApplied(rows, baseKey);
       return released;
     };
+
+    // SYS-5: удалено на другом устройстве — убрать здешнюю копию. Отметка есть,
+    // только пока от записи на сервере не осталось ничего (её ведёт триггер), так
+    // что это не догадка по пустому списку. Невыгруженная здешняя правка спор не
+    // проигрывает (как T-8 у записей); журнал правок не читается — «не знаем»,
+    // копию не трогаем и курсор держим.
+    if (deletions.length > 0) {
+      for (const d of deletions) {
+        if (d.store === 'aiDialogues' || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)
+          || !(db.objectStoreNames as unknown as { contains(s: string): boolean }).contains(d.store)) {
+          appliedStamps.push(d.stamped_at);
+          continue;
+        }
+        // Ревью 0.11.35: журнал правок — заново на каждую запись, как в цикле записей:
+        // правка, вставшая в очередь посреди прохода, иначе стёрлась бы здесь.
+        const pendingUp = getPendingUpsertKeySet(userId);
+        if (pendingUp === null) {
+          if (refusedMin === null || d.stamped_at < refusedMin) refusedMin = d.stamped_at;
+          continue;
+        }
+        if (!pendingUp.has(`${d.store}:${d.key}`)) {
+          try {
+            const idb = db as unknown as { get(s: string, k: string): Promise<unknown>; delete(s: string, k: string): Promise<void> };
+            if (await idb.get(d.store, d.key) !== undefined) {
+              if (d.store === 'aiProfileFacets') await writeFacetStore(f => f.delete(d.key));
+              else await idb.delete(d.store, d.key);
+              result.localStoreRecords++;
+            }
+          } catch (err) {
+            if (refusedMin === null || d.stamped_at < refusedMin) refusedMin = d.stamped_at;
+            if (isVaultLockedFailure(err)) { result.skippedLocked = true; continue; }
+            result.failed++;
+            reportError(err, { action: 'restoreAIData_apply_deletion', store: d.store });
+            continue;
+          }
+        }
+        appliedStamps.push(d.stamped_at);
+      }
+    }
 
     for (const rec of cloudRecords) {
       if (!SUPPORTED_LOCAL_STORES.includes(rec.store as SupportedLocalStoreName)) continue;

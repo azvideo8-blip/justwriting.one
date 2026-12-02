@@ -80,6 +80,7 @@ vi.mock('../../data', async () => {
       getLocalStoreRecord: async () => null,
       getLocalStoreRecordPages: async () => [],
       getLocalStoreRecordsByKeyPrefix: async () => [],
+      getLocalStoreDeletionsSince: async () => [],
       deleteLocalStoreRecordsByKeys: async () => {},
     },
   };
