@@ -252,6 +252,13 @@ export function sanitizeCitations(
   return cleaned.trim();
 }
 
+/** К32-2: полный текст записей хода для стража цитат (не больше 20, сбой чтения — без неё). */
+async function loadCitedNoteTexts(ids: readonly string[]): Promise<string[]> {
+  const unique = [...new Set(ids)].slice(0, 20);
+  const texts = await Promise.all(unique.map(id => LocalVersionService.getLatestContent(id).catch(() => null)));
+  return texts.filter((t): t is string => typeof t === 'string' && t.length > 0);
+}
+
 export function useAIChat(dialogueId: string | null, personaId: string, responseLength?: 'short' | 'standard' | 'detailed', reasoning?: boolean): UseAIChatReturn {
   const { language, t } = useLanguage();
   const [dialogue, setDialogue] = useState<AIDialogue | null>(null);
@@ -732,7 +739,14 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       // ушли модели, плюс реплики человека из этого диалога.
       const humanTurns = apiMessages.filter(m => m.role === 'user').map(m => m.content);
       const quoteInput = { documentContent: searchContext, memoryContext, humanTurns };
-      const materialsText = quoteMaterialsText({ ...quoteInput, strict: false });
+      // К32-2 (журнал хода 01.12: quote_unquoted 2): в широком ходе модель цитирует
+      // запись, которую видела в прошлом ходе этого диалога или другим куском, — поиск
+      // каждый раз отдаёт заметку своим отрывком, и настоящие слова человека теряли
+      // кавычки. Сверяем ещё с полным текстом записей, на которые ход вправе ссылаться
+      // (citeIds: выдача + прошлые ответы; скрытые от ИИ уже отсеяны). Строгий ход —
+      // по-прежнему только приложенная заметка и реплики человека (RA1-8).
+      const citedFullTexts = turnMode === 'note' ? [] : await loadCitedNoteTexts(citeIds.filter(id => !hiddenCiteIds.has(id)));
+      const materialsText = [quoteMaterialsText({ ...quoteInput, strict: false }), ...citedFullTexts].join('\n');
       // RA1-8: в строгом ходе кавычки — только из приложенной заметки и реплик
       // человека. Фон и память — пересказ ИИ; ссылки и названия ниже сверяются
       // с полным набором, как раньше. DY7-7: то же собрание считает сервер.
