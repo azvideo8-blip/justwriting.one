@@ -20,6 +20,9 @@ import { LoadStateView, LoadNotice } from '../../../shared/components/LoadStateV
 import { knownData, loadState, type LoadState } from '../../../shared/loadState';
 import { reportError } from '../../../shared/errors/reportError';
 
+/** UX-8: «Открыть» в тосте сохранения ведёт сюда: `/profile#…` (компьютер) и `/me#…` (телефон). */
+export const DIALOGUE_INSIGHTS_ANCHOR = 'dialogue-insights';
+
 export function DialogueInsights({ section }: { section: (content: ReactNode) => ReactNode }) {
   const { t, language } = useLanguage();
   const { showToast } = useToast();
@@ -80,6 +83,12 @@ export function DialogueInsights({ section }: { section: (content: ReactNode) =>
     });
   };
 
+  // UX-8: пришли по «Открыть» из тоста (`#dialogue-insights`) — прокручиваем к списку.
+  useEffect(() => {
+    if (state.status === 'loading' || window.location.hash !== `#${DIALOGUE_INSIGHTS_ANCHOR}`) return;
+    document.getElementById(DIALOGUE_INSIGHTS_ANCHOR)?.scrollIntoView?.({ block: 'start' });
+  }, [state.status]);
+
   // Первое чтение ещё идёт — секция не мигает заголовком; пусто или сбой чтения
   // при выключенном флаге (или ещё читается) — раздела нет вовсе: с флагом off
   // профиль как в 0.11.23 (ревью 0.11.24, Nit 1).
@@ -95,7 +104,7 @@ export function DialogueInsights({ section }: { section: (content: ReactNode) =>
       empty={<p className="text-sm text-text-main/60">{t('ai_insights_empty')}</p>}
     >
       {(items, notice) => (
-        <div className="space-y-3">
+        <div id={DIALOGUE_INSIGHTS_ANCHOR} className="space-y-3 scroll-mt-4">
           {notice}
           {items.map(m => (
             <div key={m.id} data-testid={`insight-row-${m.id}`} className="rounded-xl border border-border-subtle bg-surface-card p-3 space-y-1.5">

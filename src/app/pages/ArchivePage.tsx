@@ -9,7 +9,7 @@ import { useLocalStorage } from '../../shared/hooks/useLocalStorage';
 import { z } from 'zod';
 import { AdaptiveContainer } from '../../shared/components/Layout/AdaptiveContainer';
 import { useLanguage } from '../../shared/i18n';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../shared/components/EmptyState';
 import { LoadStateView, LoadNotice } from '../../shared/components/LoadStateView';
 import { mapLoadState } from '../../shared/loadState';
@@ -40,6 +40,7 @@ import { rebuildWordCloud } from '../../features/archive/hooks/useArchiveWordClo
 import { ArchiveTrashView } from '../../features/archive/components/ArchiveTrashView';
 
 import { NoteAnalysisService } from '../../features/ai/services/NoteAnalysisService';
+import { onlyUnanalysed } from '../../features/archive/utils/unanalysedFilter';
 import { AISummaryService } from '../../features/ai/services/AISummaryService';
 import { findRelatedNotes } from '../../features/ai/utils/relatedNotes';
 
@@ -86,6 +87,12 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
 
   const [activeTab, setActiveTab] = useState<'notes' | 'trash'>('notes');
 
+  // UX-6: `/archive?filter=unanalysed` — ссылка из чата «Показать неразобранные». Нет ответа от
+  // базы (analysedMap null) — фильтр не применяем и говорим об этом: «не прочиталось» не равно «все разобраны».
+  const [archiveParams, setArchiveParams] = useSearchParams();
+  const unanalysedOnly = archiveParams.get('filter') === 'unanalysed';
+  const [analysedMap, setAnalysedMap] = useState<Record<string, boolean> | null>(null);
+
   const {
     listState, fetchSessions, sessions, trashedSessions,
     handleTrashSession, handleRestoreSession, handlePermanentDeleteSession, handleEmptyTrash,
@@ -98,6 +105,20 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
     sessionsByDate, wordsByDate, wordCloud, maxCount,
     dateLocale,
   } = useArchiveData(user, userId, t, language, profileLabels);
+
+  useEffect(() => {
+    if (!unanalysedOnly) return;
+    let alive = true;
+    AISummaryService.hasAll().then(
+      m => { if (alive) setAnalysedMap(m); },
+      () => { if (alive) setAnalysedMap(null); },
+    );
+    return () => { alive = false; };
+  }, [unanalysedOnly, sessions]);
+  const viewSessions = useMemo(
+    () => (unanalysedOnly ? onlyUnanalysed(filteredSessions, analysedMap) : filteredSessions),
+    [unanalysedOnly, analysedMap, filteredSessions],
+  );
 
   const filteredTrashedSessions = useMemo(() => {
     if (!searchQuery.trim()) return trashedSessions;
@@ -236,7 +257,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
   }), [t]);
 
   const sortedSessions = useMemo(() => {
-    const s = [...filteredSessions];
+    const s = [...viewSessions];
     switch (sortMode) {
       case 'oldest':    return s.sort((a, b) => (a.sessionStartTime ?? 0) - (b.sessionStartTime ?? 0));
       case 'newest':    return s.sort((a, b) => (b.sessionStartTime ?? 0) - (a.sessionStartTime ?? 0));
@@ -246,7 +267,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
       case 'title_za':  return s.sort((a, b) => (b.title ?? '').localeCompare(a.title ?? '', language));
       default:          return s;
     }
-  }, [filteredSessions, sortMode, language]);
+  }, [viewSessions, sortMode, language]);
 
   const { groupedSessions, sortedDates: dateGroupOrder } = useArchiveGrouping(sortedSessions);
 
@@ -458,7 +479,19 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
                   </>)}
                 </LoadStateView>
               </div>
-            ) : (
+            ) : (<>
+              {unanalysedOnly && (
+                <div data-testid="archive-unanalysed-bar" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-main/70">
+                  <span>{analysedMap ? t('archive_filter_unanalysed', { count: String(viewSessions.length) }) : t('archive_filter_unanalysed_unknown')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setArchiveParams(prev => { const next = new URLSearchParams(prev); next.delete('filter'); return next; }, { replace: true })}
+                    className={cn('underline hover:text-text-main', isMobile && 'min-h-11')}
+                  >
+                    {t('archive_filter_show_all')}
+                  </button>
+                </div>
+              )}
               <div className={cn("mt-4 pr-1", isMobile && calendarOpen ? "h-[70dvh] shrink-0" : "flex-1 min-h-0")}>
                 <ArchiveNoteList
                   viewMode={viewMode} state={mapLoadState(listState, () => sortedSessions, list => list.length === 0)}
@@ -476,7 +509,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
                   loadAiProcessedMap={() => AISummaryService.hasAll()}
                 />
               </div>
-            )}
+            </>)}
           </div>
           <Suspense fallback={null}>
             <ArchiveSidebar

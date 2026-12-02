@@ -101,6 +101,7 @@ export function ProfileHero({ user, profile, isGuest, onStartSession }: ProfileH
                 onKeyDown={e => e.key === 'Enter' && handleSaveName()}
                 autoFocus
                 aria-label={t('profile_name_aria')}
+                data-big-input
                 className="text-2xl md:text-3xl font-medium text-text-main bg-transparent border-b border-text-main/20 outline-none text-center md:text-left"
               />
             ) : (

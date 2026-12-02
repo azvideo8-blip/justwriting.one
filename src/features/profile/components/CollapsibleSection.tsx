@@ -7,6 +7,8 @@ interface CollapsibleSectionProps {
   storageKey: string;
   children: React.ReactNode;
   defaultOpen?: boolean;
+  /** Раздел открыт, когда адрес оканчивается на `#<openOnHash>` (UX-8: «Открыть» из тоста). */
+  openOnHash?: string | undefined;
 }
 
 export function CollapsibleSection({
@@ -14,8 +16,10 @@ export function CollapsibleSection({
   storageKey,
   children,
   defaultOpen = true,
+  openOnHash,
 }: CollapsibleSectionProps) {
   const [isOpen, setIsOpen] = useState(() => {
+    if (openOnHash && window.location.hash === `#${openOnHash}`) return true;
     const saved = localStorage.getItem(storageKey);
     return saved !== null ? saved === 'true' : defaultOpen;
   });

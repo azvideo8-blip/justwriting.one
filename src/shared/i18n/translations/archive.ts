@@ -42,6 +42,10 @@ export const archiveTranslations: Translations = {
   archive_note_count_one: { ru: '{count} заметка', en: '{count} note' },
   archive_note_count_few: { ru: '{count} заметки', en: '{count} notes' },
   archive_note_count_many: { ru: '{count} заметок', en: '{count} notes' },
+  // UX-6: фильтр «не разобрано» (ссылка из чата, ?filter=unanalysed).
+  archive_filter_unanalysed: { ru: 'Неразобранные заметки: {count}', en: 'Unanalysed notes: {count}' },
+  archive_filter_unanalysed_unknown: { ru: 'Не удалось прочитать разбор — показаны все заметки', en: 'Could not read the analysis state — showing all notes' },
+  archive_filter_show_all: { ru: 'Показать все', en: 'Show all' },
   archive_word_count_one: { ru: '{count} слово', en: '{count} word' },
   archive_word_count_few: { ru: '{count} слова', en: '{count} words' },
   archive_word_count_many: { ru: '{count} слов', en: '{count} words' },

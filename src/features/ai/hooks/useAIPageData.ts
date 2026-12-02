@@ -28,29 +28,28 @@ import { attachedTurn } from '../utils/attachedNoteFormat';
 import { citesHiddenNote } from '../utils/hiddenNoteIds';
 import { noteHiddenFromAI, findNoteRow, isPastedAttachmentId } from '../utils/isExcludedFromAI';
 import { loadAnalysedIds } from '../utils/retrieval/docSnapshot';
+import { NoteAnalysisService } from '../services/NoteAnalysisService';
+import { aiErrorToText } from '../../../shared/ai/aiErrorUtils';
 import { useLanguage } from '../../../shared/i18n';
 import { noteMetaFor } from '../utils/noteMeta';
 import { followUpKey } from '../utils/followUpKey';
 import { useChatFollow } from './useChatFollow';
 import { useSaveInsight } from './useSaveInsight';
+import { useChatDraftSync } from './useChatDraftSync';
+import { HYPOTHESIS_ASK_PHRASE } from '../../../shared/ai/hypothesisRule';
+import { chatDraftKey, useChatDraftStore } from '../store/useChatDraftStore';
 
 type ResponseLength = 'short' | 'standard' | 'detailed';
+type StarterSpec = { key: string; params?: Record<string, string> };
 
 const MAX_INPUT_CHARS = 10_000;
 const EMPTY_MESSAGES: readonly never[] = [];
 
-export const CHAT_STARTERS = [
-  'Разобрать мой сегодняшний день',
-  'Помоги копнуть глубже в то, что беспокоит',
-  'Просто хочу выговориться',
-];
-export const CHAT_FOLLOW_UPS = [
-  'Расскажи об этом подробнее',
-  'А что мне с этим делать?',
-  'Помоги увидеть это под другим углом',
-];
+// UX-12: стартовые чипы и подсказки по умолчанию — через i18n (ключи ai_starter_* / ai_followup_*).
+const CHAT_STARTER_KEYS = ['ai_starter_day', 'ai_starter_deeper', 'ai_starter_vent'] as const;
+const CHAT_FOLLOW_UP_KEYS = ['ai_followup_more', 'ai_followup_what_to_do', 'ai_followup_angle'] as const;
 
-export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
+export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openInsights?: () => void) {
   const { t } = useLanguage();
   const { showToast } = useToast();
   const { confirm: confirmDialog, alert: alertDialog, prompt: promptDialog } = useConfirmDialog();
@@ -99,6 +98,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   const {
     dialogue,
     isLoading,
+    cooldownLeft,
     streamingMessage,
     streamingReasoning,
     error,
@@ -145,7 +145,12 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     useAiLimitStore.getState().setAdmin(isAdmin);
   }, [isAdmin]);
 
+  // UX-9: недописанное переживает уход со страницы и переход между разговорами.
+  useChatDraftSync({ dialogueId: activeDialogueId, inputText, setInputText, pendingAttachments, setPendingAttachments });
+
   const handleNewDialogue = useCallback(() => {
+    // «Новый разговор» — чистый лист: черновик нового стираем, черновик покидаемого остаётся за ним.
+    useChatDraftStore.getState().setDraft(chatDraftKey(getCurrentUser()?.uid, null), { text: '', attachments: [] });
     setActiveDialogueId(null);
     setInputText('');
     setPendingAttachments([]);
@@ -155,21 +160,24 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   const proactiveShownRef = useRef(false);
 
 
-  const [followUps, setFollowUps] = useState<string[]>(CHAT_FOLLOW_UPS);
+  // null — показываем подсказки по умолчанию на языке интерфейса; иначе — от модели / по темам заметки.
+  const [customFollowUps, setFollowUps] = useState<string[] | null>(null);
   const lastFollowUpKeyRef = useRef('');
-  const [starters, setStarters] = useState<string[]>(CHAT_STARTERS);
+  const [customStarters, setStarters] = useState<StarterSpec[] | null>(null);
+  const followUps = useMemo(() => customFollowUps ?? CHAT_FOLLOW_UP_KEYS.map(k => t(k)), [customFollowUps, t]);
+  const starters = useMemo(() => (customStarters ?? CHAT_STARTER_KEYS.map((key): StarterSpec => ({ key }))).map(s => t(s.key, s.params)), [customStarters, t]);
 
   useEffect(() => {
     void (async () => {
       if (!linkedDocId) {
-        setStarters(CHAT_STARTERS);
+        setStarters(null);
         return;
       }
       try {
         const db = await getLocalDb();
         // HA-3 (дейлик 26.11): тема скрытой от ИИ заметки не предлагается — по клику она ушла бы модели.
         if (await noteHiddenFromAI(linkedDocId)) {
-          setStarters(CHAT_STARTERS);
+          setStarters(null);
           return;
         }
         // DA-4: ссылка может нести постоянный номер, а свод лежит под локальным id строки.
@@ -178,28 +186,28 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
         if (summary && summary.themes?.length) {
           const themes = summary.themes;
           const dynamicStarters = themes.slice(0, 3).map((theme: string) => {
-            const t = theme.toLowerCase();
-            if (t.includes('выгоран') || t.includes('устал') || t.includes('стресс') || t.includes('работ')) {
-              return `Помоги найти причины усталости и выгорания в этой записи`;
+            const lc = theme.toLowerCase();
+            if (lc.includes('выгоран') || lc.includes('устал') || lc.includes('стресс') || lc.includes('работ')) {
+              return { key: 'ai_starter_theme_burnout' };
             }
-            if (t.includes('отношен') || t.includes('семь') || t.includes('друг') || t.includes('любов')) {
-              return `Разбери динамику отношений, описанную в этой заметке`;
+            if (lc.includes('отношен') || lc.includes('семь') || lc.includes('друг') || lc.includes('любов')) {
+              return { key: 'ai_starter_theme_relations' };
             }
-            if (t.includes('творчеств') || t.includes('иде') || t.includes('проект') || t.includes('книг')) {
-              return `Помоги развить творческие идеи из этой записи`;
+            if (lc.includes('творчеств') || lc.includes('иде') || lc.includes('проект') || lc.includes('книг')) {
+              return { key: 'ai_starter_theme_creative' };
             }
-            if (t.includes('страх') || t.includes('тревог') || t.includes('беспокойств')) {
-              return `Помоги разобраться с тревогой и страхами в этом тексте`;
+            if (lc.includes('страх') || lc.includes('тревог') || lc.includes('беспокойств')) {
+              return { key: 'ai_starter_theme_anxiety' };
             }
-            return `Давай обсудим тему «${theme}» из этой заметки`;
+            return { key: 'ai_starter_theme_generic', params: { theme } };
           });
           setStarters(dynamicStarters);
         } else {
-          setStarters(CHAT_STARTERS);
+          setStarters(null);
         }
       } catch (e) {
         console.warn('[useAIPageData] failed to load custom starters:', e);
-        setStarters(CHAT_STARTERS);
+        setStarters(null);
       }
     })();
   }, [linkedDocId]);
@@ -340,7 +348,12 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     }
 
     if (id) {
-      if (!activeDialogueId) setActiveDialogueId(id);
+      if (!activeDialogueId) {
+        // UX-9: набранное, пока шёл ответ, едет под id созданного разговора, а не теряется.
+        const uid = getCurrentUser()?.uid;
+        useChatDraftStore.getState().moveDraft(chatDraftKey(uid, null), chatDraftKey(uid, id));
+        setActiveDialogueId(id);
+      }
       await loadDialogues();
     } else {
       if (overrideText === undefined) setInputText(text);
@@ -393,6 +406,12 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   const handleSendMessage = useCallback(async (overrideText?: string, opts?: { forceWide?: boolean; question?: string }) => {
     const text = (overrideText ?? inputText).trim();
     if ((!text && pendingAttachments.length === 0) || isLoading) return;
+    // UX-4: пауза показана на кнопке; тап по подсказке в паузу кладёт её в поле, а не
+    // спорит красной ошибкой.
+    if (cooldownLeft > 0) {
+      if (overrideText !== undefined) setInputText(overrideText);
+      return;
+    }
 
     if (looksLikeNoteSearch(text) || opts?.forceWide) {
       await checkIndexingConsentOrProceed(async () => {
@@ -401,7 +420,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     } else {
       await executeSendMessage(text, overrideText, opts);
     }
-  }, [inputText, pendingAttachments, isLoading, executeSendMessage, checkIndexingConsentOrProceed]);
+  }, [inputText, pendingAttachments, isLoading, cooldownLeft, setInputText, executeSendMessage, checkIndexingConsentOrProceed]);
 
   const handleTriggerForcedSearch = useCallback(async (query: string) => {
     await checkIndexingConsentOrProceed(async () => {
@@ -413,6 +432,9 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   // говорит, что поиск по другим записям будет точнее после разбора. Модель это
   // не говорит: она забывает или повторяет в каждом ходе. Сбой чтения — молчим.
   const [pendingUnanalysed, setPendingUnanalysed] = useState(false);
+  // UX-1: «Разобрать сейчас» прямо под вложением — тот же разбор для памяти ИИ, что в архиве.
+  const [analysingAttached, setAnalysingAttached] = useState(false);
+  const [analysedTick, setAnalysedTick] = useState(0);
   useEffect(() => {
     const ids = pendingAttachments.map(a => a.documentId).filter(id => !isPastedAttachmentId(id));
     let alive = true;
@@ -421,13 +443,44 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
       (e: unknown) => { reportError(e, { action: 'useAIPageData/pendingUnanalysed' }); if (alive) setPendingUnanalysed(false); },
     );
     return () => { alive = false; };
-  }, [pendingAttachments]);
+  }, [pendingAttachments, analysedTick]);
+
+  const handleAnalyzeAttached = useCallback(async () => {
+    if (analysingAttached) return;
+    setAnalysingAttached(true);
+    try {
+      const analysed = await loadAnalysedIds();
+      for (const att of pendingAttachments) {
+        const id = att.documentId;
+        if (!id || isPastedAttachmentId(id) || analysed.has(id)) continue;
+        // Скрытие читаем заново: заметку могли скрыть уже после того, как её приложили.
+        // Нет строки или сбой чтения — не разбираем (analyze сверит скрытие ещё раз, согласие — сервер).
+        const row = await findNoteRow(id);
+        if (!row || await noteHiddenFromAI(id)) { showToast(t('ai_analyze_now_hidden'), 'error'); break; }
+        const res = await NoteAnalysisService.analyze(row.id);
+        if (!res.ok) {
+          showToast(aiErrorToText(res.error, { t, isLoggedIn: !!getCurrentUser() }), 'error');
+          break;
+        }
+        showToast(res.indexed === 'daily' || res.indexed === 'rate' ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'),
+          res.indexed === 'daily' || res.indexed === 'rate' ? 'warning' : 'success');
+      }
+    } catch (e) {
+      reportError(e, { action: 'useAIPageData/analyzeAttached' }, 'warning');
+      showToast(t('ai_error_server'), 'error');
+    } finally {
+      setAnalysingAttached(false);
+      setAnalysedTick(n => n + 1);
+    }
+  }, [analysingAttached, pendingAttachments, showToast, t]);
 
   const handleSuggestion = (text: string) => { void handleSendMessage(text); };
 
   // Кнопки при приложенной заметке и под строгим ответом. «Связать…» и
   // «Посмотреть в других записях» открывают широкий ход (turnScope).
   const handleAnalyzeNote = () => { void handleSendMessage('Разбери эту заметку'); };
+  // UX-7: прямая просьба о версиях — каноническая фраза, как у «Посмотреть в других записях».
+  const handleAskHypotheses = () => { void handleSendMessage(HYPOTHESIS_ASK_PHRASE); };
   const handleRelateNote = () => { void handleSendMessage('Как эта заметка связана с другими моими записями?', { forceWide: true }); };
   // Случай #31 (30.11): кнопка раньше подменяла вопрос последним вопросом
   // человека (R3-049), и ветка «другие записи» (aiChatContext, DLG-Q7) его не
@@ -440,7 +493,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   const handleFeedback = async (value: 'up' | 'down') => {
     if (value === 'up') {
       const saved = await AIChatMemoryService.addManual('preference', 'Пользователю понравился такой ответ (тон/подход) — продолжать в этом духе.', activeDialogueId ?? undefined);
-      if (saved) showToast('Учту — продолжу в этом стиле', 'success');
+      if (saved) showToast(t('ai_feedback_up_ok'), 'success');
       else showToast(t('error_generic_action'), 'error');
     } else {
       const reason = (await promptDialog({
@@ -452,14 +505,14 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
         ? `Пользователю не нравится в ответе: ${reason}. Скорректировать стиль.`
         : 'Пользователю не понравился такой ответ (тон/подход) — скорректировать стиль.';
       const saved = await AIChatMemoryService.addManual('preference', text, activeDialogueId ?? undefined);
-      if (saved) showToast(reason ? `Учту: меньше «${reason}»` : 'Учту — скорректирую стиль', 'success');
+      if (saved) showToast(reason ? t('ai_feedback_down_reason_ok', { reason }) : t('ai_feedback_down_ok'), 'success');
       else showToast(t('error_generic_action'), 'error');
     }
   };
 
   // DI-5: обработчик в своём файле — итог через useServiceAction, храповик
   // rawSuccessToasts не растёт.
-  const { handleSaveInsight, busy: saveInsightBusy, visible: insightsButtonVisible, crisisIndexes: insightCrisisIndexes } = useSaveInsight(dialogue);
+  const { handleSaveInsight, busy: saveInsightBusy, visible: insightsButtonVisible, crisisIndexes: insightCrisisIndexes } = useSaveInsight(dialogue, openInsights);
 
   const handleRegenerate = async () => {
     await regenerateLast();
@@ -583,14 +636,14 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     });
   }, [activeDialogue]);
 
-  useChatFollow(messagesEndRef, displayMessages.length, displayMessages[displayMessages.length - 1]?.role, streamingMessage, activeDialogueId);
+  const { away: chatAway, jumpToEnd: jumpChatToEnd } = useChatFollow(messagesEndRef, displayMessages.length, displayMessages[displayMessages.length - 1]?.role, streamingMessage, activeDialogueId);
 
   useEffect(() => {
     const { key, lastAssistant, fresh } = followUpKey(displayMessages);
     if (key === lastFollowUpKeyRef.current) return;
     lastFollowUpKeyRef.current = key;
     if (!lastAssistant) return;
-    if (!fresh) { void Promise.resolve().then(() => setFollowUps(CHAT_FOLLOW_UPS)); return; }
+    if (!fresh) { void Promise.resolve().then(() => setFollowUps(null)); return; }
     // EA-18: служебный запрос подсказок — только если человек их не выключил.
     if (!getChatExtrasEnabled(getCurrentUser()?.uid)) return;
     // Приёмка ai-privacy (security-review, Vuln 3): подсказки шлют модели начало
@@ -606,7 +659,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
       // dialogueCitesHidden и legacyNoteHidden), иначе чужой местный номер = «скрыто».
       return citesHiddenNote(lastAssistant, () => db.getAll('documents'), dlg?.documentUuid ?? dlg?.documentId);
     })().catch(() => true).then(blocked => {
-      if (blocked) { setFollowUps(CHAT_FOLLOW_UPS); return; }
+      if (blocked) { setFollowUps(null); return; }
       void AIService.chat({
         personaId: 'coach',
         callType: 'follow_up',
@@ -621,8 +674,8 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
             }
           } catch { /* fall through to static */ }
         }
-        setFollowUps(CHAT_FOLLOW_UPS);
-      }).catch(() => setFollowUps(CHAT_FOLLOW_UPS));
+        setFollowUps(null);
+      }).catch(() => setFollowUps(null));
     });
   }, [displayMessages, activeDialogue]);
 
@@ -638,15 +691,16 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     attachMenuOpen, setAttachMenuOpen,
     messagesEndRef, fileInputRef, attachMenuRef,
     dialogue,
-    isLoading,
+    isLoading, cooldownLeft,
     streamingMessage,
     streamingReasoning,
     error,
     consentRequired,
     clearError,
     stop,
-    pendingAttachments, pendingUnanalysed, removePendingAttachment, handlePasteAsNote,
-    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
+    pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
+    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses,
+    chatAway, jumpChatToEnd,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
     crisisActive, dismissCrisis,

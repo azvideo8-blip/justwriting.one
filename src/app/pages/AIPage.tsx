@@ -20,6 +20,8 @@ import { MobileDialogueListSheet } from '../../features/ai/components/chat/Mobil
 import { AIChatMessages } from '../../features/ai/components/chat/AIChatMessages';
 import { AIChatComposer } from '../../features/ai/components/chat/AIChatComposer';
 import { createNoteActions } from '../../features/ai/components/chat/noteActions';
+import { DIALOGUE_INSIGHTS_ANCHOR } from '../../features/ai/components/DialogueInsights';
+import { hypothesisChipAllowed } from '../../shared/ai/hypothesisRule';
 import { NoteAnalysisService } from '../../features/ai/services/NoteAnalysisService';
 import { AISummaryService } from '../../features/ai/services/AISummaryService';
 import { findRelatedNotes } from '../../features/ai/utils/relatedNotes';
@@ -40,6 +42,7 @@ export function AIPage() {
   }, [draftFacetId, searchParams, setSearchParams]);
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+  const navigate = useNavigate();
 
   const {
     dialogueList, activeDialogueId, setActiveDialogueId,
@@ -51,9 +54,9 @@ export function AIPage() {
     detailPersona, setDetailPersona,
     attachMenuOpen, setAttachMenuOpen,
     messagesEndRef, fileInputRef, attachMenuRef,
-    isLoading, streamingMessage, streamingReasoning, error, consentRequired, clearError,
-    stop, pendingAttachments, pendingUnanalysed, removePendingAttachment, handlePasteAsNote,
-    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
+    isLoading, cooldownLeft, streamingMessage, streamingReasoning, error, consentRequired, clearError,
+    stop, pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
+    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses, chatAway, jumpChatToEnd,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
     crisisActive, dismissCrisis,
@@ -75,7 +78,7 @@ export function AIPage() {
     convPersonaId, convPersonaName, convVisual,
     activeDialogue,
     MAX_INPUT_CHARS,
-  } = useAIPageData(linkedDocId, draftFacetId);
+  } = useAIPageData(linkedDocId, draftFacetId, () => { void navigate(`${isMobile ? '/me' : '/profile'}#${DIALOGUE_INSIGHTS_ANCHOR}`); });
 
   const { profile } = useProfile();
   const userId = profile?.uid ?? 'guest';
@@ -105,8 +108,17 @@ export function AIPage() {
   const [dialoguesOpen, setDialoguesOpen] = useState(false);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // UX-4: на компьютере фокус в поле при входе, новом разговоре и конце ответа. На
+  // телефоне — нет: автофокус поднимает клавиатуру (SA-11). Не отбираем фокус у другого
+  // поля ввода (переименование, поиск по диалогам).
+  useEffect(() => {
+    if (isMobile || isLoading) return;
+    const a = document.activeElement;
+    const typing = a instanceof HTMLElement && a !== inputRef.current
+      && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (!typing) inputRef.current?.focus();
+  }, [isMobile, isLoading, activeDialogueId]);
 
-  const navigate = useNavigate();
   const [previewSession, setPreviewSession] = useState<ArchiveSession | null>(null);
 
   return (
@@ -170,6 +182,10 @@ export function AIPage() {
           clearError={clearError}
           consentRequired={consentRequired}
           onOpenSettings={() => { void navigate('/settings#security'); }}
+          onOpenUnanalysed={() => { void navigate('/archive?filter=unanalysed'); }}
+          lastTurnScope={lastTurnScope}
+          showJumpDown={chatAway}
+          onJumpDown={jumpChatToEnd}
           convPersonaId={convPersonaId}
           convPersonaName={convPersonaName}
           dialogueDocumentId={activeDialogue?.documentId ?? undefined}
@@ -208,15 +224,19 @@ export function AIPage() {
           setInputText={setInputText}
           inputRef={inputRef}
           isLoading={isLoading}
+          cooldownLeft={cooldownLeft}
           onStop={() => stop()}
           onSend={() => { void handleSendMessage(); }}
           pendingAttachments={pendingAttachments}
           attachedUnanalysed={pendingUnanalysed}
+          analysingAttached={analysingAttached}
+          onAnalyzeAttached={() => { void handleAnalyzeAttached(); }}
           removePendingAttachment={removePendingAttachment}
           onPasteAsNote={handlePasteAsNote}
           onAnalyzeNote={handleAnalyzeNote}
           onRelateNote={handleRelateNote}
           onLookWider={lastTurnScope === 'note' ? handleLookWider : undefined}
+          onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive) ? handleAskHypotheses : undefined}
           attachMenuOpen={attachMenuOpen}
           setAttachMenuOpen={setAttachMenuOpen}
           attachMenuRef={attachMenuRef}

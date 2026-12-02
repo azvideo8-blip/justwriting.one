@@ -132,6 +132,9 @@ export const writingTranslations: Translations = {
   finish_wpm_chart: { ru: 'Скорость по времени', en: 'Speed over time' },
   finish_back: { ru: 'Вернуться к тексту', en: 'Back to the text' },
   finish_discuss_ai: { ru: 'Обсудить с ИИ', en: 'Discuss with AI' },
+  // UX-1: явное нажатие — сохранить и сразу разобрать заметку для памяти ИИ.
+  finish_save_analyze: { ru: 'Сохранить и разобрать', en: 'Save and analyse' },
+  finish_analyzing: { ru: 'Разбираю заметку…', en: 'Analysing the note…' },
   finish_flow_time: { ru: 'В потоке', en: 'Flow time' },
   finish_distraction_time: { ru: 'Отвлечения', en: 'Distractions' },
   finish_save_later: { ru: 'Сохраню позже', en: 'Save later' },

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { AIChatComposer, type AIChatComposerProps } from '../AIChatComposer';
 import { renderWithProviders } from '../../../../../test/utils/render';
 
@@ -135,7 +135,7 @@ describe('AIChatComposer — приложенная заметка без воп
   it('спрашивает, что сделать, с названием и датой заметки, и зовёт выбранное', () => {
     renderWithProviders(<AIChatComposer {...noteProps} />);
     expect(screen.getByRole('group').getAttribute('aria-label')).toMatch(/Аскеза 6.*29 (сентября|September)/);
-    screen.getByRole('button', { name: /Разобрать|Analyze/ }).click();
+    screen.getByRole('button', { name: /Обсудить заметку|Discuss this note/ }).click();
     expect(noteProps.onAnalyzeNote).toHaveBeenCalledTimes(1);
     screen.getByRole('button', { name: /Связать|Relate/ }).click();
     expect(noteProps.onRelateNote).toHaveBeenCalledTimes(1);
@@ -143,7 +143,7 @@ describe('AIChatComposer — приложенная заметка без воп
 
   it('с вопросом в поле — не спрашивает', () => {
     renderWithProviders(<AIChatComposer {...noteProps} inputText="почему так?" />);
-    expect(screen.queryByRole('button', { name: /Разобрать|Analyze/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Обсудить заметку|Discuss this note/ })).toBeNull();
   });
 
   it('после строгого ответа предлагает посмотреть в других записях', () => {
@@ -151,5 +151,103 @@ describe('AIChatComposer — приложенная заметка без воп
     renderWithProviders(<AIChatComposer {...defaultProps} onLookWider={onLookWider} />);
     screen.getByRole('button', { name: /Посмотреть в других записях|Look in other entries/ }).click();
     expect(onLookWider).toHaveBeenCalledTimes(1);
+  });
+});
+
+// UX-3: Enter на телефоне — перенос строки, на компьютере — отправка; Shift+Enter не отправляет нигде.
+// Мутация: убрать `!isMobile &&` из onKeyDown → первый тест красный.
+describe('AIChatComposer Enter (UX-3)', () => {
+  const pressEnter = (shiftKey = false) => {
+    const box = screen.getByRole('textbox');
+    // fireEvent возвращает false, когда обработчик сделал preventDefault.
+    return fireEvent.keyDown(box, { key: 'Enter', shiftKey });
+  };
+  it('телефон: Enter не отправляет и не гасит перенос', () => {
+    const onSend = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} isMobile onSend={onSend} />);
+    expect(pressEnter()).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+  it('компьютер: Enter отправляет, Shift+Enter — нет', () => {
+    const onSend = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} onSend={onSend} />);
+    expect(pressEnter(true)).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(pressEnter()).toBe(false);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+// UX-4: поле живёт, пока собеседник отвечает; пауза — на кнопке, а не ошибкой.
+// Мутации: вернуть `isLoading ||` в disabled поля → первый красный; убрать
+// `|| cooldownLeft > 0` из disabled кнопки → третий красный.
+describe('AIChatComposer: поле и пауза (UX-4)', () => {
+  it('во время ответа поле не выключено, вместо «Отправить» — «Стоп»', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} isLoading />);
+    expect(screen.getByRole('textbox')).not.toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Отправить$|^Send$/ })).toBeNull();
+  });
+  it('без квоты поле выключено', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} dailyLimitRemaining={0} />);
+    expect(screen.getByRole('textbox')).toBeDisabled();
+  });
+  it('в паузе кнопка отправки выключена и считает секунды', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} cooldownLeft={7} />);
+    const btn = screen.getByTestId('ai-send-cooldown').closest('button')!;
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveTextContent(/7\s*(с|s)/);
+    expect(btn).toHaveAccessibleName(/7/);
+  });
+});
+
+// UX-1: под неразобранной приложенной — кнопка «Разобрать сейчас»; идёт разбор — она занята;
+// чип «Разобрать» (строгий ход) назван «Обсудить заметку».
+// Мутации: убрать блок кнопки → первый красный; убрать disabled={analysingAttached} → второй красный.
+describe('AIChatComposer: «Разобрать сейчас» (UX-1)', () => {
+  const att = [{ title: 'Аудио' }];
+  it('кнопка зовёт обработчик', () => {
+    const onAnalyzeAttached = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={att} attachedUnanalysed onAnalyzeAttached={onAnalyzeAttached} />);
+    fireEvent.click(screen.getByTestId('ai-analyze-now'));
+    expect(onAnalyzeAttached).toHaveBeenCalledTimes(1);
+  });
+  it('пока идёт разбор — кнопка занята', () => {
+    const onAnalyzeAttached = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={att} attachedUnanalysed analysingAttached onAnalyzeAttached={onAnalyzeAttached} />);
+    const btn = screen.getByTestId('ai-analyze-now');
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(onAnalyzeAttached).not.toHaveBeenCalled();
+  });
+  it('без обработчика подсказка остаётся строкой', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={att} attachedUnanalysed />);
+    expect(screen.queryByTestId('ai-analyze-now')).toBeNull();
+  });
+  it('чип строгого хода — «Обсудить заметку»', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} inputText="" pendingAttachments={att} onAnalyzeNote={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Обсудить заметку|Discuss this note/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Разобрать$|^Analyze$/ })).toBeNull();
+  });
+});
+
+// UX-7: чип версий — постоянный, пока идёт не ответ и нет кризиса.
+// Мутации: убрать `!crisisActive` у чипа → кризисный тест красный; убрать `!isLoading` → тест ответа красный.
+describe('AIChatComposer: чип версий (UX-7)', () => {
+  it('чип зовёт обработчик', () => {
+    const onAskHypotheses = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} onAskHypotheses={onAskHypotheses} />);
+    fireEvent.click(screen.getByTestId('ai-ask-hypotheses'));
+    expect(onAskHypotheses).toHaveBeenCalledTimes(1);
+  });
+  it('без обработчика чипа нет', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} />);
+    expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
+  });
+  it('пока идёт ответ и в кризисном ходе чипа нет', () => {
+    const { unmount } = renderWithProviders(<AIChatComposer {...defaultProps} isLoading onAskHypotheses={vi.fn()} />);
+    expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
+    unmount();
+    renderWithProviders(<AIChatComposer {...defaultProps} crisisActive onAskHypotheses={vi.fn()} />);
+    expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
   });
 });

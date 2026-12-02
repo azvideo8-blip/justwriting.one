@@ -28,6 +28,8 @@ import { LocalVersionService } from '../../../core/services/LocalVersionService'
 import { getOrCreateGuestId } from '../../../core/storage/localDb';
 import { getCurrentUser } from '../../../core/auth';
 import { cloudSyncEnabled } from '../../../core/sync/cloudSyncEnabled';
+import { aiErrorToText } from '../../../shared/ai/aiErrorUtils';
+import { reportError } from '../../../shared/errors/reportError';
 
 const STOP_WORDS = new Set([
   'это','что','как','так','все','они','она','он','мы','вы','я','его','её','их',
@@ -183,6 +185,9 @@ interface WritingFinishModalProps {
   streakDays?: number | undefined;
   sessionGroups?: { date: Date; sessions: unknown[] }[] | undefined;
   savedDocumentId?: string | null | undefined;
+  /** UX-1: «Сохранить и разобрать»; ai не импортируем (граница слоёв) — подключает app. */
+  onAnalyzeSaved?: ((docId: string) => Promise<{ ok: true; indexed?: string } | { ok: false; error: string }>) | undefined;
+  isNoteHiddenFromAI?: ((docId: string) => Promise<boolean>) | undefined;
 }
 
 export interface SessionFinishStatsInput {
@@ -330,6 +335,7 @@ function FinishActions({
   canSave,
   isMobile,
   onSave,
+  onSaveAnalyze,
   onDiscuss,
   onBack,
   onLater,
@@ -339,6 +345,7 @@ function FinishActions({
   canSave: boolean;
   isMobile: boolean;
   onSave: () => void;
+  onSaveAnalyze?: (() => void) | undefined;
   onDiscuss: () => void;
   onBack: () => void;
   onLater: () => void;
@@ -365,6 +372,11 @@ function FinishActions({
         <Sparkles size={14} />
         {t('finish_discuss_ai')}
       </Button>
+      {onSaveAnalyze && (
+        <Button variant="ghost" size="md" disabled={isSaving || !canSave} onClick={onSaveAnalyze} className={cn(ghost, 'text-text-main/70')}>
+          {t('finish_save_analyze')}
+        </Button>
+      )}
       <Button
         variant="primary"
         size="md"
@@ -420,6 +432,8 @@ function WritingFinishModalBody({
   streakDays = 0,
   sessionGroups = [],
   savedDocumentId,
+  onAnalyzeSaved,
+  isNoteHiddenFromAI,
 }: WritingFinishModalProps & { editTitle: string; setEditTitle: (v: string) => void }) {
   const { t, tp } = useLanguage();
   const { showToast } = useToast();
@@ -428,6 +442,22 @@ function WritingFinishModalBody({
   const { execute, isLoading: isSaving } = useServiceAction();
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+
+  // UX-1: у скрытой от ИИ заметки кнопки «Сохранить и разобрать» нет. Новая заметка (id ещё
+  // нет) скрыта быть не может; пока ответ чтения не пришёл и при сбое — скрыта (`noteHiddenFromAI`).
+  const [hiddenCheck, setHiddenCheck] = useState<{ id: string; hidden: boolean } | null>(null);
+  useEffect(() => {
+    if (!isOpen || !onAnalyzeSaved || !isNoteHiddenFromAI || !savedDocumentId) return;
+    let alive = true;
+    const id = savedDocumentId;
+    void isNoteHiddenFromAI(id).then(
+      hidden => { if (alive) setHiddenCheck({ id, hidden }); },
+      () => { if (alive) setHiddenCheck({ id, hidden: true }); },
+    );
+    return () => { alive = false; };
+  }, [isOpen, savedDocumentId, onAnalyzeSaved, isNoteHiddenFromAI]);
+  const canSaveAnalyze = !!onAnalyzeSaved && !!isNoteHiddenFromAI
+    && (savedDocumentId ? hiddenCheck?.id === savedDocumentId && !hiddenCheck.hidden : true);
 
 
   const { wordCount, initialWordCount, content, title, setTitle, wpmHistory } = useContentStore(useShallow(s => ({
@@ -614,7 +644,7 @@ function WritingFinishModalBody({
 
   // Одно действие на все кнопки: сохранить (с выбранным настроением) и, по желанию,
   // сразу уйти обсуждать заметку в чат. Второго шага с настроением больше нет.
-  const finishSave = (discuss: boolean) => {
+  const finishSave = (discuss: boolean, analyze = false) => {
     const pendingTag = tagInputRef.current?.value.trim();
     const finalTags = pendingTag && !tags.includes(pendingTag)
       ? [...tags, pendingTag]
@@ -680,6 +710,17 @@ function WritingFinishModalBody({
             showToast(warningText, warningType);
           }
           if (discuss && docId) void navigate(`/ai?doc=${docId}`);
+          // UX-1: разбор — только по явному нажатию «Сохранить и разобрать»; итог — тостом.
+          if (analyze && docId && onAnalyzeSaved) {
+            showToast(t('finish_analyzing'), 'info');
+            void onAnalyzeSaved(docId).then(
+              res => {
+                if (res.ok) showToast(res.indexed === 'daily' || res.indexed === 'rate' ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'), res.indexed === 'daily' || res.indexed === 'rate' ? 'warning' : 'success');
+                else showToast(aiErrorToText(res.error, { t, isLoggedIn: !!getCurrentUser() }), 'error');
+              },
+              (e: unknown) => { reportError(e, { action: 'finishModal_analyzeSaved' }, 'warning'); showToast(t('ai_error_server'), 'error'); },
+            );
+          }
         },
       }
     );
@@ -827,6 +868,17 @@ function WritingFinishModalBody({
               >
                 {t('common_save')}
               </Button>
+              {canSaveAnalyze && (
+                <Button
+                  variant="ghost"
+                  size="md"
+                  disabled={isSaving || wordCount <= 0}
+                  onClick={() => void finishSave(false, true)}
+                  className="mt-1 min-h-11 w-full text-[14px] text-brand-soft"
+                >
+                  {t('finish_save_analyze')}
+                </Button>
+              )}
             </div>
           </div>
         ) : (
@@ -903,6 +955,7 @@ function WritingFinishModalBody({
             canSave={wordCount > 0}
             isMobile={isMobile}
             onSave={() => finishSave(false)}
+            {...(canSaveAnalyze ? { onSaveAnalyze: () => finishSave(false, true) } : {})}
             onDiscuss={() => finishSave(true)}
             onBack={onCancel}
             onLater={onSkipSave}

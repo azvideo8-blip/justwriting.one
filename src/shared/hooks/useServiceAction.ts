@@ -3,8 +3,12 @@ import { useToast } from '../components/Toast';
 import { useLanguage } from '../../shared/i18n';
 import { reportError } from '../../shared/errors/reportError';
 
+interface SuccessAction { label: string; onClick: () => void }
+
 interface ServiceActionOptions<T = unknown> {
   successMessage?: string | ((result: T) => string | undefined);
+  /** Кнопка в зелёном тосте успеха («Открыть»); ту же сумму тостов успеха ведёт successMessage. */
+  successAction?: SuccessAction | ((result: T) => SuccessAction | undefined);
   errorMessage?: string;
   onSuccess?: (result: T) => void;
   onError?: (error: unknown) => void;
@@ -47,7 +51,9 @@ export function useServiceAction() {
 
       if (options.successMessage !== undefined) {
         const msg = typeof options.successMessage === 'function' ? options.successMessage(result) : options.successMessage;
-        if (msg) showToast(msg, 'success');
+        const action = typeof options.successAction === 'function' ? options.successAction(result) : options.successAction;
+        // Без действия — прежний вызов из двух аргументов: тесты и шпионы его узнают.
+        if (msg) showToast(msg, 'success', ...(action ? [action] : []));
       }
 
       options.onSuccess?.(result);

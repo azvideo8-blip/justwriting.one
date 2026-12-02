@@ -92,7 +92,8 @@ vi.mock('../../../../core/ai/indexingConsent', () => ({
   setIndexingConsent: vi.fn(),
   INDEXING_CONSENT_VERSION: 1,
 }));
-vi.mock('../../../../shared/i18n', () => ({ useLanguage: () => ({ t: (k: string) => k }) }));
+// UX-12: стартер по теме приходит из i18n с параметром темы — t подставляет значения в текст.
+vi.mock('../../../../shared/i18n', () => ({ useLanguage: () => ({ t: (k: string, p?: Record<string, string>) => (p ? `${k} ${Object.values(p).join(' ')}` : k) }) }));
 vi.mock('../../../../shared/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../../../../shared/components/ConfirmDialog', () => ({
   useConfirmDialog: () => ({ confirm: vi.fn(), alert: vi.fn(), prompt: vi.fn() }),

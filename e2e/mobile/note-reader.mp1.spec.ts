@@ -112,6 +112,21 @@ for (const { w, h } of SIZES) {
       await expect(reopened.getByText('обжиг').first(), 'тег пропал после закрытия').toBeVisible();
     });
 
+    // UX-5: из читалки заметка уходит в разговор одним шагом (`/ai?doc=`).
+    test('«Обсудить с ИИ» в «ⓘ» ведёт в чат с этой заметкой', async ({ page }) => {
+      await zenOff(page);
+      const account = await signInMobile(page, `mp1-discuss-${w}`);
+      const title = `Обсудить ${w}`;
+      await saveNote(page, 'Заметка, о которой хочется поговорить с собеседником.', title);
+
+      const reader = await openReaderFromList(page, account, title);
+      await reader.getByRole('button', { name: 'Инфо' }).click();
+      const info = page.getByRole('dialog', { name: 'Инфо', exact: true });
+      await expect(info, '«ⓘ» не открылось').toBeVisible({ timeout: 15_000 });
+      await info.getByRole('button', { name: /^Обсудить с ИИ$/ }).click();
+      await expect(page, 'переход в чат не случился').toHaveURL(/\/ai\?doc=/, { timeout: 15_000 });
+    });
+
     test('«‹ Заметки» возвращает к списку, «назад» — тоже', async ({ page }) => {
       await zenOff(page);
       const account = await signInMobile(page, `mp1-back-${w}`);
