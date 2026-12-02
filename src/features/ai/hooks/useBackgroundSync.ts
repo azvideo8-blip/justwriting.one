@@ -172,8 +172,15 @@ export function useBackgroundSync(): void {
   // countHolds — только из медленного прохода: удержания отказов считаются его шагом.
   // Вызов во время идущего забора (тычок, тик) не теряется: после него — ещё один.
   const fastAgainRef = useRef(false);
+  // Дейлик 02.12 Н-3: отложенный вызов из медленного прохода просил считать удержания —
+  // повтор обязан это сделать, иначе отпуск отказа откладывается.
+  const fastAgainCountRef = useRef(false);
   const runFast = useCallback(async (notes: boolean, countHolds = false): Promise<void> => {
-    if (fastRunningRef.current) { fastAgainRef.current = true; return; }
+    if (fastRunningRef.current) {
+      fastAgainRef.current = true;
+      if (countHolds) fastAgainCountRef.current = true;
+      return;
+    }
     const uid = getCurrentUser()?.uid;
     if (!uid || !cloudSyncEnabled(uid)) return;
     fastRunningRef.current = true;
@@ -185,7 +192,9 @@ export function useBackgroundSync(): void {
       fastRunningRef.current = false;
       if (fastAgainRef.current && aliveRef.current) {
         fastAgainRef.current = false;
-        void runFastRef.current?.(true);
+        const againCount = fastAgainCountRef.current;
+        fastAgainCountRef.current = false;
+        void runFastRef.current?.(true, againCount);
       }
     }
   }, []);
