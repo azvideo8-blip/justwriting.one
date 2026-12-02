@@ -38,6 +38,8 @@ vi.mock('../../../../core/data', () => ({ DataProvider: { deleteSummary, deleteE
 vi.mock('../AIService', () => ({ AIService: { summarize } }));
 vi.mock('../AISummaryService', () => ({ AISummaryService: { save: saveSummary, delete: dbDelete } }));
 vi.mock('../AIEmbeddingService', () => ({ AIEmbeddingService: { delete: dbDelete } }));
+const clearLexicon = vi.fn();
+vi.mock('../AILexiconService', () => ({ AILexiconService: { clearCache: clearLexicon } }));
 vi.mock('../../utils/embeddingIndexer', () => ({
   indexDocument,
   sha256Hex: vi.fn(async () => 'hash'),
@@ -56,6 +58,22 @@ describe('NoteAnalysisService', () => {
    * Разбор идёт только по нажатию, и короткая заметка не должна тратить на себя
    * ни запроса: до появления кнопки этот отсев жил внутри фонового прохода.
    */
+  // Аудит 02.12 (L-7): строки заметки нет — скрытие не проверить, текст версий модели
+  // не уходит. Мутация: вернуть `doc && isExcludedFromAI(doc)` → красный.
+  it('без строки заметки текст версий не уходит модели', async () => {
+    docRows = new Map();
+    versions = [{ version: 1, content: 'а'.repeat(200) }];
+    const res = await NoteAnalysisService.analyze('doc_gone');
+    expect(res).toEqual({ ok: false, error: 'NO_CONTENT' });
+    expect(summarize).not.toHaveBeenCalled();
+  });
+
+  // Аудит 02.12 (L-6): «удалить разбор» сбрасывает кэш «своих слов».
+  it('удаление разбора сбрасывает кэш своих слов', async () => {
+    await NoteAnalysisService.clearAnalysis('doc_1');
+    expect(clearLexicon).toHaveBeenCalled();
+  });
+
   it('sends nothing to the provider for a note below the length floor', async () => {
     versions = [{ version: 1, content: 'коротко' }];
 

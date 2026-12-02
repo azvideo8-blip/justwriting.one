@@ -159,8 +159,10 @@ export const NoteAnalysisService = {
   async analyze(documentId: string): Promise<AnalyzeResult> {
     const db = await getLocalDb();
     const doc = await db.get('documents', documentId);
-    // S-63: заметки нет — это NO_CONTENT (как до S-51), а не EXCLUDED.
-    if (doc && isExcludedFromAI(doc)) return { ok: false, error: 'EXCLUDED' };
+    // S-63: заметки нет — это NO_CONTENT (как до S-51), а не EXCLUDED. Аудит 02.12
+    // (L-7): и текст версий без строки заметки модели не уходит — скрытие не проверить.
+    if (!doc) return { ok: false, error: 'NO_CONTENT' };
+    if (isExcludedFromAI(doc)) return { ok: false, error: 'EXCLUDED' };
 
     const content = await latestContent(documentId);
     if (!content || content.trim().length === 0) return { ok: false, error: 'NO_CONTENT' };
@@ -392,6 +394,10 @@ export const NoteAnalysisService = {
     // удаляет. Раньше уборка шла после, и дайджест месяца, где заметку разобрали до
     // продолжения в другом месяце, оставался (приёмка ai-privacy, I-2).
     const purge = await purgeNoteDerivatives(documentId);
+    // Аудит 02.12 (L-6): «свои слова» заметки живут в кэше 10 минут — без сброса
+    // фраза из удалённого разбора уходила бы в промпт.
+    const { AILexiconService } = await import('./AILexiconService');
+    AILexiconService.clearCache();
     const localFailed = purge.digestFailed || purge.facetsFailed || purge.portraitFailed;
     await AISummaryService.delete(documentId);
     await AIEmbeddingService.delete(documentId);
