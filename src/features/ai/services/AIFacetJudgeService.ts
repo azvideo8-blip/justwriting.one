@@ -6,6 +6,8 @@ import { AIEmbeddingService } from './AIEmbeddingService';
 import type { CallAiOptions } from '../../../core/ai/callAi';
 import { getCurrentUser } from '../../../core/auth';
 import { isDayLimitError } from '../types/aiErrors';
+import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
+import { reportError } from '../../../shared/errors/reportError';
 
 export interface SummaryRow {
   documentId: string;
@@ -114,12 +116,26 @@ export const AIFacetJudgeService = {
     const dialogueEvents = await db.getAll('aiDialogueEvents');
     const dialogueEventMap = new Map(dialogueEvents.map(e => [e.dialogueId, e]));
 
-    const payload = facets.map(f => ({
-      facetId: f.id,
-      label: f.label,
-      summary: f.summary,
-      evidence: buildEvidence(f.noteIds, summaries, { dialogueIds: f.dialogueIds ?? [], dialogueEventMap }),
-    }));
+    // Аудит 02.12 (H-1): заметку могут скрыть посреди прохода (он идёт минуты) —
+    // видимость читается заново перед каждой отправкой, как в сборщике граней;
+    // сбой чтения — проход останавливается. Улики и фрагменты — только видимых.
+    let visible = await loadVisibleNoteKeys();
+    const startVisible = new Set(visible);
+    // Грань держит замок граней, и уборка скрытой заметки ждёт конца прохода: текст
+    // грани, которой коснулось скрытие, в этот проход больше не уходит.
+    const touchedByHide = (f: (typeof facets)[number]) => f.noteIds.some(id => startVisible.has(id) && !visible.has(id));
+    const evidenceOf = (f: (typeof facets)[number]) =>
+      buildEvidence(f.noteIds.filter(id => visible.has(id)), summaries, { dialogueIds: f.dialogueIds ?? [], dialogueEventMap });
+    const recheckVisible = async (): Promise<boolean> => {
+      try {
+        visible = await loadVisibleNoteKeys();
+        return true;
+      } catch (e) {
+        reportError(e, { action: 'facet_judge_visibility_recheck' });
+        return false;
+      }
+    };
+    const payload = facets.map(f => ({ facetId: f.id, label: f.label, summary: f.summary }));
 
     // Pack facets into judge calls BY SIZE — a call with several long summaries
     // overruns the function timeout (gpt-oss reasoning scales with content), so
@@ -131,7 +147,7 @@ export const AIFacetJudgeService = {
     let cur: typeof payload = [];
     let curLen = 0;
     for (const p of payload) {
-      const len = p.summary.length + p.evidence.length;
+      const len = p.summary.length + evidenceOf(facets.find(f => f.id === p.facetId)!).length;
       if (cur.length > 0 && (curLen + len > CHUNK_CHAR_BUDGET || cur.length >= CHUNK_MAX)) {
         chunks.push(cur);
         cur = [];
@@ -148,7 +164,12 @@ export const AIFacetJudgeService = {
     // service is up is a property of the service, not of the chunk.
     const results: Awaited<ReturnType<typeof AIService.judgeFacets>>[] = [];
     for (const c of chunks) {
-      const r = await AIService.judgeFacets({ facets: c }, ...(opts ? [opts] : []));
+      if (!(await recheckVisible())) break;
+      const withEvidence = c
+        .filter(p => !touchedByHide(facets.find(f => f.id === p.facetId)!))
+        .map(p => ({ ...p, evidence: evidenceOf(facets.find(f => f.id === p.facetId)!) }));
+      if (withEvidence.length === 0) continue;
+      const r = await AIService.judgeFacets({ facets: withEvidence }, ...(opts ? [opts] : []));
       results.push(r);
       if (!r.ok && (r.error === 'SERVER_ERROR' || r.error === 'RATE_LIMIT' || isDayLimitError(r.error) || r.error === 'NETWORK' || r.error === 'UPSTREAM')) break;
     }
@@ -166,10 +187,12 @@ export const AIFacetJudgeService = {
       if (v.ok || !v.hint) { log.push({ label, status: 'ok', issues: [] }); continue; }
       if (!facet) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
 
+      if (!(await recheckVisible())) { log.push({ label, status: 'flagged', issues: v.issues }); break; }
+      if (touchedByHide(facet)) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
       const texts: string[] = [];
       for (const e of embeddings) {
-        // TR-9: фрагменты — только разобранных заметок.
-        if (!facet.noteIds.includes(e.documentId) || !analysedIds.has(e.documentId)) continue;
+        // TR-9: фрагменты — только разобранных заметок; H-1: и не скрытых к этой минуте.
+        if (!facet.noteIds.includes(e.documentId) || !analysedIds.has(e.documentId) || !visible.has(e.documentId)) continue;
         for (const t of e.chunkTexts ?? []) if (t.trim()) texts.push(t);
       }
       const excerpts = texts.slice(0, MAX_EXCERPTS).map(t => ({ title: '(фрагмент)', excerpt: t.slice(0, EXCERPT_CHARS) }));
@@ -179,8 +202,9 @@ export const AIFacetJudgeService = {
       if (!re.ok || !re.summary) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
 
       // Re-judge the single corrected facet once.
+      if (!(await recheckVisible()) || touchedByHide(facet)) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
       const recheck = await AIService.judgeFacets({
-        facets: [{ facetId: facet.id, label: facet.label, summary: re.summary, evidence: buildEvidence(facet.noteIds, summaries, { dialogueIds: facet.dialogueIds ?? [], dialogueEventMap }) }],
+        facets: [{ facetId: facet.id, label: facet.label, summary: re.summary, evidence: evidenceOf(facet) }],
       }, ...(opts ? [opts] : []));
       const passed = recheck.ok && recheck.verdicts[0]?.ok;
       if (passed) {

@@ -361,7 +361,12 @@ export const AIProfileService = {
         || /^\s*(?:[-—•]|\d+[.)])\s/m.test(text)
         || text.length > 900;
 
+      // Аудит 02.12 (H-1): разделы уходят модели по одному, проход идёт минуты. Скрытие
+      // или удаление заметки поднимает эпоху портрета — следующий раздел (с темами и
+      // выводами той заметки) уже не отправляется, проход сдаётся до записи.
+      let invalidated = false;
       const callSection = async (sec: (typeof sections)[number]): Promise<string | null> => {
+        if (getPortraitEpoch() !== startEpoch) { invalidated = true; return null; }
         const result = await AIService.chat({
           personaId: 'custom',
           callType: 'system_task',
@@ -441,7 +446,7 @@ export const AIProfileService = {
       }
 
       // Пока шёл проход, удалили заметку — портрет мог опираться на неё (R3-009).
-      if (getPortraitEpoch() !== startEpoch) {
+      if (invalidated || getPortraitEpoch() !== startEpoch) {
         return { ok: false, error: 'invalidated_during_generation' };
       }
 

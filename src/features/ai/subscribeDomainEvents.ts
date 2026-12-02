@@ -1,5 +1,6 @@
 import { onDomainEvent } from '../../core/events/domainEvents';
 import { reportError } from '../../shared/errors/reportError';
+import { invalidatePortrait } from '../../core/ai/portraitEpoch';
 
 // Облачный отказ уборки уже в своём журнале (persistPendingAnalysisDelete). Локальный
 // (дайджест/грань/портрет) — в журнале повтора локальной уборки: без него пересказ
@@ -59,6 +60,9 @@ export function initAiDomainEvents(): () => void {
         const { refreshMiniSearchDoc } = await import('./utils/noteRetriever');
         const refreshing = refreshMiniSearchDoc(e.documentId);
         if (e.excluded) {
+          // H-1 (аудит 02.12): идущий проход портрета сдаётся до следующего раздела —
+          // сразу, а не после уборки производных (она идёт после разбора и граней).
+          invalidatePortrait();
           const { AILexiconService } = await import('./services/AILexiconService');
           AILexiconService.clearCache();
           await clearAnalysisInBackground(e.documentId);

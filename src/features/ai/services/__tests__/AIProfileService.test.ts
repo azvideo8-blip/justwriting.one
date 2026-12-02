@@ -371,6 +371,9 @@ describe('AIProfileService', () => {
 
       const res = await AIProfileService.generate();
       expect(res).toEqual({ ok: false, error: 'invalidated_during_generation' });
+      // H-1 (аудит 02.12): после смены эпохи следующие разделы модели не уходят —
+      // раньше уходили все пять, эпоха сверялась только перед записью.
+      expect(vi.mocked(AIService.chat)).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem('ai_user_portrait_test-user-123')).toBeNull();
       expect(mockPut).not.toHaveBeenCalledWith('aiPortrait', expect.anything());
     });

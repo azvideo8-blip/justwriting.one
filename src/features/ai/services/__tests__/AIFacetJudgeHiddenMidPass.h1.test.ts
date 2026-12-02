@@ -1,0 +1,61 @@
+import { describe, it, expect, vi } from 'vitest';
+
+// Аудит безопасности 02.12 (H-1): «Обновить профиль» идёт минуты; заметку скрыли
+// посреди прохода — следующие пачки проверки граней не несут её тем и текста грани,
+// которой она касается. Мутации: убрать перечитку видимости перед пачкой или
+// фильтр «грань тронута скрытием» → тест красный.
+const judgeMock = vi.fn();
+const summarizeMock = vi.fn();
+const visibleMock = vi.fn();
+vi.mock('../AIService', () => ({
+  AIService: {
+    judgeFacets: (...a: unknown[]) => judgeMock(...a),
+    summarizeFacet: (...a: unknown[]) => summarizeMock(...a),
+  },
+}));
+vi.mock('../AIProfileFacetService', () => ({
+  AIProfileFacetService: {
+    getAll: vi.fn(async () => [
+      { id: 'f1', label: 'Работа', summary: 'про проект'.repeat(400), noteIds: ['n1'] },
+      { id: 'f2', label: 'Семья', summary: 'про семейное событие', noteIds: ['n2'] },
+    ]),
+  },
+}));
+vi.mock('../../../../core/services/facetLock', () => ({ writeFacetStore: <T,>(fn: (s: unknown) => Promise<T>) => fn({ put: vi.fn() }) }));
+vi.mock('../../../../core/storage/localDb', () => ({
+  getLocalDb: vi.fn(async () => ({
+    getAll: vi.fn(async (store: string) => (store === 'aiSummaries'
+      ? [{ documentId: 'n1', themes: ['проект'], insights: [] }, { documentId: 'n2', themes: ['семейное-событие'], insights: [] }]
+      : [])),
+  })),
+}));
+vi.mock('../AIEmbeddingService', () => ({ AIEmbeddingService: { getAll: vi.fn(async () => []) } }));
+vi.mock('../../utils/retrieval/docSnapshot', () => ({ loadVisibleNoteKeys: (...a: unknown[]) => visibleMock(...a) }));
+vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
+
+import { AIFacetJudgeService } from '../AIFacetJudgeService';
+
+describe('H-1: проверка граней перечитывает видимость перед каждой пачкой', () => {
+  it('заметку скрыли после первой пачки — вторая не уходит с её гранью', async () => {
+    visibleMock.mockReset();
+    let hidden = false;
+    visibleMock.mockImplementation(async () => new Set(hidden ? ['n1'] : ['n1', 'n2']));
+    judgeMock.mockReset();
+    judgeMock.mockImplementation(async ({ facets }: { facets: Array<{ facetId: string }> }) => {
+      hidden = true; // человек скрыл заметку n2, пока шла первая пачка
+      return { ok: true, verdicts: facets.map(f => ({ facetId: f.facetId, ok: true })) };
+    });
+    await AIFacetJudgeService.review();
+    const sent = judgeMock.mock.calls.map(c => JSON.stringify(c[0]));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.some(p => p.includes('семейное'))).toBe(false);
+  });
+
+  it('сбой чтения видимости — проход останавливается, модели ничего не уходит', async () => {
+    visibleMock.mockReset();
+    visibleMock.mockResolvedValueOnce(new Set(['n1', 'n2'])).mockRejectedValue(new Error('idb'));
+    judgeMock.mockReset();
+    await AIFacetJudgeService.review();
+    expect(judgeMock).not.toHaveBeenCalled();
+  });
+});
