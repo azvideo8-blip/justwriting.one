@@ -736,6 +736,8 @@ export const AIDialogueService = {
 
     const lang = currentLanguage();
     const dateStr = new Date(dialogue.createdAt).toLocaleString();
+    // Дейлик 02.12 Н-2: тема разговора с другого устройства — своя копия заметки по uuid.
+    const topicId = await this.noteIdOf(dialogue);
     const docLine = dialogue.documentId
       ? `\n${lang === 'ru' ? 'Документ' : 'Document'}: ${dialogue.documentId}`
       : '';
@@ -760,7 +762,7 @@ export const AIDialogueService = {
     for (const m of dialogue.messages) {
       if (m.type === 'system') continue;
       if (m.role === 'user') {
-        parts.push(`**${userLabel}:** ${m.content}${await attachedNoteAppendix(m.content, dialogue.documentId, db, hiddenLabels)}`);
+        parts.push(`**${userLabel}:** ${m.content}${await attachedNoteAppendix(m.content, topicId, db, hiddenLabels)}`);
         continue;
       }
       // DR-7: свёрнутый блок ПЕРЕД репликой ответа — там чаще всего и начинается

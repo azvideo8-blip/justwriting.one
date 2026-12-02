@@ -602,7 +602,9 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     void (async () => {
       const db = await getLocalDb();
       if (dlg && await legacyNoteHidden(dlg, db)) return true;
-      return citesHiddenNote(lastAssistant, () => db.getAll('documents'), dlg?.documentId);
+      // Дейлик 02.12 Н-2: тема разговора с другого устройства — по общему uuid (как
+      // dialogueCitesHidden и legacyNoteHidden), иначе чужой местный номер = «скрыто».
+      return citesHiddenNote(lastAssistant, () => db.getAll('documents'), dlg?.documentUuid ?? dlg?.documentId);
     })().catch(() => true).then(blocked => {
       if (blocked) { setFollowUps(CHAT_FOLLOW_UPS); return; }
       void AIService.chat({
