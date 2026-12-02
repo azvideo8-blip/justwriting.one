@@ -26,7 +26,7 @@ vi.mock('../../../../core/storage/localDb', () => ({
     getAll: vi.fn(async (store: string) =>
       store === 'aiSummaries'
         ? [{ documentId: 'n1', themes: ['доверие'], insights: [] }]
-        : [],
+        : store === 'documents' ? [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }, { id: 'nRaw' }] : [],
     ),
     put: putMock,
   })),

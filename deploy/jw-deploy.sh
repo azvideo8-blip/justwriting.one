@@ -61,17 +61,18 @@ case "${1:-}" in
   client-publish)
     stage_from "${2:-}" dist
     check_links "$STAGE" no
-    # Назначение — не через ссылку, даже если она уже лежит в $WEB.
-    if [ -f "$WEB/index.html" ]; then cp --remove-destination "$WEB/index.html" "$WEB/index.html.prev"; fi
-    if [ -f "$WEB/sw.js" ]; then cp --remove-destination "$WEB/sw.js" "$WEB/sw.js.prev"; fi
+    # $WEB пишет www-data: копии внутри него делает он же — подменённая им ссылка
+    # не даст root-у ни прочитать, ни записать чужое (ревью M-3, TOCTOU).
+    if [ -f "$WEB/index.html" ]; then runuser -u www-data -- cp --remove-destination "$WEB/index.html" "$WEB/index.html.prev"; fi
+    if [ -f "$WEB/sw.js" ]; then runuser -u www-data -- cp --remove-destination "$WEB/sw.js" "$WEB/sw.js.prev"; fi
     # Без --delete: открытая до выкатки страница догружает куски старого бандла.
     copy_tree "$STAGE"/ "$WEB"/
     chown -R www-data:www-data "$WEB"
     ;;
   client-rollback)
-    if [ -f "$WEB/index.html.prev" ] && [ ! -L "$WEB/index.html.prev" ]; then cp --remove-destination "$WEB/index.html.prev" "$WEB/index.html"; fi
-    if [ -f "$WEB/sw.js.prev" ] && [ ! -L "$WEB/sw.js.prev" ]; then cp --remove-destination "$WEB/sw.js.prev" "$WEB/sw.js"; fi
-    chown -h www-data:www-data "$WEB/index.html" "$WEB/sw.js" 2>/dev/null || true
+    # Права www-data, не root: см. client-publish.
+    if [ -f "$WEB/index.html.prev" ]; then runuser -u www-data -- cp --remove-destination "$WEB/index.html.prev" "$WEB/index.html"; fi
+    if [ -f "$WEB/sw.js.prev" ]; then runuser -u www-data -- cp --remove-destination "$WEB/sw.js.prev" "$WEB/sw.js"; fi
     echo "откат клиента выполнен: восстановлены index.html.prev и sw.js.prev"
     ;;
   client-cleanup)

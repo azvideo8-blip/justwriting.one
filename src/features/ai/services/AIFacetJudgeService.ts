@@ -7,6 +7,8 @@ import type { CallAiOptions } from '../../../core/ai/callAi';
 import { getCurrentUser } from '../../../core/auth';
 import { isDayLimitError } from '../types/aiErrors';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
+import { dialogueCitesHidden } from '../utils/dialogueFacetVisibility';
+import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
 import { reportError } from '../../../shared/errors/reportError';
 
 export interface SummaryRow {
@@ -120,15 +122,24 @@ export const AIFacetJudgeService = {
     // видимость читается заново перед каждой отправкой, как в сборщике граней;
     // сбой чтения — проход останавливается. Улики и фрагменты — только видимых.
     let visible = await loadVisibleNoteKeys();
-    const startVisible = new Set(visible);
-    // Грань держит замок граней, и уборка скрытой заметки ждёт конца прохода: текст
-    // грани, которой коснулось скрытие, в этот проход больше не уходит.
-    const touchedByHide = (f: (typeof facets)[number]) => f.noteIds.some(id => startVisible.has(id) && !visible.has(id));
+    // Скрытые от ИИ (скрыта, в корзине, нет на устройстве) — отдельно от «видимых»
+    // (там ещё и TR-9: неразобранная не видна, но её грань не отравлена).
+    let hidden = hiddenNoteIdsFromDocs(await db.getAll('documents'));
+    const dialogues = await db.getAll('aiDialogues');
+    const hiddenDialoguesOf = () => new Set(dialogues.filter(d => dialogueCitesHidden(d, hidden)).map(d => d.id));
+    let hiddenDialogues = hiddenDialoguesOf();
+    // Грань держит замок граней, и уборка скрытой заметки ждёт конца прохода. Текст
+    // грани, у которой заметка или разговор скрыты от ИИ, не уходит вовсе — скрыли
+    // ли её до прохода или посреди (ревью).
+    const tainted = (f: (typeof facets)[number]) =>
+      f.noteIds.some(id => hidden.has(id)) || (f.dialogueIds ?? []).some(id => hiddenDialogues.has(id));
     const evidenceOf = (f: (typeof facets)[number]) =>
-      buildEvidence(f.noteIds.filter(id => visible.has(id)), summaries, { dialogueIds: f.dialogueIds ?? [], dialogueEventMap });
+      buildEvidence(f.noteIds.filter(id => visible.has(id)), summaries, { dialogueIds: (f.dialogueIds ?? []).filter(id => !hiddenDialogues.has(id)), dialogueEventMap });
     const recheckVisible = async (): Promise<boolean> => {
       try {
         visible = await loadVisibleNoteKeys();
+        hidden = hiddenNoteIdsFromDocs(await (await getLocalDb()).getAll('documents'));
+        hiddenDialogues = hiddenDialoguesOf();
         return true;
       } catch (e) {
         reportError(e, { action: 'facet_judge_visibility_recheck' });
@@ -166,7 +177,7 @@ export const AIFacetJudgeService = {
     for (const c of chunks) {
       if (!(await recheckVisible())) break;
       const withEvidence = c
-        .filter(p => !touchedByHide(facets.find(f => f.id === p.facetId)!))
+        .filter(p => !tainted(facets.find(f => f.id === p.facetId)!))
         .map(p => ({ ...p, evidence: evidenceOf(facets.find(f => f.id === p.facetId)!) }));
       if (withEvidence.length === 0) continue;
       const r = await AIService.judgeFacets({ facets: withEvidence }, ...(opts ? [opts] : []));
@@ -188,7 +199,7 @@ export const AIFacetJudgeService = {
       if (!facet) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
 
       if (!(await recheckVisible())) { log.push({ label, status: 'flagged', issues: v.issues }); break; }
-      if (touchedByHide(facet)) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
+      if (tainted(facet)) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
       const texts: string[] = [];
       for (const e of embeddings) {
         // TR-9: фрагменты — только разобранных заметок; H-1: и не скрытых к этой минуте.
@@ -202,7 +213,7 @@ export const AIFacetJudgeService = {
       if (!re.ok || !re.summary) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
 
       // Re-judge the single corrected facet once.
-      if (!(await recheckVisible()) || touchedByHide(facet)) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
+      if (!(await recheckVisible()) || tainted(facet)) { log.push({ label, status: 'flagged', issues: v.issues }); continue; }
       const recheck = await AIService.judgeFacets({
         facets: [{ facetId: facet.id, label: facet.label, summary: re.summary, evidence: evidenceOf(facet) }],
       }, ...(opts ? [opts] : []));

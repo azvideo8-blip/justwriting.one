@@ -499,6 +499,19 @@ describe('3.8 stream disconnect', () => {
     expect(recordUsage).toHaveBeenCalledWith('u_stream', expect.any(Number), 0, expect.objectContaining({ fn: 'chat-stream-abort' }), expect.anything());
   });
 
+  // M-1 (ревью): клиент ушёл раньше, чем повесили обработчик `close`, — поставщику
+  // ничего не шлём (иначе обрыв засчитался бы `failed` мимо лимита возвратов).
+  it('клиент ушёл до отправки поставщику — запроса нет, слот возвращается', async () => {
+    sseBody = holdOpen();
+    const req = new FakeReq(plainChatBody);
+    const res = new FakeRes();
+    res.destroyed = true;
+    const sent = vi.mocked(fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+    await handleChat(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    expect(vi.mocked(fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(sent);
+    expect(refundDaily).toHaveBeenCalledTimes(1);
+  });
+
   // SM-1 (ревью 0.11.32): смоук после выкатки больше не держит возврат в обычной ветке
   // (гонка порога на живом сервере) — порог этой ветки держит этот тест.
   // Мутация: в api/chat.ts обычной ветки считать объём ×100 (или по сырому кадру) — красный.

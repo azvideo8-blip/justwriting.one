@@ -237,6 +237,9 @@ async function streamOpenRouterReasoning(
   // в журнале неотличим от «провайдер сам закончил».
   let timedOut = false;
   const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 120_000);
+  // M-1 (ревью): клиент ушёл раньше, чем повесили обработчик `close`, — поставщику
+  // ничего не шлём, возврат честный. После отправки обрыв ловит `close` (лимит возвратов).
+  if (res.destroyed || clientClosed) { clearTimeout(timeoutId); await settlement.settle('closed'); return; }
   let upstream: Response;
   try {
     settlement.markSent();
@@ -694,6 +697,8 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
     maxTokens: maxOutputTokens,
     audit: answerAudit(answerText),
   });
+  // M-1 (ревью): см. ветку рассуждений — ушедшему клиенту поставщика не зовём.
+  if (res.destroyed || clientClosed) { clearTimeout(deadlineId); await settlement.settle('closed'); return; }
   settlement.markSent();
   const result = streamText({
     model: chatModel,
