@@ -381,7 +381,9 @@ export function createCallReservation(
       // оценке входа: иначе «отправить и оборвать» давало ходы без дневного лимита
       // и выбирало общий котёл. Обрыв до отправки — возврат как прежде.
       let closedAfterSend = false;
-      if (reason === 'closed' && upstreamSent) {
+      // Счёт — только обрывов, которые вернули бы слот (короткий ответ): «Стоп» на
+      // длинном ответе возврата и так не даёт и лимит не тратит (ревью 0.11.35).
+      if (reason === 'closed' && upstreamSent && producedChars < REFUND_IF_PRODUCED_UNDER_CHARS) {
         const k = `${uid}:${day}`;
         const used = closedRefunds.get(k) ?? 0;
         if (used >= CLOSED_REFUNDS_PER_DAY) closedAfterSend = true;

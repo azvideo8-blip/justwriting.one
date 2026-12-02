@@ -12,6 +12,7 @@ describe('L-5: ссылки с длинными параметрами', () => {
     expect(riskyLinkHost('https://evil.example/?q=' + 'а'.repeat(60))).toBe('evil.example');
     expect(riskyLinkHost('https://docs.example/guide?page=2')).toBeNull();
     expect(riskyLinkHost('mailto:a@b.c')).toBeNull();
+    expect(riskyLinkHost('mailto:a@b.c?body=' + 'd'.repeat(30))).toBe('mailto');
     expect(riskyLinkHost(undefined)).toBeNull();
     // Ревью: текст в пути и в поддомене, ссылка без протокола — тоже риск.
     expect(riskyLinkHost('https://evil.example/' + 'b'.repeat(80))).toBe('evil.example');

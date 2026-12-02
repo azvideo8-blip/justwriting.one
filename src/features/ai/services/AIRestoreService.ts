@@ -591,13 +591,15 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // проигрывает (как T-8 у записей); журнал правок не читается — «не знаем»,
     // копию не трогаем и курсор держим.
     if (deletions.length > 0) {
-      const pendingUp = getPendingUpsertKeySet(userId);
       for (const d of deletions) {
         if (d.store === 'aiDialogues' || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)
           || !(db.objectStoreNames as unknown as { contains(s: string): boolean }).contains(d.store)) {
           appliedStamps.push(d.stamped_at);
           continue;
         }
+        // Ревью 0.11.35: журнал правок — заново на каждую запись, как в цикле записей:
+        // правка, вставшая в очередь посреди прохода, иначе стёрлась бы здесь.
+        const pendingUp = getPendingUpsertKeySet(userId);
         if (pendingUp === null) {
           if (refusedMin === null || d.stamped_at < refusedMin) refusedMin = d.stamped_at;
           continue;

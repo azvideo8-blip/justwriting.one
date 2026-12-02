@@ -34,7 +34,8 @@ export function riskyLinkHost(href: string | undefined): string | null {
   } catch {
     return href.slice(0, 40) || '?';
   }
-  if (u.protocol === 'mailto:') return null;
+  // mailto: с телом/темой (`?body=…`) выносит текст в предзаполненное письмо — тоже риск.
+  if (u.protocol === 'mailto:') return u.search.length > 0 || u.pathname.length > 64 ? 'mailto' : null;
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return u.protocol;
   const tail = u.pathname.length + u.search.length + u.hash.length + u.username.length + u.password.length;
   return tail > 60 || u.hostname.length > 40 ? u.host : null;
