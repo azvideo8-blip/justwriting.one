@@ -20,16 +20,24 @@ const SANITIZE_SCHEMA = {
   },
 };
 
-/** L-5: хост ссылки, если в её параметрах (query + #) больше 40 знаков, иначе null. */
+/**
+ * L-5: ссылка, по которой текст мог бы уйти наружу, — вернуть, что показать вместо
+ * перехода (хост), иначе null. Рискованна: не полный http(s)-адрес (относительная,
+ * `//хост`, не разбирается — ошибка разбора тоже риск), длинный хвост после хоста
+ * (путь + параметры + # + учётные данные > 60) или длинное имя хоста (> 40).
+ */
 export function riskyLinkHost(href: string | undefined): string | null {
   if (!href) return null;
+  let u: URL;
   try {
-    const u = new URL(href);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    return u.search.length + u.hash.length > 40 ? u.host : null;
+    u = new URL(href);
   } catch {
-    return null;
+    return href.slice(0, 40) || '?';
   }
+  if (u.protocol === 'mailto:') return null;
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return u.protocol;
+  const tail = u.pathname.length + u.search.length + u.hash.length + u.username.length + u.password.length;
+  return tail > 60 || u.hostname.length > 40 ? u.host : null;
 }
 
 interface MarkdownRendererProps {
@@ -108,8 +116,8 @@ export const MarkdownRenderer = React.memo(
                 );
               }
               // Аудит 02.12 (L-5): внедрённая в заметку инструкция может заставить модель
-              // выдать ссылку с текстом заметки в параметрах — по клику он ушёл бы на
-              // чужой сервер. Ссылка с длинными параметрами — текстом и с хостом, без перехода.
+              // выдать ссылку с текстом заметки (в параметрах, пути, поддомене) — по
+              // клику он ушёл бы на чужой сервер. Такая ссылка — текстом и с хостом.
               const host = riskyLinkHost(href);
               if (host) return <span title={host}>{children} <span className="text-text-main/50">({host})</span></span>;
               return <a href={href} className="text-brand-soft hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>;

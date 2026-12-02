@@ -5,7 +5,7 @@ vi.mock('../../../../shared/hooks/useLayoutMode', () => ({ useLayoutMode: () => 
 import { MarkdownRenderer, riskyLinkHost } from '../MarkdownRenderer';
 
 // Аудит безопасности 02.12 (L-5): ссылка с длинными параметрами в ответе ИИ — канал
-// утечки (текст заметки в query). Показывается текстом с хостом, без перехода.
+// утечки (текст заметки в query, пути, поддомене). Показывается текстом с хостом.
 // Мутация: всегда `null` в riskyLinkHost → красный.
 describe('L-5: ссылки с длинными параметрами', () => {
   it('длинные параметры — хост, обычная ссылка — null', () => {
@@ -13,6 +13,11 @@ describe('L-5: ссылки с длинными параметрами', () => {
     expect(riskyLinkHost('https://docs.example/guide?page=2')).toBeNull();
     expect(riskyLinkHost('mailto:a@b.c')).toBeNull();
     expect(riskyLinkHost(undefined)).toBeNull();
+    // Ревью: текст в пути и в поддомене, ссылка без протокола — тоже риск.
+    expect(riskyLinkHost('https://evil.example/' + 'b'.repeat(80))).toBe('evil.example');
+    expect(riskyLinkHost('https://' + 'c'.repeat(50) + '.evil.example/')).not.toBeNull();
+    expect(riskyLinkHost('//evil.example/x')).not.toBeNull();
+    expect(riskyLinkHost('https://docs.example/a/b')).toBeNull();
   });
 
   it('в ответе такая ссылка не кликабельна, обычная — кликабельна', () => {
