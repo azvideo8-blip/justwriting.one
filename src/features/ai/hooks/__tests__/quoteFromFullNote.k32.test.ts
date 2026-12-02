@@ -54,7 +54,7 @@ beforeEach(async () => {
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
   useAiLimitStore.setState({ remaining: 10, limit: 10, reasoningRemaining: 10, resetsAt: new Date(Date.now() + 100_000), loaded: true, isAdmin: false } as never);
   vi.spyOn(LocalVersionService, 'getLatestContent').mockImplementation(async (id: string) =>
-    id === NOTE ? `${EXCERPT} И ещё: ${REAL_QUOTE}, так уж повелось.` : null);
+    id === NOTE ? `${EXCERPT} И ещё: ${REAL_QUOTE}, так уж повелось.` : '');
 });
 
 async function send(answer: string) {

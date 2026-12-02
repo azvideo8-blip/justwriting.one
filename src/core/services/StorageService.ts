@@ -120,8 +120,35 @@ async function withCloudRowLock(userId: string, cloudId: string, fn: () => Promi
   }
 }
 
-async function deleteDocumentUnlocked(userId: string, localId?: string, cloudId?: string, fromTrash = false): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; restoredElsewhere?: true }> {
+async function deleteDocumentUnlocked(userId: string, localId?: string, cloudId?: string, fromTrash = false): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; restoredElsewhere?: true; cloudUnreadable?: true }> {
   const { cloudId: targetCloudId, failed: lookupFailed } = await resolveCloudId(userId, localId, cloudId);
+  // Дейлик 02.12 Н-1: «восстановили на другом устройстве» решалось ПОСЛЕ стирания —
+  // разбор, вектор, хронология, разговоры и память о живой заметке уже удалялись
+  // локально и в облаке, снималось только удаление строки. Перечитываем облако ДО
+  // необратимых шагов. Удаление из корзины — флаг вызывающего или корзина, уже
+  // доехавшая до облака (то же правило, что ставит fromTrash задаче в
+  // LocalDocumentService). Облако не ответило — «нет ответа», не «в корзине»:
+  // навсегда не удаляем, повтор позже.
+  if (targetCloudId && !lookupFailed) {
+    let trashSynced = fromTrash;
+    // Сбой чтения локального состояния — предпроверки нет, путь как раньше (внутри
+    // замка ниже та же перечитка облака по задаче).
+    if (!trashSynced && localId) trashSynced = await LocalDocumentService.isTrashInCloud(localId, userId).catch(() => false);
+    if (trashSynced) {
+      let restored: boolean;
+      try {
+        restored = await CloudSyncService.isRestoredInCloud(userId, targetCloudId);
+      } catch (e) {
+        reportError(e, { action: 'deleteDocument_restoredCheck', documentId: targetCloudId }, 'warning');
+        return { cloudSynced: false, derivativesOk: true, applied: false, cloudUnreadable: true };
+      }
+      if (restored) {
+        reportError(new Error('Removal dropped: the note was restored on another device'), { action: 'deleteDocument_restoredElsewhere', documentId: targetCloudId }, 'warning');
+        await clearCloudRemovalTasks(userId, targetCloudId);
+        return { cloudSynced: true, derivativesOk: true, applied: false, restoredElsewhere: true };
+      }
+    }
+  }
   let derivativesOk = true;
   if (localId) {
     derivativesOk = await LocalStorageService.deleteDocument(localId, userId, { remove: true, cloudId: targetCloudId });
@@ -271,7 +298,7 @@ export const StorageService = {
   },
 
   /** @param opts.fromTrash удаление из корзины — восстановленная на другом устройстве заметка не сносится. */
-  async deleteDocument(userId: string, localId?: string, cloudId?: string, opts?: { fromTrash?: boolean }): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; restoredElsewhere?: true }> {
+  async deleteDocument(userId: string, localId?: string, cloudId?: string, opts?: { fromTrash?: boolean }): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; restoredElsewhere?: true; cloudUnreadable?: true }> {
     if (!localId) return deleteDocumentUnlocked(userId, localId, cloudId, opts?.fromTrash === true);
     // R3-10: если дренаж как раз выгружает эту заметку впервые, облачный ряд
     // появится уже после удаления локальной — и downloadAllFromCloud её вернёт.
