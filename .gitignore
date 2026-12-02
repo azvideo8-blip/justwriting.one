@@ -31,6 +31,13 @@ scripts/rerank-bench/*.json
 scripts/embed-bench/*.json
 scripts/ai-bench/*-real.*
 corpus-real.json
+# Аудит 02.12 (L-12): те же файлы, если скрипт стенда запущен не из своей папки.
+*-real.json
+*-real.*.json
+fused.json
+vector-top.json
+relevance.json
+out-orderings.json
 .postulates-results*.json
 
 

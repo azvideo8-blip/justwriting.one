@@ -170,13 +170,18 @@ jobs:
       # шагов могла его отдать. Шаг без `if`: при what = api выкатка клиента
       # пропускается, а службе ключ нужен сразу следующим шагом.
       - name: Ключ доступа
+        # Аудит 02.12 (L-10): секрет — через env, не текстом в файл шага на диске
+        # раннера; `"`/`$` в значении не ломают скрипт.
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           # EA-11: ключ во временном каталоге прогона, удаляется в конце при любом исходе.
           umask 077
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
           # Отпечаток хоста заранее, а не TOFU: иначе первый же перехват
           # соединения останется незамеченным.
-          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > "$RUNNER_TEMP/known_hosts"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
           echo "DEPLOY_SSH=ssh -i $RUNNER_TEMP/deploy_key -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
           echo "DEPLOY_SCP=scp -i $RUNNER_TEMP/deploy_key -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
 

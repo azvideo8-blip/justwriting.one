@@ -15,7 +15,6 @@ import { AIProfileFacetService } from './AIProfileFacetService';
 import { usableMemories } from './AIChatMemoryService';
 import { AIBackgroundBudget } from './AIBackgroundBudget';
 import { reportError } from '../../../shared/errors/reportError';
-import { useAiLimitStore } from '../store/useAiLimitStore';
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
 
 import type { CallAiOptions } from '../../../core/ai/callAi';
@@ -51,7 +50,6 @@ function sectionsCacheKey(uid: string | null | undefined): string {
   return uid ? `ai_portrait_sections_${uid}` : 'ai_portrait_sections_guest';
 }
 const LEGACY_SECTIONS_CACHE_KEY = 'ai_portrait_sections';
-let _autoGenInProgress = false;
 
 interface PortraitSectionCache {
   content: string;
@@ -500,48 +498,4 @@ ${activeSections.communication_prefs}
     URL.revokeObjectURL(url);
     return portrait;
   },
-
-  async autoGeneratePortrait(): Promise<void> {
-    if (_autoGenInProgress) return;
-    // Single-flight: claim the lock synchronously BEFORE any await, so concurrent
-    // indexer callbacks can't both slip past the guard and double-fire generation.
-    _autoGenInProgress = true;
-
-    try {
-      const db = await getLocalDb();
-      const allSummaries = await db.getAll('aiSummaries');
-      const summariesCount = allSummaries.length;
-
-      // 1. Threshold of >= 20 analyzed summaries
-      if (summariesCount < 20) return;
-
-      const cached = await db.get('aiPortrait', 'singleton');
-
-      // 2. Cooldown gate: minimum 1 hour since last generation
-      const ONE_HOUR = 60 * 60 * 1000;
-      if (cached && (Date.now() - cached.updatedAt < ONE_HOUR)) {
-        return;
-      }
-
-      // 3. Delta of +5 summaries since last generation
-      if (cached && (summariesCount - cached.generatedAtDelta < 5)) {
-        return;
-      }
-
-      // 4. Remaining AI limit check: at least 5 remaining daily requests
-      const { remaining } = useAiLimitStore.getState();
-      if (remaining < 5) return;
-
-      if (import.meta.env.DEV) console.warn('[AIProfileService] Triggering auto-generation of psychological portrait...');
-      const result = await this.generate();
-
-      if (result.ok) {
-        if (import.meta.env.DEV) console.warn('[AIProfileService] Psychological portrait auto-generated successfully!');
-      }
-    } catch (e) {
-      console.error('[AIProfileService] Failed to auto-generate portrait:', e);
-    } finally {
-      _autoGenInProgress = false;
-    }
-  }
 };

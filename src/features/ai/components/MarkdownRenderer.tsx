@@ -20,6 +20,18 @@ const SANITIZE_SCHEMA = {
   },
 };
 
+/** L-5: хост ссылки, если в её параметрах (query + #) больше 40 знаков, иначе null. */
+export function riskyLinkHost(href: string | undefined): string | null {
+  if (!href) return null;
+  try {
+    const u = new URL(href);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    return u.search.length + u.hash.length > 40 ? u.host : null;
+  } catch {
+    return null;
+  }
+}
+
 interface MarkdownRendererProps {
   content: string;
   className?: string;
@@ -95,6 +107,11 @@ export const MarkdownRenderer = React.memo(
                   </button>
                 );
               }
+              // Аудит 02.12 (L-5): внедрённая в заметку инструкция может заставить модель
+              // выдать ссылку с текстом заметки в параметрах — по клику он ушёл бы на
+              // чужой сервер. Ссылка с длинными параметрами — текстом и с хостом, без перехода.
+              const host = riskyLinkHost(href);
+              if (host) return <span title={host}>{children} <span className="text-text-main/50">({host})</span></span>;
               return <a href={href} className="text-brand-soft hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>;
             },
           }}

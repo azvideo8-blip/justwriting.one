@@ -57,9 +57,12 @@ jobs:
     # main (before..sha) — здесь, всегда и ДО поиска двойника: нашёл секрет —
     # джоб красный, двойник не выдаётся, build идёт и тоже краснеет.
     - name: Secret scan (gitleaks, диапазон main)
+      # Аудит 02.12 (L-9): поля события — через env, не текстом в скрипт.
+      env:
+        EVENT_BEFORE: ${{ github.event.before }}
       run: |
         set -euo pipefail
-        FROM="${{ github.event.before }}"
+        FROM="$EVENT_BEFORE"
         if [ "$FROM" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${FROM}^{commit}" 2>/dev/null \
            || ! git merge-base --is-ancestor "$FROM" HEAD 2>/dev/null; then
           LOG_OPTS="-1 ${GITHUB_SHA}"
@@ -433,9 +436,15 @@ jobs:
     # и push без известной базы гоняют его всегда. Решает scripts/ci/e2e-gate.sh.
     - name: Does this push touch the app?
       id: gate
+      # Аудит 02.12 (L-9): имя ветки (github.ref) задаёт пушащий — в скрипт оно идёт
+      # через env, а не подстановкой в текст: ветка ``a"$(…)"b`` иначе исполнялась бы.
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_REF: ${{ github.ref }}
+        EVENT_BEFORE: ${{ github.event.before }}
       run: |
         # Ветка — против своей базы на main, а не против прошлого push (31.10).
-        OUT=$(bash scripts/ci/e2e-gate.sh "${{ github.event_name }}" "${{ github.ref }}" "${{ github.event.before }}" "${{ github.sha }}")
+        OUT=$(bash scripts/ci/e2e-gate.sh "$EVENT_NAME" "$EVENT_REF" "$EVENT_BEFORE" "$GITHUB_SHA")
         echo "$OUT" >> "$GITHUB_OUTPUT"
         if [ "$OUT" = "run=false" ]; then echo "::notice::мобильный e2e пропущен: приложение в этой ветке не менялось"; fi
     - name: Use Node.js
@@ -503,8 +512,10 @@ jobs:
         cp -r dist/assets/* /tmp/current-dist/
 
     - name: Build base in a separate worktree
+      env:
+        BASE_REF: ${{ github.base_ref }}
       run: |
-        git worktree add /tmp/base "origin/${{ github.base_ref }}"
+        git worktree add /tmp/base "origin/$BASE_REF"
         cd /tmp/base
         npm ci
         CI= npm run build
