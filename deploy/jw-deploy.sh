@@ -98,7 +98,13 @@ case "${1:-}" in
     systemctl restart justwriting
     echo "откат службы выполнен"
     ;;
+  migrations-applied)
+    # M5 (пентест 02.12): ворота выкатки сверяют журнал миграций прода с файлами
+    # выпуска. Только чтение имён файлов; доступа к базе `deploy` не получает.
+    docker exec supabase-db psql -U postgres -At -v ON_ERROR_STOP=1 \
+      -c 'select filename from public.applied_migrations order by 1'
+    ;;
   *)
-    die "команды: client-publish DIR | client-rollback | client-cleanup | api-snapshot | api-install DIR | api-cleanup | api-rollback"
+    die "команды: client-publish DIR | client-rollback | client-cleanup | api-snapshot | api-install DIR | api-cleanup | api-rollback | migrations-applied"
     ;;
 esac
