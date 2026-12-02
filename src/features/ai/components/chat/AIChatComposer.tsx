@@ -28,6 +28,9 @@ export interface AIChatComposerProps {
   pendingAttachments: PendingAttachment[];
   /** Случай #31: среди приложенных есть неразобранная — поиск похожих по ней грубее. */
   attachedUnanalysed?: boolean | undefined;
+  /** UX-1: «Разобрать сейчас» в подсказке про неразобранную заметку; идёт разбор — кнопка занята. */
+  onAnalyzeAttached?: (() => void) | undefined;
+  analysingAttached?: boolean | undefined;
   removePendingAttachment: (idx: number) => void;
   onPasteAsNote: () => void;
   /** Заметка приложена, вопроса нет: «Разобрать» — строгий ход по ней. */
@@ -95,6 +98,8 @@ export function AIChatComposer(props: AIChatComposerProps) {
     isMobile,
     pendingAttachments,
     attachedUnanalysed,
+    onAnalyzeAttached,
+    analysingAttached,
     removePendingAttachment,
     onPasteAsNote,
     onAnalyzeNote,
@@ -254,7 +259,20 @@ export function AIChatComposer(props: AIChatComposerProps) {
                 <p className="basis-full text-xs text-text-main/50" data-testid="ai-attach-more-hint">{t('ai_attach_more_hint')}</p>
               )}
               {attachedUnanalysed && (
-                <p className="basis-full text-xs text-accent-warning" data-testid="ai-attach-unanalysed-hint">{t('ai_attach_unanalysed_hint')}</p>
+                <p className="basis-full flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-accent-warning" data-testid="ai-attach-unanalysed-hint">
+                  <span>{t('ai_attach_unanalysed_hint')}</span>
+                  {onAnalyzeAttached && (
+                    <button
+                      type="button"
+                      onClick={onAnalyzeAttached}
+                      disabled={analysingAttached === true}
+                      data-testid="ai-analyze-now"
+                      className={`rounded-lg border border-accent-warning/40 px-2.5 font-medium transition-colors hover:bg-accent-warning/10 disabled:opacity-60${isMobile ? ' min-h-11' : ' py-1'}`}
+                    >
+                      {analysingAttached ? t('ai_analyze_now_busy') : t('ai_analyze_now')}
+                    </button>
+                  )}
+                </p>
               )}
             </div>
           )}

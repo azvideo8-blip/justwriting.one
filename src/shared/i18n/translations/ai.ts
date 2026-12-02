@@ -44,14 +44,18 @@ export const aiTranslations: Translations = {
   ai_attach: { ru: 'Прикрепить', en: 'Attach' },
   ai_attach_note: { ru: 'Прикрепить заметку', en: 'Attach note' },
   // A9 (FN-2б, решение владельца 2026-10-22): подсказка под приложенной заметкой и пометка об обрезке строгого хода.
-  ai_attach_unanalysed_hint: { ru: 'Заметка ещё не разобрана: поиск по другим записям будет точнее, если сначала нажать в ней «Разобрать заметку через ИИ»', en: 'This note isn’t analysed yet: search across your other entries works better if you first tap «Analyse this note with AI» in it' },
+  ai_attach_unanalysed_hint: { ru: 'Заметка ещё не разобрана: поиск по другим записям точнее после разбора', en: 'This note isn’t analysed yet: search across your other entries is more accurate after analysis' },
+  // UX-1: разбор прямо из чата — кнопка в подсказке.
+  ai_analyze_now: { ru: 'Разобрать сейчас', en: 'Analyse now' },
+  ai_analyze_now_busy: { ru: 'Разбираю…', en: 'Analysing…' },
+  ai_analyze_now_hidden: { ru: 'Эту заметку нельзя разобрать: она скрыта от ИИ или недоступна', en: 'This note can’t be analysed: it is hidden from AI or unavailable' },
   ai_attach_more_hint: { ru: 'Можно приложить ещё заметку — например, ту, о которой здесь речь', en: 'You can attach another note too — for example, the one this is about' },
   ai_context_cut_notice: { ru: 'Модели ушло около {n} из {m} знаков — начало обрезано', en: 'About {n} of {m} characters reached the model — the beginning was cut' },
   // Пункт меню в AIChatComposer скрыт 2026-09-29; ключ остаётся для возврата.
   ai_upload_file: { ru: 'Загрузить файл', en: 'Upload file' },
   ai_note_what_to_do: { ru: 'Что сделать с заметкой «{title}» от {date}?', en: 'What should I do with «{title}» from {date}?' },
   ai_note_what_to_do_plain: { ru: 'Что сделать с приложенным?', en: 'What should I do with the attachment?' },
-  ai_note_do_analyze: { ru: 'Разобрать', en: 'Analyze' },
+  ai_note_do_analyze: { ru: 'Обсудить заметку', en: 'Discuss this note' },
   ai_note_discuss: { ru: 'Обсудить с ИИ', en: 'Discuss with AI' },
   ai_note_do_relate: { ru: 'Связать с другими записями', en: 'Relate to other entries' },
   ai_note_look_wider: { ru: 'Посмотреть в других записях', en: 'Look in other entries' },

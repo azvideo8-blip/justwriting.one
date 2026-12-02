@@ -7,6 +7,7 @@ import { SeoHead } from '../../shared/i18n/SeoHead';
 
 // D-4: подключает пунктуацию диктовки (мостик writing → ai).
 import '../dictationAiWiring';
+import { analyzeSavedNote, isNoteHiddenFromAI } from '../analyzeSavedNote';
 
 import { WritingFinishModal } from '../../features/writing/components/WritingFinishModal';
 import { ShortcutsModal } from '../../features/writing/components/ShortcutsModal';
@@ -168,6 +169,8 @@ const WritingPageUI = React.memo(function WritingPageUI() {
         streakDays={streakForModal}
         sessionGroups={lifeLogGroups}
         savedDocumentId={savedDocumentId}
+        onAnalyzeSaved={analyzeSavedNote}
+        isNoteHiddenFromAI={isNoteHiddenFromAI}
       />
       <FlowPulse isActive={sessionStatus === 'writing'} silenceMode={silenceMode} />
       {isShortcutsModalOpen && (

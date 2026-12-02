@@ -28,6 +28,8 @@ import { attachedTurn } from '../utils/attachedNoteFormat';
 import { citesHiddenNote } from '../utils/hiddenNoteIds';
 import { noteHiddenFromAI, findNoteRow, isPastedAttachmentId } from '../utils/isExcludedFromAI';
 import { loadAnalysedIds } from '../utils/retrieval/docSnapshot';
+import { NoteAnalysisService } from '../services/NoteAnalysisService';
+import { aiErrorToText } from '../../../shared/ai/aiErrorUtils';
 import { useLanguage } from '../../../shared/i18n';
 import { noteMetaFor } from '../utils/noteMeta';
 import { followUpKey } from '../utils/followUpKey';
@@ -420,6 +422,9 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   // говорит, что поиск по другим записям будет точнее после разбора. Модель это
   // не говорит: она забывает или повторяет в каждом ходе. Сбой чтения — молчим.
   const [pendingUnanalysed, setPendingUnanalysed] = useState(false);
+  // UX-1: «Разобрать сейчас» прямо под вложением — тот же разбор для памяти ИИ, что в архиве.
+  const [analysingAttached, setAnalysingAttached] = useState(false);
+  const [analysedTick, setAnalysedTick] = useState(0);
   useEffect(() => {
     const ids = pendingAttachments.map(a => a.documentId).filter(id => !isPastedAttachmentId(id));
     let alive = true;
@@ -428,7 +433,36 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
       (e: unknown) => { reportError(e, { action: 'useAIPageData/pendingUnanalysed' }); if (alive) setPendingUnanalysed(false); },
     );
     return () => { alive = false; };
-  }, [pendingAttachments]);
+  }, [pendingAttachments, analysedTick]);
+
+  const handleAnalyzeAttached = useCallback(async () => {
+    if (analysingAttached) return;
+    setAnalysingAttached(true);
+    try {
+      const analysed = await loadAnalysedIds();
+      for (const att of pendingAttachments) {
+        const id = att.documentId;
+        if (!id || isPastedAttachmentId(id) || analysed.has(id)) continue;
+        // Скрытие читаем заново: заметку могли скрыть уже после того, как её приложили.
+        // Нет строки или сбой чтения — не разбираем (analyze сверит скрытие ещё раз, согласие — сервер).
+        const row = await findNoteRow(id);
+        if (!row || await noteHiddenFromAI(id)) { showToast(t('ai_analyze_now_hidden'), 'error'); break; }
+        const res = await NoteAnalysisService.analyze(row.id);
+        if (!res.ok) {
+          showToast(aiErrorToText(res.error, { t, isLoggedIn: !!getCurrentUser() }), 'error');
+          break;
+        }
+        showToast(res.indexed === 'daily' || res.indexed === 'rate' ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'),
+          res.indexed === 'daily' || res.indexed === 'rate' ? 'warning' : 'success');
+      }
+    } catch (e) {
+      reportError(e, { action: 'useAIPageData/analyzeAttached' }, 'warning');
+      showToast(t('ai_error_server'), 'error');
+    } finally {
+      setAnalysingAttached(false);
+      setAnalysedTick(n => n + 1);
+    }
+  }, [analysingAttached, pendingAttachments, showToast, t]);
 
   const handleSuggestion = (text: string) => { void handleSendMessage(text); };
 
@@ -652,7 +686,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     consentRequired,
     clearError,
     stop,
-    pendingAttachments, pendingUnanalysed, removePendingAttachment, handlePasteAsNote,
+    pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
     lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,

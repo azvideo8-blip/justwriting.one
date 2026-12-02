@@ -135,7 +135,7 @@ describe('AIChatComposer — приложенная заметка без воп
   it('спрашивает, что сделать, с названием и датой заметки, и зовёт выбранное', () => {
     renderWithProviders(<AIChatComposer {...noteProps} />);
     expect(screen.getByRole('group').getAttribute('aria-label')).toMatch(/Аскеза 6.*29 (сентября|September)/);
-    screen.getByRole('button', { name: /Разобрать|Analyze/ }).click();
+    screen.getByRole('button', { name: /Обсудить заметку|Discuss this note/ }).click();
     expect(noteProps.onAnalyzeNote).toHaveBeenCalledTimes(1);
     screen.getByRole('button', { name: /Связать|Relate/ }).click();
     expect(noteProps.onRelateNote).toHaveBeenCalledTimes(1);
@@ -143,7 +143,7 @@ describe('AIChatComposer — приложенная заметка без воп
 
   it('с вопросом в поле — не спрашивает', () => {
     renderWithProviders(<AIChatComposer {...noteProps} inputText="почему так?" />);
-    expect(screen.queryByRole('button', { name: /Разобрать|Analyze/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Обсудить заметку|Discuss this note/ })).toBeNull();
   });
 
   it('после строгого ответа предлагает посмотреть в других записях', () => {
@@ -197,5 +197,35 @@ describe('AIChatComposer: поле и пауза (UX-4)', () => {
     expect(btn).toBeDisabled();
     expect(btn).toHaveTextContent(/7\s*(с|s)/);
     expect(btn).toHaveAccessibleName(/7/);
+  });
+});
+
+// UX-1: под неразобранной приложенной — кнопка «Разобрать сейчас»; идёт разбор — она занята;
+// чип «Разобрать» (строгий ход) назван «Обсудить заметку».
+// Мутации: убрать блок кнопки → первый красный; убрать disabled={analysingAttached} → второй красный.
+describe('AIChatComposer: «Разобрать сейчас» (UX-1)', () => {
+  const att = [{ title: 'Аудио' }];
+  it('кнопка зовёт обработчик', () => {
+    const onAnalyzeAttached = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={att} attachedUnanalysed onAnalyzeAttached={onAnalyzeAttached} />);
+    fireEvent.click(screen.getByTestId('ai-analyze-now'));
+    expect(onAnalyzeAttached).toHaveBeenCalledTimes(1);
+  });
+  it('пока идёт разбор — кнопка занята', () => {
+    const onAnalyzeAttached = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={att} attachedUnanalysed analysingAttached onAnalyzeAttached={onAnalyzeAttached} />);
+    const btn = screen.getByTestId('ai-analyze-now');
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(onAnalyzeAttached).not.toHaveBeenCalled();
+  });
+  it('без обработчика подсказка остаётся строкой', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} pendingAttachments={att} attachedUnanalysed />);
+    expect(screen.queryByTestId('ai-analyze-now')).toBeNull();
+  });
+  it('чип строгого хода — «Обсудить заметку»', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} inputText="" pendingAttachments={att} onAnalyzeNote={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Обсудить заметку|Discuss this note/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Разобрать$|^Analyze$/ })).toBeNull();
   });
 });
