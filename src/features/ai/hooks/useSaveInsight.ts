@@ -31,7 +31,8 @@ function crisisReplyIndexes(dialogue: AIDialogue | null): ReadonlySet<number> {
   return out;
 }
 
-export function useSaveInsight(dialogue: AIDialogue | null) {
+/** `openInsights` — куда ведёт «Открыть» в тосте: список «Выводы из разговоров» (UX-8). */
+export function useSaveInsight(dialogue: AIDialogue | null, openInsights?: () => void) {
   const { execute, isLoading } = useServiceAction();
   const { showToast } = useToast();
   const { t } = useLanguage();
@@ -87,15 +88,18 @@ export function useSaveInsight(dialogue: AIDialogue | null) {
         confirmedBy: 'button',
       });
       if (res === 'failed') throw new Error('insight: write failed');
-      return res;
+      // UX-8: тост показывает, что именно сохранено (фраза выбрана моделью/кодом, а не человеком).
+      // Фраза — личный текст: только на экран, в журнал не идёт.
+      return res === 'saved' ? { quote } : res;
     }, {
-      successMessage: res => (res === 'saved' ? t('ai_insight_saved') : undefined),
+      successMessage: res => (typeof res === 'object' ? t('ai_insight_saved_toast', { phrase: res.quote }) : undefined),
+      successAction: res => (typeof res === 'object' && openInsights ? { label: t('ai_insight_open'), onClick: openInsights } : undefined),
       onSuccess: res => {
         if (res === 'duplicate') showToast(t('ai_insight_already_saved'), 'info');
         if (res === 'none') showToast(t('ai_insight_not_found'), 'info');
       },
     });
-  }, [dialogue, crisisIndexes, execute, showToast, t]);
+  }, [dialogue, crisisIndexes, execute, showToast, t, openInsights]);
 
   return { handleSaveInsight, busy: isLoading, visible, crisisIndexes };
 }

@@ -55,7 +55,7 @@ export const CHAT_FOLLOW_UPS = [
   'Помоги увидеть это под другим углом',
 ];
 
-export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
+export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openInsights?: () => void) {
   const { t } = useLanguage();
   const { showToast } = useToast();
   const { confirm: confirmDialog, alert: alertDialog, prompt: promptDialog } = useConfirmDialog();
@@ -515,7 +515,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
 
   // DI-5: обработчик в своём файле — итог через useServiceAction, храповик
   // rawSuccessToasts не растёт.
-  const { handleSaveInsight, busy: saveInsightBusy, visible: insightsButtonVisible, crisisIndexes: insightCrisisIndexes } = useSaveInsight(dialogue);
+  const { handleSaveInsight, busy: saveInsightBusy, visible: insightsButtonVisible, crisisIndexes: insightCrisisIndexes } = useSaveInsight(dialogue, openInsights);
 
   const handleRegenerate = async () => {
     await regenerateLast();

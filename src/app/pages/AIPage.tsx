@@ -20,6 +20,7 @@ import { MobileDialogueListSheet } from '../../features/ai/components/chat/Mobil
 import { AIChatMessages } from '../../features/ai/components/chat/AIChatMessages';
 import { AIChatComposer } from '../../features/ai/components/chat/AIChatComposer';
 import { createNoteActions } from '../../features/ai/components/chat/noteActions';
+import { DIALOGUE_INSIGHTS_ANCHOR } from '../../features/ai/components/DialogueInsights';
 import { hypothesisChipAllowed } from '../../shared/ai/hypothesisRule';
 import { NoteAnalysisService } from '../../features/ai/services/NoteAnalysisService';
 import { AISummaryService } from '../../features/ai/services/AISummaryService';
@@ -41,6 +42,7 @@ export function AIPage() {
   }, [draftFacetId, searchParams, setSearchParams]);
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+  const navigate = useNavigate();
 
   const {
     dialogueList, activeDialogueId, setActiveDialogueId,
@@ -76,7 +78,7 @@ export function AIPage() {
     convPersonaId, convPersonaName, convVisual,
     activeDialogue,
     MAX_INPUT_CHARS,
-  } = useAIPageData(linkedDocId, draftFacetId);
+  } = useAIPageData(linkedDocId, draftFacetId, () => { void navigate(`${isMobile ? '/me' : '/profile'}#${DIALOGUE_INSIGHTS_ANCHOR}`); });
 
   const { profile } = useProfile();
   const userId = profile?.uid ?? 'guest';
@@ -117,7 +119,6 @@ export function AIPage() {
     if (!typing) inputRef.current?.focus();
   }, [isMobile, isLoading, activeDialogueId]);
 
-  const navigate = useNavigate();
   const [previewSession, setPreviewSession] = useState<ArchiveSession | null>(null);
 
   return (

@@ -44,6 +44,8 @@ import { attachedTurn } from '@/features/ai/utils/attachedNoteFormat';
 const QUOTE = 'Ты ждёшь разрешения на своё, и потому всё откладываешь.';
 const REPLY = `${QUOTE} [#doc_1] Похоже на правду?`;
 const PREV_USER = 'Опять сначала почта, потом посуда, потом ночь.';
+// UX-8: тост называет сохранённое и раздел.
+const SAVED_TOAST = `Сохранено в «Выводы из разговоров»: «${QUOTE}»`;
 
 let dlg: AIDialogue;
 
@@ -96,7 +98,7 @@ describe('DI-5: useSaveInsight + кнопка', () => {
     const { result } = renderHook(() => useSaveInsight(dlg), { wrapper });
     await waitFor(() => expect(result.current.visible).toBe(true));
     act(() => { result.current.handleSaveInsight(1); });
-    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Вывод сохранён', 'success'));
+    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith(SAVED_TOAST, 'success'));
     expect(AIService.pickInsight).toHaveBeenCalledWith(PREV_USER, REPLY);
     const mem = await (await getLocalDb()).getAll('aiChatMemory');
     expect(mem).toHaveLength(1);
@@ -107,13 +109,28 @@ describe('DI-5: useSaveInsight + кнопка', () => {
     // Мутация (кейс «сбой записи» ниже): не бросать при 'failed' — красный.
   });
 
+  // UX-8: тост называет сохранённое и даёт «Открыть» — в список выводов. Мутация: убрать
+  // successAction в useSaveInsight → красный; передать фразу в reportError → тест приватности ниже красный.
+  it('тост с действием «Открыть» ведёт к списку; без openInsights действия нет', async () => {
+    const open = vi.fn();
+    const { result } = renderHook(() => useSaveInsight(dlg, open), { wrapper });
+    await waitFor(() => expect(result.current.visible).toBe(true));
+    act(() => { result.current.handleSaveInsight(1); });
+    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith(SAVED_TOAST, 'success', expect.objectContaining({ label: 'Открыть' })));
+    const action = toastSpy.show.mock.calls.find(c => c[0] === SAVED_TOAST)![2] as { onClick: () => void };
+    action.onClick();
+    expect(open).toHaveBeenCalledTimes(1);
+    const { reportError } = await import('@/shared/errors/reportError');
+    for (const call of vi.mocked(reportError).mock.calls) expect(JSON.stringify(call)).not.toContain(QUOTE);
+  });
+
   it('сбой записи → тост ошибки, не успеха; сбой модели — тоже ошибка', async () => {
     const write = vi.spyOn(AIChatMemoryService, 'addConclusion').mockResolvedValue('failed');
     const { result } = renderHook(() => useSaveInsight(dlg), { wrapper });
     await waitFor(() => expect(result.current.visible).toBe(true));
     act(() => { result.current.handleSaveInsight(1); });
     await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Что-то пошло не так. Попробуй ещё раз.', 'error'));
-    expect(toastSpy.show).not.toHaveBeenCalledWith('Вывод сохранён', 'success');
+    expect(toastSpy.show).not.toHaveBeenCalledWith(SAVED_TOAST, 'success');
     expect(write).toHaveBeenCalled();
     // Мутация: убрать бросок при res==='failed' (вернуть 'failed' как итог) — красный.
     write.mockRestore();
@@ -121,7 +138,7 @@ describe('DI-5: useSaveInsight + кнопка', () => {
     toastSpy.show.mockClear();
     act(() => { result.current.handleSaveInsight(1); });
     await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Что-то пошло не так. Попробуй ещё раз.', 'error'));
-    expect(toastSpy.show).not.toHaveBeenCalledWith('Вывод сохранён', 'success');
+    expect(toastSpy.show).not.toHaveBeenCalledWith(SAVED_TOAST, 'success');
   });
 
   it('quote:null → записи нет, тост «не нашлось»; повтор — «уже сохранён», запись одна', async () => {
@@ -134,7 +151,7 @@ describe('DI-5: useSaveInsight + кнопка', () => {
     // Мутация: при quote:null сохранять весь ответ целиком — красный.
     vi.mocked(AIService.pickInsight).mockResolvedValue({ ok: true, quote: QUOTE });
     act(() => { result.current.handleSaveInsight(1); });
-    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Вывод сохранён', 'success'));
+    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith(SAVED_TOAST, 'success'));
     toastSpy.show.mockClear();
     act(() => { result.current.handleSaveInsight(1); });
     await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Этот вывод уже сохранён', 'info'));
@@ -182,7 +199,7 @@ describe('DI-5: useSaveInsight + кнопка', () => {
       result.current.handleSaveInsight(1);
       result.current.handleSaveInsight(1);
     });
-    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Вывод сохранён', 'success'));
+    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith(SAVED_TOAST, 'success'));
     expect(AIService.pickInsight).toHaveBeenCalledTimes(1);
     expect(await (await getLocalDb()).getAll('aiChatMemory')).toHaveLength(1);
     // Мутация: убрать защиту execute от параллельного вызова (useServiceAction) — красный.
@@ -225,7 +242,7 @@ describe('DI-5: useSaveInsight + кнопка', () => {
     const { result } = renderHook(() => useSaveInsight(d2), { wrapper });
     await waitFor(() => expect(result.current.visible).toBe(true));
     act(() => { result.current.handleSaveInsight(1); });
-    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith('Вывод сохранён', 'success'));
+    await waitFor(() => expect(toastSpy.show).toHaveBeenCalledWith(SAVED_TOAST, 'success'));
     const [userArg] = vi.mocked(AIService.pickInsight).mock.calls[0]!;
     expect(userArg).not.toContain(BODY);
     expect(userArg).toContain('почему так?');
