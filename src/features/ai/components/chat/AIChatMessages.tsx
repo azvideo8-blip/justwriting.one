@@ -334,6 +334,16 @@ export function AIChatMessages(props: AIChatMessagesProps) {
 
   const { processCitations, handleCitationClick } = useCitationMeta(displayMessages, streamingMessage, setCitationPreviewSession, onCitationMissing);
 
+  // UX-11: вся лента под aria-live читала каждый кусок потока. Теперь живая область одна и
+  // скрытая: «Ответ получен» один раз, когда ответ дописан (isLoading true → false без ошибки).
+  // Счётчик, а не флаг: повторный ответ меняет текст (неразрывный пробел) и объявляется снова.
+  // Смена состояния при рендере — приём React «производное состояние», не эффект.
+  const [track, setTrack] = useState({ loading: isLoading, answers: 0 });
+  if (track.loading !== isLoading) {
+    const answered = track.loading && !isLoading && !error && displayMessages[displayMessages.length - 1]?.role === 'assistant';
+    setTrack({ loading: isLoading, answers: track.answers + (answered ? 1 : 0) });
+  }
+
   const lastAssistantIdx = (() => {
     for (let i = displayMessages.length - 1; i >= 0; i--) {
       const m = displayMessages[i];
@@ -351,7 +361,10 @@ export function AIChatMessages(props: AIChatMessagesProps) {
           списки обязаны ложиться поверх сообщений. Фон-свечение — тоже z-0, но
           раньше в DOM, поэтому остаётся под сообщениями. */}
       <div data-chat-scroll className={cn("relative z-0 flex-1 overflow-y-auto py-7", isMobile ? 'min-h-0 px-5' : "px-6")}>
-        <div className="max-w-[1600px] mx-auto flex flex-col gap-7" aria-live="polite">
+        <div className="max-w-[1600px] mx-auto flex flex-col gap-7">
+          <div role="status" aria-live="polite" className="sr-only" data-testid="ai-answer-status">
+            {track.answers > 0 ? `${t('ai_answer_ready')}${track.answers % 2 === 0 ? '\u00a0' : ''}` : ''}
+          </div>
           {proactiveHint && !activeDialogueId && (
             <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-soft/10 border border-brand-soft/20 text-sm text-brand-soft">
               <Sparkles size={16} className="shrink-0" aria-hidden="true" />

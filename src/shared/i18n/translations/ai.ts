@@ -205,6 +205,8 @@ export const aiTranslations: Translations = {
   ai_stage_memory: { ru: 'вспоминает прошлые разговоры', en: 'recalling past conversations' },
   ai_stage_timeline: { ru: 'смотрит хронологию', en: 'reviewing timeline' },
   ai_stage_answer: { ru: 'пишет ответ', en: 'writing answer' },
+  // UX-11: единственное объявление скринридеру о готовом ответе (скрытая живая область).
+  ai_answer_ready: { ru: 'Ответ получен', en: 'Answer received' },
   ai_thinking_status: { ru: '{name} {activity}… {seconds}с', en: '{name} {activity}… {seconds}s' },
   ai_composer_crisis_title: {
     ru: 'Если тяжело — ты не один. Можно позвонить живому человеку прямо сейчас:',

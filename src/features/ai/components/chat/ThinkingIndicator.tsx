@@ -21,7 +21,9 @@ export function ThinkingIndicator({ name }: { name: string }) {
   }, []);
 
   return (
-    <div className="flex items-center gap-2 text-text-main/60" role="status" aria-live="polite">
+    // UX-11: счётчик секунд меняется каждую секунду — под role="status" скринридер читал бы его
+    // непрерывно. Итог ответа объявляет AIChatMessages один раз.
+    <div className="flex items-center gap-2 text-text-main/60">
       <span className="flex gap-1" aria-hidden="true">
         <span className="w-1.5 h-1.5 rounded-full bg-text-main/40 animate-pulse" style={{ animationDelay: '0ms' }} />
         <span className="w-1.5 h-1.5 rounded-full bg-text-main/40 animate-pulse" style={{ animationDelay: '150ms' }} />
