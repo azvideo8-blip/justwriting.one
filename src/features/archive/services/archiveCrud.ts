@@ -318,7 +318,7 @@ export async function deleteArchiveSession(
   session: ArchiveSession,
   userId: string,
   opts?: { skipActivityLog?: boolean }
-): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; reason?: 'restored' | 'unreadable' }> {
+): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; reason?: 'restored' | 'unreadable' | 'cloud_unreadable' }> {
   // Дейлик 29.11 (Н-1): «Удалить навсегда» по одной заметке шёл по снимку экрана
   // корзины — заметку, восстановленную тем временем в соседней вкладке или на
   // телефоне (забор приносит её сам), удалял навсегда. Правило — здесь, где сходятся
@@ -343,7 +343,8 @@ export async function deleteArchiveSession(
   // устройстве; она вернётся с облака. Не «удалено»: тот же ответ, что у перечитки
   // корзины выше. Облако не ответило — «не удалось», не «ещё загружается».
   if (result.restoredElsewhere) return { cloudSynced: true, derivativesOk: true, applied: false, reason: 'restored' };
-  if (result.cloudUnreadable) return { cloudSynced: false, derivativesOk: true, applied: false, reason: 'unreadable' };
+  // Без ответа облака навсегда не удаляем: нельзя знать, не восстановили ли заметку.
+  if (result.cloudUnreadable) return { cloudSynced: false, derivativesOk: true, applied: false, reason: 'cloud_unreadable' };
   if (!result.applied) {
     return result;
   }

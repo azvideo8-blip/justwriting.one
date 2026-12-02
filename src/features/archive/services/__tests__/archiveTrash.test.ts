@@ -116,7 +116,7 @@ describe('FEAT-5 Archive Trash Service', () => {
   // проверку !applied выше — красный.
   it.each([
     [{ cloudSynced: true, derivativesOk: true, applied: false, restoredElsewhere: true as const }, 'restored'],
-    [{ cloudSynced: false, derivativesOk: true, applied: false, cloudUnreadable: true as const }, 'unreadable'],
+    [{ cloudSynced: false, derivativesOk: true, applied: false, cloudUnreadable: true as const }, 'cloud_unreadable'],
   ])('предпроверка облака: %o → reason %s', async (res, reason) => {
     vi.mocked(StorageService.deleteDocument).mockResolvedValueOnce(res);
     const result = await deleteArchiveSession(makeSession({ id: 's_pre', _isLocal: false, _hasCloudCopy: true, _linkedCloudId: 'c_pre' }), 'u1');

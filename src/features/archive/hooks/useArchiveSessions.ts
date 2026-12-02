@@ -171,6 +171,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         showToast(t('error_delete_failed'), 'error');
         return;
       }
+      if (res.reason === 'cloud_unreadable') {
+        showToast(t('archive_delete_needs_cloud'), 'warning');
+        return;
+      }
       if (!res.applied) {
         showToast(t('delete_not_applied_uploading'), 'warning');
         return;

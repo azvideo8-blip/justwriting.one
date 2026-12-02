@@ -38,6 +38,7 @@ import { setEncryptionEnabled, setProfileLoaded } from '../../crypto/cryptoHelpe
 import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
 import { DataProvider } from '../../data';
 import { LocalStoreSyncService } from '../LocalStoreSyncService';
+import { LocalDocumentService } from '../LocalDocumentService';
 
 const U = 'u_rs';
 const CLOUD = 'cloud_rs';
@@ -206,5 +207,18 @@ describe('Н-1: восстановленная на другом устройс�
     const res = await StorageService.deleteDocument(U, LOCAL, CLOUD);
     expect(res.applied).toBe(true);
     expect(cloud.deleteDocument).toHaveBeenCalledWith(U, CLOUD);
+  });
+
+  // SYS-1 (02.12): сбой чтения локального состояния — «нет ответа», не «можно удалять».
+  // Мутация: на сбое isTrashInCloud продолжать без стража → красный.
+  it('локальное состояние не прочиталось — навсегда не удаляем', async () => {
+    await seedLocal(true);
+    await seedDialogue();
+    cloud.rows = [cloudRow({ trashedAt: null })];
+    const spy = vi.spyOn(LocalDocumentService, 'isTrashInCloud').mockRejectedValueOnce(new Error('idb'));
+    const res = await StorageService.deleteDocument(U, LOCAL, CLOUD);
+    expect(res).toMatchObject({ applied: false, cloudUnreadable: true });
+    expect(await (await getLocalDb(U)).get('documents', LOCAL)).toBeDefined();
+    spy.mockRestore();
   });
 });

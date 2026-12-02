@@ -82,6 +82,20 @@ describe('useArchiveSessions — delete not applied (F-1)', () => {
     expect(mockShowToast).toHaveBeenCalledWith('delete_not_applied_uploading', 'warning');
   });
 
+  // Дейлик 02.12 Н-1: без связи с облаком навсегда не удаляем — человек видит, почему
+  // и что делать, заметка остаётся в корзине. Мутация: убрать ветку cloud_unreadable →
+  // уходит общий «удаление ещё не применено», красный.
+  it('без связи с облаком — «нужна связь», заметка на месте', async () => {
+    vi.mocked(deleteArchiveSession).mockResolvedValueOnce({ cloudSynced: false, derivativesOk: true, applied: false, reason: 'cloud_unreadable' });
+    const mockUser = { uid: 'u_f1_test' } as unknown as AppUser;
+    const t = (k: string) => k;
+    const { result } = renderHook(() => useArchiveSessions(mockUser, 'u_f1_test', t));
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1));
+    await act(async () => { await result.current.handlePermanentDeleteSession(mockSession); });
+    expect(mockShowToast.mock.calls).toEqual([['archive_delete_needs_cloud', 'warning']]);
+    expect(result.current.sessions).toContainEqual(expect.objectContaining({ id: 's_test_1' }));
+  });
+
   // Доделки 19.11: «удалено только здесь» — предупреждение, а не зелёный успех.
   // Мутация: убрать 'warning' у любого из двух тостов — красный.
   it('отказ облака: удаление и корзина говорят «только на этом устройстве» предупреждением', async () => {

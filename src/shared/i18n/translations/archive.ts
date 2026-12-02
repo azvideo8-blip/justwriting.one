@@ -234,6 +234,7 @@ export const archiveTranslations: Translations = {
   archive_preview_insights: { ru: 'Инсайты:', en: 'Insights:' },
   archive_preview_facts: { ru: 'Факты:', en: 'Facts:' },
   archive_delete_restored_meanwhile: { ru: 'Заметку тем временем восстановили — она не удалена', en: 'The note was restored meanwhile — it was not deleted' },
+  archive_delete_needs_cloud: { ru: 'Навсегда удалить можно только при связи с облаком: сначала нужно проверить, не восстановили ли заметку на другом устройстве. Попробуйте, когда появится сеть.', en: 'Permanent deletion needs a connection to the cloud: we first check whether the note was restored on another device. Try again when you are online.' },
   archive_busy_waiting: { ru: 'Заметка занята другой операцией — ждём, это может занять до минуты', en: 'The note is busy with another operation — waiting, this can take up to a minute' },
   archive_preview_ai_consent_required: { ru: 'Для разбора требуется согласие на использование ИИ', en: 'AI consent is required for analysis' },
   reader_info: { ru: 'Инфо', en: 'Info' },
