@@ -320,8 +320,13 @@ describe('LB-1: «не прочитано» — не «пусто»; успех 
     await seed(['Альфа']);
     const { result } = await mountLoaded(1);
     const unhang = cloud.hold('read');
+    const reads = cloud.calls.read;
     let hung!: Promise<boolean>;
     await act(async () => { hung = result.current.addLabel({ name: 'Бета', color: C1 }); await Promise.resolve(); });
+    // Застрять должно чтение «Беты». До чтения правка шифрует метку (WebCrypto), и
+    // под нагрузкой шифрование «Гаммы» могло закончиться раньше — тогда держалось
+    // её чтение и тест висел до тайм-аута (CI UX-ветки 02.12, 15 с, весь файл красный).
+    await waitFor(() => expect(cloud.calls.read).toBe(reads + 1));
     await act(async () => { expect(await result.current.addLabel({ name: 'Гамма', color: C1 })).toBe(true); });
     expect(await cloudNames()).toEqual(['Альфа', 'Гамма']);
     await act(async () => { unhang(); expect(await hung).toBe(true); });

@@ -137,7 +137,8 @@ export function AIChatComposer(props: AIChatComposerProps) {
         date: new Date(single.lastSessionAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }),
       })
     : t('ai_note_what_to_do_plain');
-  const chipClass = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-soft/10 border border-brand-soft/30 text-xs text-brand-soft hover:bg-brand-soft/20 transition-colors';
+  // MR-11: на телефоне цель касания не меньше 44 px (CI UX-ветки 02.12: чип версий был 30 px).
+  const chipClass = `inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-soft/10 border border-brand-soft/30 text-xs text-brand-soft hover:bg-brand-soft/20 transition-colors${isMobile ? ' min-h-11' : ''}`;
 
   const chatUsed = Math.max(0, dailyLimitTotal - dailyLimitRemaining);
   const chatWarning = dailyLimitRemaining > 0 && dailyLimitRemaining <= 2;
@@ -218,7 +219,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
             <button
               type="button"
               onClick={onPasteAsNote}
-              className="mb-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-soft/10 border border-brand-soft/30 text-xs text-brand-soft hover:bg-brand-soft/20 transition-colors"
+              className={`mb-2 ${chipClass}`}
             >
               <Paperclip size={12} />
               {t('ai_composer_paste_as_note')}
