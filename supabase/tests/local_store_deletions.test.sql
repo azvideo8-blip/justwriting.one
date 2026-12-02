@@ -1,0 +1,111 @@
+-- local_store_deletions.test.sql — журнал удалений ИИ-записей (SYS-5, миграция 0052).
+--
+-- Запуск (миграции уже применены):
+--   docker exec -i <база> psql -U postgres -v ON_ERROR_STOP=1 -q < supabase/tests/local_store_deletions.test.sql
+-- Подключён в CI: job `rls` (ci.yml), шаг общего потока.
+--
+-- Проверяется:
+--   1. Удалённая запись получает отметку; запись с тем же ключом снова — отметки нет.
+--   2. Запись страницами: пока жива хоть одна страница — отметки нет; последняя
+--      ушла — отметка на базовый ключ. Уборка базовой строки при живых страницах
+--      (переход «страницы → одна строка») отметки не ставит.
+--   3. Диалоги — не сюда (своё удаление).
+--   4. Клиент журнал только читает, своё; чужое не видит.
+--   5. sync_head отдаёт del_at и двигает его удалением.
+--   6. Удаление аккаунта уносит журнал.
+
+\set ON_ERROR_STOP on
+
+select set_config('request.jwt.claims', '{}', false);
+
+do $$
+declare
+  ua constant uuid := '00000000-0000-0000-0000-000000000d51';
+  ub constant uuid := '00000000-0000-0000-0000-000000000d52';
+begin
+  delete from public.local_store_records where user_id in (ua, ub);
+  delete from public.users where uid in (ua, ub);
+  insert into public.users (uid, email, nickname, role) values
+    (ua, 'lsd-a@test.local', 'LSD A', 'user'),
+    (ub, 'lsd-b@test.local', 'LSD B', 'user');
+end $$;
+
+SET request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000d51"}';
+SET role = 'authenticated';
+
+DO $$
+declare
+  ua constant uuid := '00000000-0000-0000-0000-000000000d51';
+  n int;
+  h1 jsonb;
+  h2 jsonb;
+  denied boolean := false;
+begin
+  -- 1. Удаление → отметка; запись снова → отметки нет.
+  insert into public.local_store_records (user_id, store, key, payload) values (ua, 'aiChatMemory', 'm1', '{"v":1}');
+  h1 := public.sync_head();
+  delete from public.local_store_records where user_id = ua and store = 'aiChatMemory' and key = 'm1';
+  select count(*) into n from public.local_store_deletions where store = 'aiChatMemory' and key = 'm1';
+  if n <> 1 then raise exception 'FAIL: 1: нет отметки удаления m1 (%)', n; end if;
+  h2 := public.sync_head();
+  if h2->>'del_at' is null or h2 = h1 then raise exception 'FAIL: 5: sync_head не сдвинулся удалением (% → %)', h1, h2; end if;
+  insert into public.local_store_records (user_id, store, key, payload) values (ua, 'aiChatMemory', 'm1', '{"v":2}');
+  select count(*) into n from public.local_store_deletions where store = 'aiChatMemory' and key = 'm1';
+  if n <> 0 then raise exception 'FAIL: 1: отметка осталась после повторной записи m1'; end if;
+
+  -- 2. Страницы.
+  insert into public.local_store_records (user_id, store, key, payload) values
+    (ua, 'lifeStory', 'big#0', '{"p":0}'), (ua, 'lifeStory', 'big#1', '{"p":1}');
+  delete from public.local_store_records where user_id = ua and store = 'lifeStory' and key = 'big#1';
+  select count(*) into n from public.local_store_deletions where store = 'lifeStory' and key = 'big';
+  if n <> 0 then raise exception 'FAIL: 2: отметка при живой странице big#0'; end if;
+  delete from public.local_store_records where user_id = ua and store = 'lifeStory' and key like 'big#%';
+  select count(*) into n from public.local_store_deletions where store = 'lifeStory' and key = 'big';
+  if n <> 1 then raise exception 'FAIL: 2: нет отметки после последней страницы big'; end if;
+
+  insert into public.local_store_records (user_id, store, key, payload) values
+    (ua, 'lifeStory', 'p', '{"old":1}'), (ua, 'lifeStory', 'p#0', '{"p":0}');
+  delete from public.local_store_records where user_id = ua and store = 'lifeStory' and key = 'p';
+  select count(*) into n from public.local_store_deletions where store = 'lifeStory' and key = 'p';
+  if n <> 0 then raise exception 'FAIL: 2: уборка базовой строки при живых страницах дала отметку'; end if;
+
+  -- 3. Диалоги — без отметок.
+  insert into public.local_store_records (user_id, store, key, payload) values (ua, 'aiDialogues', 'd1', '{"v":1}');
+  delete from public.local_store_records where user_id = ua and store = 'aiDialogues' and key = 'd1';
+  select count(*) into n from public.local_store_deletions where store = 'aiDialogues';
+  if n <> 0 then raise exception 'FAIL: 3: отметка у диалога'; end if;
+
+  -- 4. Писать в журнал клиенту нельзя.
+  begin
+    insert into public.local_store_deletions (user_id, store, key) values (ua, 'aiChatMemory', 'forged');
+  exception when insufficient_privilege then denied := true;
+  end;
+  if not denied then raise exception 'FAIL: 4: клиент записал в журнал удалений'; end if;
+end $$;
+
+-- 4. Чужое не видно.
+SET request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000d52"}';
+DO $$
+declare n int;
+begin
+  select count(*) into n from public.local_store_deletions;
+  if n <> 0 then raise exception 'FAIL: 4: B видит % отметок A', n; end if;
+end $$;
+
+RESET role;
+RESET request.jwt.claims;
+
+-- 6. Удаление аккаунта (как api/account.ts: записи, потом профиль) уносит журнал.
+DO $$
+declare
+  ua constant uuid := '00000000-0000-0000-0000-000000000d51';
+  ub constant uuid := '00000000-0000-0000-0000-000000000d52';
+  n int;
+begin
+  delete from public.local_store_records where user_id in (ua, ub);
+  delete from public.users where uid in (ua, ub);
+  select count(*) into n from public.local_store_deletions where user_id in (ua, ub);
+  if n <> 0 then raise exception 'FAIL: 6: журнал пережил удаление аккаунта (%)', n; end if;
+end $$;
+
+select 'local_store_deletions: все проверки прошли';

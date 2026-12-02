@@ -390,7 +390,9 @@ jobs:
         # в функции есть, а у anon права на исполнение нет.
         # sync_push.test.sql — SYNC2 (0047): запись с проверкой базы, надгробия ИИ-записей,
         # прибавки с op_id; слепой upsert старого клиента поверх надгробия отказывает.
-        { for f in supabase/tests/_auth_setup.sql supabase/migrations/*.sql supabase/tests/rls.test.sql supabase/tests/server_stamp.test.sql supabase/tests/drafts_updated_at.test.sql supabase/tests/mobile_layout_access.test.sql supabase/tests/feature_flags.test.sql supabase/tests/sync_push.test.sql; do cat "$f"; echo; done; } \
+        # local_store_deletions.test.sql — SYS-5 (0052): журнал удалений ИИ-записей ведёт
+        # триггер; запись страницами и пересоздание ключа отметки не оставляют.
+        { for f in supabase/tests/_auth_setup.sql supabase/migrations/*.sql supabase/tests/rls.test.sql supabase/tests/server_stamp.test.sql supabase/tests/drafts_updated_at.test.sql supabase/tests/mobile_layout_access.test.sql supabase/tests/feature_flags.test.sql supabase/tests/sync_push.test.sql supabase/tests/local_store_deletions.test.sql; do cat "$f"; echo; done; } \
           | docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -v ON_ERROR_STOP=1
     # DY10-5 (дейлик 30.10, «го» владельца): стражи номера rev (0045) — не остался
     # ли null, не сдвинулись ли метки времени при заполнении, нет ли default у

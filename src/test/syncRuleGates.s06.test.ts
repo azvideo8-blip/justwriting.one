@@ -161,6 +161,9 @@ const STAMP_COMPARE_BASELINE: Record<string, string[]> = {
     "if (existing && (existing.processedAt ?? 0) >= cloudTs) continue;",
     "const legacy = o.localTs !== null && o.cloudTs !== null && o.cloudTs > o.localTs ? 'cloud' : 'local';",
     "if (typeof o.base === 'number') return o.cloudStamp > o.base ? 'cloud' : 'local';",
+    // SYS-5 (0052): порог курсора за неприменённой отметкой удаления — минимум двух
+    // серверных отметок, часов устройства нет (как refusedMin у записей, D1-5).
+    'if (refusedMin === null || d.stamped_at < refusedMin) refusedMin = d.stamped_at;',
   ],
   'core/services/CloudSyncService.ts': [
     'const isCloudNewer = localSeenTime > 0',

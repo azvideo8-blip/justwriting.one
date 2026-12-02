@@ -17,7 +17,8 @@ export type TableName =
   | 'users'
   | 'ai_summaries'
   | 'ai_embeddings'
-  | 'local_store_records';
+  | 'local_store_records'
+  | 'local_store_deletions';
 
 export interface QueryFilter {
   type: 'eq' | 'is' | 'in' | 'not' | 'gt' | 'gte' | 'lt' | 'lte' | 'like';
@@ -45,6 +46,8 @@ const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
   // S1-3: `rev` — номер строки из 0045; один счётчик на четыре таблицы.
   // S2-3: `deleted` — надгробие из 0047, клиенту не видно (политика select).
   local_store_records: ['id', 'user_id', 'store', 'key', 'payload', 'checksum', 'created_at', 'updated_at', 'stamped_at', 'rev', 'deleted'],
+  // SYS-5: журнал удалений из 0052 — строки ведёт триггер (`trackStoreDeletion`).
+  local_store_deletions: ['user_id', 'store', 'key', 'stamped_at'],
 };
 
 /** S2-3: элемент и ответ `sync_push` (0047). */
@@ -191,6 +194,7 @@ export class InMemoryPostgres {
       'ai_summaries',
       'ai_embeddings',
       'local_store_records',
+      'local_store_deletions',
     ];
     for (const t of tableNames) {
       this.tables.set(t, []);
@@ -259,6 +263,28 @@ export class InMemoryPostgres {
     const s = this.stamp();
     row.stamped_at = s;
     row.updated_at = s;
+    // 0052: живая запись с этим ключом — отметка удаления больше не правда.
+    if (row.deleted !== true) this.clearStoreDeletion(row);
+  }
+
+  private clearStoreDeletion(row: PostgresRow): void {
+    const base = String(row.key).split('#')[0];
+    this.tables.set('local_store_deletions', (this.tables.get('local_store_deletions') ?? [])
+      .filter(d => !(d.user_id === row.user_id && d.store === row.store && d.key === base)));
+  }
+
+  /** 0052: триггер на удаление строки — отметка, только когда от записи не осталось ничего. */
+  private trackStoreDeletion(old: PostgresRow): void {
+    if (old.store === 'aiDialogues' || old.deleted === true) return;
+    const base = String(old.key).split('#')[0]!;
+    if (base.includes('@')) return;
+    const alive = (this.tables.get('local_store_records') ?? []).some(r => r.user_id === old.user_id && r.store === old.store
+      && (r.key === base || String(r.key).startsWith(`${base}#`)));
+    if (alive) return;
+    const rest = (this.tables.get('local_store_deletions') ?? [])
+      .filter(d => !(d.user_id === old.user_id && d.store === old.store && d.key === base));
+    rest.push({ user_id: old.user_id, store: old.store, key: base, stamped_at: this.stamp() });
+    this.tables.set('local_store_deletions', rest);
   }
 
   /**
@@ -285,6 +311,7 @@ export class InMemoryPostgres {
       store_at: max(mine('local_store_records'), 'stamped_at'),
       sum_at: max(mine('ai_summaries'), 'stamped_at'),
       emb_at: max(mine('ai_embeddings'), 'stamped_at'),
+      del_at: max(mine('local_store_deletions'), 'stamped_at'),
     };
   }
 
@@ -430,6 +457,7 @@ export class InMemoryPostgres {
     }
 
     this.tables.set(table, remaining);
+    if (table === 'local_store_records') for (const row of deleted) this.trackStoreDeletion(row);
     return { data: deleted, error: null };
   }
 

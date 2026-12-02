@@ -171,7 +171,7 @@ export const AICommitmentService = {
     // SYS-5: удаляется версия, которую видели; чужая правка не стирается.
     const seen = await db.get('aiCommitments', id);
     await db.delete('aiCommitments', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiCommitments', id, cloudBaseOf(seen));
+    LocalStoreSyncService.scheduleStoreDelete('aiCommitments', id, cloudBaseOf('aiCommitments', seen));
   },
 
   async deleteAll(): Promise<void> {
@@ -179,7 +179,8 @@ export const AICommitmentService = {
     const all = await db.getAll('aiCommitments');
     await db.clear('aiCommitments');
     for (const c of all) {
-      LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id, cloudBaseOf(c));
+      // «Удалить все» — любая версия.
+      LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id, 'any');
     }
   }
 };

@@ -52,7 +52,7 @@ export const AIPersonaService = {
     // SYS-5: удаляется версия, которую видели; чужая правка не стирается.
     const seen = await db.get('aiPersonas', id);
     await db.delete('aiPersonas', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiPersonas', id, cloudBaseOf(seen));
+    LocalStoreSyncService.scheduleStoreDelete('aiPersonas', id, cloudBaseOf('aiPersonas', seen));
   },
 
   async validate(systemPrompt: string): Promise<{ valid: boolean; reason?: string }> {

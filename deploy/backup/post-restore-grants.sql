@@ -66,6 +66,14 @@ grant execute on function public.sync_head() to authenticated;
 
 -- 0051 (аудит 02.12, C-1): представление админки — только чтение для вошедших.
 revoke insert, update, delete, truncate, references, trigger on public.admin_users_view from authenticated;
+-- 0052 (SYS-5): журнал удалений клиенту только на чтение, триггер — от владельца.
+-- Дамп до 0052 таблицы не содержит — свой страж \if.
+select to_regclass('public.local_store_deletions') is not null as has_store_deletions \gset
+\if :has_store_deletions
+revoke all on public.local_store_deletions from public, anon, authenticated;
+grant select on public.local_store_deletions to authenticated;
+revoke all on function public.track_local_store_deletion() from public, anon, authenticated;
+\endif
 
 -- 0050 (пентест 02.12, M1): у anon нет прав на таблицы public. Свежий образ
 -- Supabase выдаёт их по умолчанию — восстановление без этих строк вернуло бы

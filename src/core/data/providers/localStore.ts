@@ -231,6 +231,32 @@ export async function getLocalStoreStamps(userId: string): Promise<Array<{ store
   });
 }
 
+/**
+ * SYS-5 (0052): журнал удалений ИИ-записей. Строка есть, только пока от записи на
+ * сервере не осталось ничего (её ведёт триггер), — это «удалено», а не догадка по
+ * пустому списку. Отметка серверная, как у записей.
+ */
+export async function getLocalStoreDeletionsSince(userId: string, sinceMs?: number): Promise<Array<{ store: string; key: string; stamped_at: number }>> {
+  const rows = await pageAll((from, to) => {
+    let q = getSupabase()
+      .from('local_store_deletions')
+      .select('store, key, stamped_at, user_id')
+      .eq('user_id', userId);
+    if (sinceMs !== undefined) q = q.gt('stamped_at', new Date(Math.floor(sinceMs)).toISOString());
+    return q.order('store', { ascending: true }).order('key', { ascending: true }).range(from, to);
+  });
+  const out: Array<{ store: string; key: string; stamped_at: number }> = [];
+  for (const r of ownRows(rows as Record<string, unknown>[], userId)) {
+    const stamp = parseStampedAt(r.stamped_at);
+    // Без отметки строка непригодна для курсора — «нет ответа», а не «удалено».
+    if (stamp === undefined || typeof r.store !== 'string' || typeof r.key !== 'string') {
+      throw new Error('local_store_deletions: строка без store/key/stamped_at');
+    }
+    out.push({ store: r.store, key: r.key, stamped_at: stamp });
+  }
+  return out;
+}
+
 export async function getLocalStoreRecords(userId: string, store?: string, sinceMs?: number): Promise<LocalStoreRecordRow[]> {
   const allRows = await pageAll((from, to) => {
     let q = getSupabase()
@@ -287,8 +313,7 @@ export async function deleteLocalStoreRecord(userId: string, store: string, key:
  * SYS-5: удаление записи, которую устройство видело в версии `baseStampedAt`
  * (серверная отметка, как у условной выгрузки). Другая версия в облаке — правка
  * другого устройства, которую это устройство не видело: удаление ей уступает
- * (`conflict`), как выгрузка по S0-1. `null` — устройство облачной версии не видело
- * вовсе: удаляется только то, чего в облаке нет. Нет записи — `deleted` (уже нет).
+ * (`conflict`), как выгрузка по S0-1. Нет записи — `deleted` (уже нет).
  * Запись страницами: версия — наибольшая отметка страниц; проверка и удаление
  * здесь двумя запросами (ponytail: окно в миллисекунды; атомарно — функцией базы,
  * если страничных скаляров станет много).
@@ -297,10 +322,10 @@ export async function deleteLocalStoreRecordIfStamped(
   userId: string,
   store: string,
   key: string,
-  baseStampedAt: number | null,
+  baseStampedAt: number,
 ): Promise<{ result: 'deleted' } | { result: 'conflict'; stampedAt: number | null }> {
   // Решение «чья версия» — по серверным отметкам, часов устройства здесь нет (S0-6).
-  if (baseStampedAt !== null) {
+  {
     const { data, error } = await getSupabase()
       .from('local_store_records')
       .delete()
@@ -321,7 +346,7 @@ export async function deleteLocalStoreRecordIfStamped(
   const pages = await getLocalStoreRecordPages(userId, store, key);
   if (pages.length === 0) return { result: 'deleted' };
   const version = pages.reduce((m, r) => Math.max(m, r.stamped_at ?? 0), 0);
-  if (baseStampedAt === null || version < baseStampedAt || version >= baseStampedAt + 1) return { result: 'conflict', stampedAt: version || null };
+  if (version < baseStampedAt || version >= baseStampedAt + 1) return { result: 'conflict', stampedAt: version || null };
   await deleteLocalStoreRecord(userId, store, key);
   return { result: 'deleted' };
 }

@@ -21,6 +21,7 @@ vi.mock('../../../../core/auth', () => ({ getCurrentUser: () => ({ uid: 'u_n2' }
 vi.mock('../../../../core/data', () => ({
   DataProvider: new Proxy(
     {
+      getLocalStoreDeletionsSince: async () => [],
       getLocalStoreRecords: async (_uid: string, _store?: string, sinceMs?: number) => sinceMs === undefined
         ? cloud.rows
         : cloud.rows.filter(r => typeof r.stamped_at === 'number' && r.stamped_at > sinceMs),

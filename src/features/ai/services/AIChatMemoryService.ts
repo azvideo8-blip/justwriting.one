@@ -447,7 +447,7 @@ export const AIChatMemoryService = {
     // SYS-5: удаляется версия, которую видели; чужая правка этого факта не стирается.
     const seen = await db.get('aiChatMemory', id);
     await db.delete('aiChatMemory', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', id, cloudBaseOf(seen));
+    LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', id, cloudBaseOf('aiChatMemory', seen));
   },
 
   async deleteAll(): Promise<void> {
@@ -455,7 +455,8 @@ export const AIChatMemoryService = {
     const all = await db.getAll('aiChatMemory');
     await db.clear('aiChatMemory');
     for (const m of all) {
-      LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', m.id, cloudBaseOf(m));
+      // «Забыть всё» — любая версия: человек просит забыть всё, а не одну правку.
+      LocalStoreSyncService.scheduleStoreDelete('aiChatMemory', m.id, 'any');
     }
   },
 

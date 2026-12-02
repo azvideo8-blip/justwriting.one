@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * SYS-5: удаление ИИ-записи выбирает режим явно. Удаление, о котором просит человек
  * (факт памяти, обещание, собеседник), несёт версию, которую устройство видело
  * (`cloudBaseOf(…)`): правка другого устройства не стирается вслепую. `'any'` —
- * уборка производных удалённой/скрытой заметки или разговора: любая версия.
+ * уборка производных удалённой/скрытой заметки или разговора и «забыть всё».
  *
  * Ворота: каждый вызов `scheduleStoreDelete` в боевом коде записан здесь с режимом.
  * Новый вызов или смена режима — красный: реши, чьё это удаление, и допиши строку.
@@ -14,8 +14,8 @@ import { join } from 'node:path';
 const EXPECTED: Record<string, { any: number; seen: number }> = {
   'src/core/services/LocalDocumentService.ts': { any: 7, seen: 0 }, // каскад удаления заметки
   'src/core/services/noteDerivativePurge.ts': { any: 3, seen: 0 }, // дайджест, грани, портрет скрытой/удалённой заметки
-  'src/features/ai/services/AIChatMemoryService.ts': { any: 1, seen: 2 }, // delete/deleteAll — человек; deleteByDialogue — уборка
-  'src/features/ai/services/AICommitmentService.ts': { any: 0, seen: 2 }, // delete/deleteAll — человек
+  'src/features/ai/services/AIChatMemoryService.ts': { any: 2, seen: 1 }, // delete — человек; deleteAll («забыть всё»), deleteByDialogue — любая
+  'src/features/ai/services/AICommitmentService.ts': { any: 1, seen: 1 }, // delete — человек; deleteAll — любая
   'src/features/ai/services/AIDialogueService.ts': { any: 4, seen: 0 }, // диалоги — своё надгробие; события диалога
   'src/features/ai/services/AIMonthlyDigestService.ts': { any: 1, seen: 0 }, // месяц со скрытой заметкой
   'src/features/ai/services/AIPersonaService.ts': { any: 0, seen: 1 }, // delete — человек

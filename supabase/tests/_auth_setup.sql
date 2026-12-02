@@ -47,6 +47,8 @@ END $$;
 
 -- Grant usage so SET role works.
 GRANT USAGE ON SCHEMA public TO authenticated;
+-- Как на Supabase: функции с правами вызывающего (sync_head, 0049) зовут auth.uid().
+GRANT USAGE ON SCHEMA auth TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
 -- M1 (пентест 02.12): как на Supabase — anon получает все права на каждую новую

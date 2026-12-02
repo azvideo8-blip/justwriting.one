@@ -58,7 +58,7 @@ async function deleteMemory(dev: Device, uid: string, id: string): Promise<void>
   // SYS-5: как AIChatMemoryService.delete — удаляется версия, которую устройство видело.
   const seen = await db.get(STORE, id);
   await db.delete(STORE, id);
-  managerOf(dev).scheduleStoreDelete(STORE, id, cloudBaseOf(seen));
+  managerOf(dev).scheduleStoreDelete(STORE, id, cloudBaseOf(STORE, seen));
 }
 
 /** Один менеджер на устройство: очередь вкладки ≠ чужая очередь. */
