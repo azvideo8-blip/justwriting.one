@@ -25,9 +25,11 @@ function runGate(sshBody: string): { code: number; out: string } {
 }
 
 describe('M5: ворота журнала миграций при выкатке', () => {
-  it('шаг есть и включён для выкатки клиента', () => {
+  it('шаг есть и включён при любом виде выкатки', () => {
     expect(gate?.run).toBeTruthy();
     expect(gate!.if ?? '').not.toMatch(/\bfalse\b/);
+    // Ревью 0.11.34: служба говорит по той же схеме — шаг идёт и при `what: api`.
+    expect(gate!.if ?? '').not.toMatch(/inputs\.what/);
   });
 
   it('все миграции применены — выкатка идёт', () => {

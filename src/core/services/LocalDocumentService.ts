@@ -255,7 +255,6 @@ export const LocalDocumentService = {
     return LocalDocumentService.cascadeDeleteAIDerivatives(id, targetCloudId, effectiveOwner, skipCloud);
   },
 
-  /** Только локальные сводка, вектор и хронология заметки, чья облачная копия остаётся. */
   /**
    * Корзина этой заметки уже в облаке: `trashedAt` стоит, не помечен «не отправлен», и
    * своих неотправленных задач (кроме удаления) нет. Иначе «не в корзине» в облаке —
@@ -270,6 +269,7 @@ export const LocalDocumentService = {
     return !(await db.getAll('syncQueue')).some(t => !t.id.startsWith('lock_cloud_') && t.type !== 'delete' && keys.has(t.documentId));
   },
 
+  /** Только локальные сводка, вектор и хронология заметки, чья облачная копия остаётся. */
   async dropLocalNoteDerivatives(documentId: string, ownerId?: string): Promise<boolean> {
     let ok = true;
     try {

@@ -187,10 +187,10 @@ jobs:
       # 0044 в репозитории нет). Журнал читает `jw-deploy migrations-applied` —
       # подкоманда ставится владельцем вместе с jw-deploy (sudo install …). Отказ
       # SSH — стоп (set -e); пустой ответ — «не применено ничего», тоже стоп.
-      # Порядок: до выкатки клиента, то есть до переключения трафика.
+      # Порядок: до выкатки клиента и службы, то есть до переключения трафика; при
+      # любом `what` — служба говорит по той же схеме (ревью 0.11.34).
       - name: Ворота журнала миграций (R7Q-031)
         id: migrations_gate
-        if: inputs.what != 'api'
         run: |
           set -euo pipefail
           APPLIED=$($DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy migrations-applied')
