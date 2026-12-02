@@ -56,7 +56,7 @@ vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: { signal?: AbortSignal
 }));
 
 import { handleChat, STREAM_BROKEN_NOTE } from '../chat';
-import { ANSWER_CUT_NOTE, ANSWER_CUT_NOTE_EN } from '../../src/shared/ai/aiPolicy';
+import { ANSWER_CUT_NOTE, ANSWER_CUT_NOTE_EN, CLOSED_REFUNDS_PER_DAY, _resetClosedRefundsForTests } from '../../src/shared/ai/aiPolicy';
 
 afterEach(() => {
   randomSpy?.mockRestore();
@@ -130,6 +130,7 @@ const validBody = {
 
 beforeEach(() => {
   refundDaily.mockClear(); refundBulk.mockClear(); refundGlobal.mockClear(); recordUsage.mockClear();
+  _resetClosedRefundsForTests();
   vi.mocked(fetch).mockClear();
   firstByteAt = null;
   streamController = null;
@@ -476,6 +477,26 @@ describe('3.8 stream disconnect', () => {
     expect(refundDaily).toHaveBeenCalledWith('u_stream', '2026-08-20');
     expect(refundBulk).not.toHaveBeenCalled();
     expect(refundGlobal).toHaveBeenCalledTimes(1);
+  });
+
+  // Аудит 02.12 (M-1): «отправить и оборвать» — возврат не чаще CLOSED_REFUNDS_PER_DAY
+  // раз в сутки. Дальше слот не возвращается, резерв сверяется по оценке входа.
+  // Мутация: убрать проверку лимита в aiPolicy (closedAfterSend) — красный.
+  it('обрыв после отправки сверх суточного лимита возвратов — слот и резерв не возвращаются', async () => {
+    for (let i = 0; i <= CLOSED_REFUNDS_PER_DAY; i++) {
+      sseBody = holdOpen();
+      refundDaily.mockClear(); refundGlobal.mockClear(); recordUsage.mockClear();
+      const req = new FakeReq(plainChatBody);
+      const res = new FakeRes();
+      const sent = vi.mocked(fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+      const done = handleChat(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+      await vi.waitFor(() => expect(vi.mocked(fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(sent), { timeout: 2000 });
+      res.emit('close');
+      await done;
+    }
+    expect(refundDaily).not.toHaveBeenCalled();
+    expect(refundGlobal).not.toHaveBeenCalled();
+    expect(recordUsage).toHaveBeenCalledWith('u_stream', expect.any(Number), 0, expect.objectContaining({ fn: 'chat-stream-abort' }), expect.anything());
   });
 
   // SM-1 (ревью 0.11.32): смоук после выкатки больше не держит возврат в обычной ветке
