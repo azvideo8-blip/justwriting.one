@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.35 — 2026-12-02
+
+- **[RU]** Факт памяти ИИ, обещание или собеседник, удалённые на одном устройстве, исчезают и на других; удаление не стирает правку, сделанную тем временем на другом устройстве.
+- **[EN]** An AI memory fact, commitment or companion deleted on one device now disappears on your other devices too, and a deletion no longer wipes an edit made meanwhile on another device.
+- **[RU]** Заметка, скрытая от ИИ во время «Обновить профиль», не уходит модели до конца прохода, а ответы разговора о скрытой заметке не уходят модели и не становятся выводами.
+- **[EN]** A note hidden from AI while “Refresh profile” runs is no longer sent to the model for the rest of the pass, and the answers of a conversation about a hidden note are no longer sent to the model or saved as takeaways.
+- **[RU]** Усилена защита данных на сервере и при выкатке.
+- **[EN]** Data protection on the server and during deployment has been strengthened.
+- **[RU]** Ссылка в ответе ИИ с длинным хвостом параметров показывается текстом с адресом сайта, а не открывается по нажатию.
+- **[EN]** A link with a long parameter tail in an AI answer is shown as text with the site address instead of opening on tap.
+
 ## 0.11.34 — 2026-12-02
 
 - **[RU]** В чате под приложенной неразобранной заметкой — кнопка «Разобрать сейчас», а в окне «Записано.» — «Сохранить и разобрать»: не нужно идти в «Заметки» ради разбора.

@@ -24,6 +24,17 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.35',
+    date: '2026-12-02',
+    announce: false,
+    items: [
+      fix('Факт памяти ИИ, обещание или собеседник, удалённые на одном устройстве, исчезают и на других; удаление не стирает правку, сделанную тем временем на другом устройстве.', 'An AI memory fact, commitment or companion deleted on one device now disappears on your other devices too, and a deletion no longer wipes an edit made meanwhile on another device.'),
+      fix('Заметка, скрытая от ИИ во время «Обновить профиль», не уходит модели до конца прохода, а ответы разговора о скрытой заметке не уходят модели и не становятся выводами.', 'A note hidden from AI while “Refresh profile” runs is no longer sent to the model for the rest of the pass, and the answers of a conversation about a hidden note are no longer sent to the model or saved as takeaways.'),
+      fix('Усилена защита данных на сервере и при выкатке.', 'Data protection on the server and during deployment has been strengthened.'),
+      better('Ссылка в ответе ИИ с длинным хвостом параметров показывается текстом с адресом сайта, а не открывается по нажатию.', 'A link with a long parameter tail in an AI answer is shown as text with the site address instead of opening on tap.'),
+    ],
+  },
+  {
     version: '0.11.34',
     date: '2026-12-02',
     items: [
