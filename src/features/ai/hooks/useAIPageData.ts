@@ -309,7 +309,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     // Прикрепляет заметку только человек. Автоприкрепление по словам «посмотри…
     // записи» искало по самому корню («запис») и цепляло случайную заметку —
     // в том числе к кнопке «Посмотри в других моих записях» (удалено в 0.9.25).
-    const attaches = [...pendingAttachments];
+    let attaches = [...pendingAttachments];
 
     // Заметка без вопроса: модель не зовём — над полем ввода приложение само
     // спрашивает, что с ней сделать (кнопки «Разобрать» / «Связать…»).
@@ -318,6 +318,19 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     const prevPending = pendingAttachments;
     if (overrideText === undefined) setInputText('');
     setPendingAttachments([]);
+    // Ревью UX-9: вложение могло пролежать в черновике, пока заметку правили, — модели
+    // уходит текущий текст, а не снимок на момент прикладывания. Вставленный текст — как
+    // есть; скрытую или выброшенную заметку prepareAttachment не отдаёт, её отсекает
+    // сборка контекста (hideExcludedNotes), как и прежде; сбой чтения — прежний снимок.
+    attaches = await Promise.all(attaches.map(async a => {
+      if (isPastedAttachmentId(a.documentId)) return a;
+      try {
+        const fresh = await prepareAttachment(a.documentId);
+        return fresh ? { ...a, ...fresh } : a;
+      } catch {
+        return a;
+      }
+    }));
 
     let id: string | null;
     if (attaches.length > 0) {
@@ -356,10 +369,14 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
       }
       await loadDialogues();
     } else {
-      if (overrideText === undefined) setInputText(text);
-      if (prevPending.length > 0) setPendingAttachments(prevPending);
+      // Ревью UX-4: поле живёт во время ответа — набранное за это время не затирается
+      // возвращённой репликой, а встаёт после неё; приложенное за это время — тоже.
+      if (overrideText === undefined) setInputText(cur => (cur.trim() ? `${text}\n\n${cur}` : text));
+      if (prevPending.length > 0) {
+        setPendingAttachments(cur => [...prevPending, ...cur.filter(a => !prevPending.some(p => p.documentId === a.documentId))]);
+      }
     }
-  }, [pendingAttachments, sendMessage, activeDialogueId, setActiveDialogueId, loadDialogues, setInputText, setPendingAttachments]);
+  }, [pendingAttachments, sendMessage, prepareAttachment, activeDialogueId, setActiveDialogueId, loadDialogues, setInputText, setPendingAttachments]);
 
   const [indexingModalOpen, setIndexingModalOpen] = useState(false);
   const pendingSearchActionRef = useRef<(() => Promise<void>) | null>(null);
@@ -409,7 +426,8 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     // UX-4: пауза показана на кнопке; тап по подсказке в паузу кладёт её в поле, а не
     // спорит красной ошибкой.
     if (cooldownLeft > 0) {
-      if (overrideText !== undefined) setInputText(overrideText);
+      // Набранное человеком подсказка не затирает (ревью UX-4).
+      if (overrideText !== undefined) setInputText(cur => (cur.trim() ? cur : overrideText));
       return;
     }
 
@@ -438,7 +456,17 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
   useEffect(() => {
     const ids = pendingAttachments.map(a => a.documentId).filter(id => !isPastedAttachmentId(id));
     let alive = true;
-    (ids.length === 0 ? Promise.resolve(false) : loadAnalysedIds().then(analysed => ids.some(id => !analysed.has(id)))).then(
+    // Ревью UX-1: вложение может нести постоянный номер (uuid, `/ai?doc=`), а разборы
+    // лежат под местным — сверка через строку заметки, иначе разобранная «не разобрана».
+    const unanalysedOf = async (analysed: Set<string>) => {
+      for (const id of ids) {
+        if (analysed.has(id)) continue;
+        const row = await findNoteRow(id);
+        if (!row || !analysed.has(row.id)) return true;
+      }
+      return false;
+    };
+    (ids.length === 0 ? Promise.resolve(false) : loadAnalysedIds().then(unanalysedOf)).then(
       unanalysed => { if (alive) setPendingUnanalysed(unanalysed); },
       (e: unknown) => { reportError(e, { action: 'useAIPageData/pendingUnanalysed' }); if (alive) setPendingUnanalysed(false); },
     );
@@ -456,6 +484,8 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
         // Скрытие читаем заново: заметку могли скрыть уже после того, как её приложили.
         // Нет строки или сбой чтения — не разбираем (analyze сверит скрытие ещё раз, согласие — сервер).
         const row = await findNoteRow(id);
+        // Ревью UX-1: разбор лежит под местным номером — уже разобрана, модель не зовём.
+        if (row && analysed.has(row.id)) continue;
         if (!row || await noteHiddenFromAI(id)) { showToast(t('ai_analyze_now_hidden'), 'error'); break; }
         const res = await NoteAnalysisService.analyze(row.id);
         if (!res.ok) {

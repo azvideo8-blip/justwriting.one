@@ -142,6 +142,21 @@ describe('UX-1: handleAnalyzeAttached', () => {
     expect(result.current.pendingUnanalysed).toBe(true);
   });
 
+  // Ревью UX-1 (02.12): `/ai?doc=<uuid>` прикладывает заметку постоянным номером, разбор
+  // лежит под местным. Раньше она выглядела неразобранной навсегда, и каждый тап звал модель.
+  it('вложение по uuid разобранной заметки — не «не разобрано», модель не зовётся', async () => {
+    await seed('local_ux1d', { uuid: 'uuid-ux1d' });
+    const db = await getLocalDb();
+    await db.put('aiSummaries', { documentId: 'local_ux1d', summary: 'суть', processedAt: 1 } as never);
+    pending.length = 0;
+    pending.push({ documentId: 'uuid-ux1d', title: 'Заметка', content: 'тело' });
+    const { result } = renderHook(() => useAIPageData());
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(result.current.pendingUnanalysed).toBe(false);
+    await act(async () => { await result.current.handleAnalyzeAttached(); });
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
   it('скрытая от ИИ после приложения заметка не разбирается', async () => {
     await seed('local_ux1c');
     const { result } = renderHook(() => useAIPageData());

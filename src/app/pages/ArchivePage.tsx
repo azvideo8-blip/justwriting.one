@@ -92,6 +92,8 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
   const [archiveParams, setArchiveParams] = useSearchParams();
   const unanalysedOnly = archiveParams.get('filter') === 'unanalysed';
   const [analysedMap, setAnalysedMap] = useState<Record<string, boolean> | null>(null);
+  // Ревью UX-6: «ещё читается» и «не прочиталось» — разные состояния; до ответа не пугаем отказом.
+  const [analysedFailed, setAnalysedFailed] = useState(false);
 
   const {
     listState, fetchSessions, sessions, trashedSessions,
@@ -110,8 +112,8 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
     if (!unanalysedOnly) return;
     let alive = true;
     AISummaryService.hasAll().then(
-      m => { if (alive) setAnalysedMap(m); },
-      () => { if (alive) setAnalysedMap(null); },
+      m => { if (alive) { setAnalysedMap(m); setAnalysedFailed(false); } },
+      () => { if (alive) { setAnalysedMap(null); setAnalysedFailed(true); } },
     );
     return () => { alive = false; };
   }, [unanalysedOnly, sessions]);
@@ -482,7 +484,9 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
             ) : (<>
               {unanalysedOnly && (
                 <div data-testid="archive-unanalysed-bar" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-main/70">
-                  <span>{analysedMap ? t('archive_filter_unanalysed', { count: String(viewSessions.length) }) : t('archive_filter_unanalysed_unknown')}</span>
+                  <span>{analysedMap
+                    ? t('archive_filter_unanalysed', { count: String(viewSessions.length) })
+                    : analysedFailed ? t('archive_filter_unanalysed_unknown') : t('archive_filter_unanalysed', { count: '…' })}</span>
                   <button
                     type="button"
                     onClick={() => setArchiveParams(prev => { const next = new URLSearchParams(prev); next.delete('filter'); return next; }, { replace: true })}

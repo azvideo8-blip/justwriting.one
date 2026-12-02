@@ -155,7 +155,12 @@ describe('EX-3: страница ИИ — отказ записи оценки �
     const { result } = renderHook(() => useAIPageData());
     act(() => { result.current.setInputText('вопрос с заметкой'); });
     await act(async () => { await result.current.handleSendMessage(); });
-    expect(attachState.setPending).toHaveBeenLastCalledWith([att]);
+    // Ревью UX-4: возврат — слиянием с приложенным за время ответа, а не заменой.
+    const restore = attachState.setPending.mock.calls.at(-1)?.[0] as unknown;
+    const apply = (cur: unknown[]) => (typeof restore === 'function' ? (restore as (c: unknown[]) => unknown[])(cur) : restore);
+    expect(apply([])).toEqual([att]);
+    const during = { documentId: 'doc_att_2', title: 'Приложена во время ответа', content: 'ещё' };
+    expect(apply([during])).toEqual([att, during]);
   });
 
   it('контроль отправки: ответ получен — поле пустое, вложения не возвращаются', async () => {
