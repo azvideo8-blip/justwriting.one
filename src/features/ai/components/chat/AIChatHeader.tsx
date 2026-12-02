@@ -340,6 +340,7 @@ export function AIChatHeader(props: AIChatHeaderProps) {
                   if (e.key === 'Enter') handleSaveRename();
                   if (e.key === 'Escape') { setIsRenaming(false); }
                 }}
+                data-big-input
                 className="text-[22px] font-bold tracking-tight text-text-main bg-transparent border-b border-brand-soft/40 outline-none px-1 -mx-1 max-w-[300px]"
                 placeholder={t('ai_dialogue_title_placeholder')}
                 aria-label={t('ai_dialogue_title_placeholder')}

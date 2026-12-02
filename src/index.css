@@ -520,6 +520,16 @@ textarea {
   }
 }
 
+/* UX-2: на сенсорных поле ввода мельче 16 px — iPhone приближает страницу при фокусе.
+   Без @layer: бьёт утилиты Tailwind (text-[15px], text-sm), не трогает inline-стиль
+   редактора (кегль — настройка человека). Крупные поля по замыслу (имя собеседника,
+   имя в профиле) — атрибут data-big-input. */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), textarea, select):not([data-big-input]) {
+    font-size: 16px;
+  }
+}
+
 @layer utilities {
   .text-label {
     font-size: 10px;
