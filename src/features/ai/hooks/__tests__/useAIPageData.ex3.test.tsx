@@ -120,7 +120,7 @@ describe('EX-3: страница ИИ — отказ записи оценки �
     await act(async () => { await result.current.handleFeedback('up'); });
     expect(addManual).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenCalledWith('error_generic_action', 'error');
-    expect(showToast).not.toHaveBeenCalledWith('Учту — продолжу в этом стиле', 'success');
+    expect(showToast).not.toHaveBeenCalledWith('ai_feedback_up_ok', 'success');
   });
 
   it('👎: запись памяти отказала — error «Что-то пошло не так», не «Учту»', async () => {
@@ -128,14 +128,14 @@ describe('EX-3: страница ИИ — отказ записи оценки �
     const { result } = renderHook(() => useAIPageData());
     await act(async () => { await result.current.handleFeedback('down'); });
     expect(showToast).toHaveBeenCalledWith('error_generic_action', 'error');
-    expect(showToast).not.toHaveBeenCalledWith('Учту — скорректирую стиль', 'success');
+    expect(showToast).not.toHaveBeenCalledWith('ai_feedback_down_ok', 'success');
   });
 
   it('контроль 👍: запись прошла — успех «Учту», ошибки нет', async () => {
     addManual.mockResolvedValue(true);
     const { result } = renderHook(() => useAIPageData());
     await act(async () => { await result.current.handleFeedback('up'); });
-    expect(showToast).toHaveBeenCalledWith('Учту — продолжу в этом стиле', 'success');
+    expect(showToast).toHaveBeenCalledWith('ai_feedback_up_ok', 'success');
     expect(showToast).not.toHaveBeenCalledWith('error_generic_action', 'error');
   });
 

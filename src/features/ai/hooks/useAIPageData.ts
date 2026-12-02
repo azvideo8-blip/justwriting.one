@@ -40,20 +40,14 @@ import { HYPOTHESIS_ASK_PHRASE } from '../../../shared/ai/hypothesisRule';
 import { chatDraftKey, useChatDraftStore } from '../store/useChatDraftStore';
 
 type ResponseLength = 'short' | 'standard' | 'detailed';
+type StarterSpec = { key: string; params?: Record<string, string> };
 
 const MAX_INPUT_CHARS = 10_000;
 const EMPTY_MESSAGES: readonly never[] = [];
 
-export const CHAT_STARTERS = [
-  'Разобрать мой сегодняшний день',
-  'Помоги копнуть глубже в то, что беспокоит',
-  'Просто хочу выговориться',
-];
-export const CHAT_FOLLOW_UPS = [
-  'Расскажи об этом подробнее',
-  'А что мне с этим делать?',
-  'Помоги увидеть это под другим углом',
-];
+// UX-12: стартовые чипы и подсказки по умолчанию — через i18n (ключи ai_starter_* / ai_followup_*).
+const CHAT_STARTER_KEYS = ['ai_starter_day', 'ai_starter_deeper', 'ai_starter_vent'] as const;
+const CHAT_FOLLOW_UP_KEYS = ['ai_followup_more', 'ai_followup_what_to_do', 'ai_followup_angle'] as const;
 
 export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openInsights?: () => void) {
   const { t } = useLanguage();
@@ -166,21 +160,24 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
   const proactiveShownRef = useRef(false);
 
 
-  const [followUps, setFollowUps] = useState<string[]>(CHAT_FOLLOW_UPS);
+  // null — показываем подсказки по умолчанию на языке интерфейса; иначе — от модели / по темам заметки.
+  const [customFollowUps, setFollowUps] = useState<string[] | null>(null);
   const lastFollowUpKeyRef = useRef('');
-  const [starters, setStarters] = useState<string[]>(CHAT_STARTERS);
+  const [customStarters, setStarters] = useState<StarterSpec[] | null>(null);
+  const followUps = useMemo(() => customFollowUps ?? CHAT_FOLLOW_UP_KEYS.map(k => t(k)), [customFollowUps, t]);
+  const starters = useMemo(() => (customStarters ?? CHAT_STARTER_KEYS.map((key): StarterSpec => ({ key }))).map(s => t(s.key, s.params)), [customStarters, t]);
 
   useEffect(() => {
     void (async () => {
       if (!linkedDocId) {
-        setStarters(CHAT_STARTERS);
+        setStarters(null);
         return;
       }
       try {
         const db = await getLocalDb();
         // HA-3 (дейлик 26.11): тема скрытой от ИИ заметки не предлагается — по клику она ушла бы модели.
         if (await noteHiddenFromAI(linkedDocId)) {
-          setStarters(CHAT_STARTERS);
+          setStarters(null);
           return;
         }
         // DA-4: ссылка может нести постоянный номер, а свод лежит под локальным id строки.
@@ -189,28 +186,28 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
         if (summary && summary.themes?.length) {
           const themes = summary.themes;
           const dynamicStarters = themes.slice(0, 3).map((theme: string) => {
-            const t = theme.toLowerCase();
-            if (t.includes('выгоран') || t.includes('устал') || t.includes('стресс') || t.includes('работ')) {
-              return `Помоги найти причины усталости и выгорания в этой записи`;
+            const lc = theme.toLowerCase();
+            if (lc.includes('выгоран') || lc.includes('устал') || lc.includes('стресс') || lc.includes('работ')) {
+              return { key: 'ai_starter_theme_burnout' };
             }
-            if (t.includes('отношен') || t.includes('семь') || t.includes('друг') || t.includes('любов')) {
-              return `Разбери динамику отношений, описанную в этой заметке`;
+            if (lc.includes('отношен') || lc.includes('семь') || lc.includes('друг') || lc.includes('любов')) {
+              return { key: 'ai_starter_theme_relations' };
             }
-            if (t.includes('творчеств') || t.includes('иде') || t.includes('проект') || t.includes('книг')) {
-              return `Помоги развить творческие идеи из этой записи`;
+            if (lc.includes('творчеств') || lc.includes('иде') || lc.includes('проект') || lc.includes('книг')) {
+              return { key: 'ai_starter_theme_creative' };
             }
-            if (t.includes('страх') || t.includes('тревог') || t.includes('беспокойств')) {
-              return `Помоги разобраться с тревогой и страхами в этом тексте`;
+            if (lc.includes('страх') || lc.includes('тревог') || lc.includes('беспокойств')) {
+              return { key: 'ai_starter_theme_anxiety' };
             }
-            return `Давай обсудим тему «${theme}» из этой заметки`;
+            return { key: 'ai_starter_theme_generic', params: { theme } };
           });
           setStarters(dynamicStarters);
         } else {
-          setStarters(CHAT_STARTERS);
+          setStarters(null);
         }
       } catch (e) {
         console.warn('[useAIPageData] failed to load custom starters:', e);
-        setStarters(CHAT_STARTERS);
+        setStarters(null);
       }
     })();
   }, [linkedDocId]);
@@ -496,7 +493,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
   const handleFeedback = async (value: 'up' | 'down') => {
     if (value === 'up') {
       const saved = await AIChatMemoryService.addManual('preference', 'Пользователю понравился такой ответ (тон/подход) — продолжать в этом духе.', activeDialogueId ?? undefined);
-      if (saved) showToast('Учту — продолжу в этом стиле', 'success');
+      if (saved) showToast(t('ai_feedback_up_ok'), 'success');
       else showToast(t('error_generic_action'), 'error');
     } else {
       const reason = (await promptDialog({
@@ -508,7 +505,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
         ? `Пользователю не нравится в ответе: ${reason}. Скорректировать стиль.`
         : 'Пользователю не понравился такой ответ (тон/подход) — скорректировать стиль.';
       const saved = await AIChatMemoryService.addManual('preference', text, activeDialogueId ?? undefined);
-      if (saved) showToast(reason ? `Учту: меньше «${reason}»` : 'Учту — скорректирую стиль', 'success');
+      if (saved) showToast(reason ? t('ai_feedback_down_reason_ok', { reason }) : t('ai_feedback_down_ok'), 'success');
       else showToast(t('error_generic_action'), 'error');
     }
   };
@@ -646,7 +643,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     if (key === lastFollowUpKeyRef.current) return;
     lastFollowUpKeyRef.current = key;
     if (!lastAssistant) return;
-    if (!fresh) { void Promise.resolve().then(() => setFollowUps(CHAT_FOLLOW_UPS)); return; }
+    if (!fresh) { void Promise.resolve().then(() => setFollowUps(null)); return; }
     // EA-18: служебный запрос подсказок — только если человек их не выключил.
     if (!getChatExtrasEnabled(getCurrentUser()?.uid)) return;
     // Приёмка ai-privacy (security-review, Vuln 3): подсказки шлют модели начало
@@ -662,7 +659,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
       // dialogueCitesHidden и legacyNoteHidden), иначе чужой местный номер = «скрыто».
       return citesHiddenNote(lastAssistant, () => db.getAll('documents'), dlg?.documentUuid ?? dlg?.documentId);
     })().catch(() => true).then(blocked => {
-      if (blocked) { setFollowUps(CHAT_FOLLOW_UPS); return; }
+      if (blocked) { setFollowUps(null); return; }
       void AIService.chat({
         personaId: 'coach',
         callType: 'follow_up',
@@ -677,8 +674,8 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
             }
           } catch { /* fall through to static */ }
         }
-        setFollowUps(CHAT_FOLLOW_UPS);
-      }).catch(() => setFollowUps(CHAT_FOLLOW_UPS));
+        setFollowUps(null);
+      }).catch(() => setFollowUps(null));
     });
   }, [displayMessages, activeDialogue]);
 
