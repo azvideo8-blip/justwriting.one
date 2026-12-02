@@ -11,10 +11,10 @@ import { unwrapDataKeyWithPassword, decryptContent } from '../encrypt';
 const PASSWORD = 'Синтетика-пароль-2026';
 const SALT = new Uint8Array(16).map((_, i) => (i * 11 + 5) & 0xff);
 const PINNED = {
-  auth: '25471013ae1f66257ccb74bf2d65b988b4acad29f82afb1f5af476d895639a81',
-  wrapped600: 'k/QHc7PiN35Qvvj3c9lqFvZ8jEM49jZsp7ixqhCNdbEKHyq6f3RNYg==',
-  wrapped300: 'Svhiv1NlFGY9ooUQk0QOKGUpkhjY6TWwHqfmMPFinrY/mjURR9bEgw==',
-  cipher: 'bxrN3mUA+Dpr8PBMZ2Epnz2hyFOTb+PF04TZRGOKq1PoOVmsAcpLNocAt4imFkhsXdc1m/Y9q6EtZ2ZLK/FiQG9P+8tLKt9akQE7KSMR3lB3oZNLII4W5K+76sto5xjkHYMmWGaffhndA+7A+ukvZAn/DqDWKCU=',
+  auth: '25471013ae1f66257ccb74bf2d65b988b4acad29f82afb1f5af476d895639a81', // gitleaks:allow — синтетика, не секрет
+  wrapped600: 'k/QHc7PiN35Qvvj3c9lqFvZ8jEM49jZsp7ixqhCNdbEKHyq6f3RNYg==', // gitleaks:allow — синтетика, не секрет
+  wrapped300: 'Svhiv1NlFGY9ooUQk0QOKGUpkhjY6TWwHqfmMPFinrY/mjURR9bEgw==', // gitleaks:allow — синтетика, не секрет
+  cipher: 'bxrN3mUA+Dpr8PBMZ2Epnz2hyFOTb+PF04TZRGOKq1PoOVmsAcpLNocAt4imFkhsXdc1m/Y9q6EtZ2ZLK/FiQG9P+8tLKt9akQE7KSMR3lB3oZNLII4W5K+76sto5xjkHYMmWGaffhndA+7A+ukvZAn/DqDWKCU=', // gitleaks:allow — синтетика, не секрет
 };
 const TEXT = 'Синтетическая заметка для закреплённого вектора.';
 
