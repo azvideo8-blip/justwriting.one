@@ -37,6 +37,15 @@ export function insightSources(contents: string[], docs: CaptureDoc[]): string[]
     .map(d => d.uuid ?? d.id);
 }
 
+/** M-2: заметка-тема диалога — источник вывода (uuid, иначе местный номер). */
+export function withTopic(
+  sources: string[],
+  dialogue: { documentId?: string | undefined; documentUuid?: string | undefined } | null | undefined,
+): string[] {
+  const key = dialogue?.documentUuid ?? dialogue?.documentId;
+  return key && !sources.includes(key) ? [...sources, key] : sources;
+}
+
 export async function captureConfirmedInsight(input: {
   uid: string | undefined;
   dialogueId: string;
@@ -48,6 +57,8 @@ export async function captureConfirmedInsight(input: {
   hiddenCiteIds: HiddenNoteIds;
   /** Тот же разбор, что у истории хода (скрытые названия, старые ходы без шапки). */
   parseOpts: AttachedParseOptions;
+  /** M-2: заметка-тема диалога — источник вывода наравне с цитатами. */
+  topic?: { documentId?: string | undefined; documentUuid?: string | undefined } | undefined;
   docs: CaptureDoc[];
   t: (key: string, params?: Record<string, string | number>) => string;
 }): Promise<CaptureOutcome> {
@@ -56,6 +67,8 @@ export async function captureConfirmedInsight(input: {
     // 1. Ответ собеседника есть, не служебная строка и не о скрытой заметке.
     if (!prevAssistant || prevAssistant.type === 'system') return 'none';
     if (prevAssistant.content === HIDDEN_ANSWER_PLACEHOLDER || citesAnyId(prevAssistant.content, hiddenCiteIds)) return 'none';
+    // M-2: тема диалога скрыта — ответ о ней не становится выводом, даже без ссылки.
+    if (parseOpts.topicHidden) return 'none';
     // Прошлая реплика с приложенной скрытой заметкой — тоже не место для вывода.
     if (citesAnyId(prevUser, hiddenCiteIds)) return 'none';
     // Модели и в память — реплика без тела приложенной заметки, как в истории хода.
@@ -79,7 +92,7 @@ export async function captureConfirmedInsight(input: {
     }
     if (quote === null) return 'none';
     // 8. Источники — заметки ответа и приложенные к реплике, по uuid.
-    const sourceDocumentIds = insightSources([prevAssistant.content, prevUser], docs);
+    const sourceDocumentIds = withTopic(insightSources([prevAssistant.content, prevUser], docs), input.topic);
     // 9. Запись с подтверждением репликой.
     const res = await AIChatMemoryService.addConclusion({
       text: quote,

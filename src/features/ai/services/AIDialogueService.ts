@@ -8,7 +8,7 @@ import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { isTombstoned, stampMessage, tombstoneDialogue, withMessageIds } from '../../../core/storage/dialogueMerge';
 import { toApiContent, legacyNoteHidden, citesAnyId, HIDDEN_ANSWER_PLACEHOLDER } from '../utils/aiChatTransport';
-import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
+import { hiddenNoteIdsFromDocs, topicHidden } from '../utils/hiddenNoteIds';
 import { isExcludedFromAI, isPastedAttachmentId } from '../utils/isExcludedFromAI';
 import { AI_WRITTEN_LINE } from '../utils/attachedNoteFormat';
 import { ATTACHED_QUESTION_SEP } from '../../../shared/ai/languageNudge';
@@ -544,6 +544,8 @@ export const AIDialogueService = {
       // AP-2: итог не пересказывает скрытую заметку — ответ с её цитатой
       // уходит в модель заглушкой, как и в истории чата.
       const hiddenIds = hiddenNoteIdsFromDocs(await db.getAll('documents'));
+      // M-2: тема скрыта — итог не строится: о ней говорят и реплики человека.
+      if (topicHidden(dialogue, hiddenIds)) return;
       const { AIService } = await import('./AIService');
       const response = await AIService.chat({
         personaId: 'custom',

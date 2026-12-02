@@ -248,6 +248,8 @@ export interface AttachedParseOptions {
    * заметки, и фильтр приложенной заметки её не видит.
    */
   hiddenCitationIds?: HiddenNoteIds | undefined;
+  /** M-2: заметка-тема диалога скрыта — ответы ассистента уходят заглушкой. */
+  topicHidden?: boolean | undefined;
 }
 
 /**
@@ -423,7 +425,7 @@ export function prepareApiMessages(messages: AIMessage[], opts?: AttachedParseOp
   return pruned.map((m, idx) => {
     // AP-2: ответ с цитатой скрытой/удалённой заметки не уходит модели даже
     // обрезанным: сам текст ответа и есть пересказ скрытого.
-    if (m.role === 'assistant' && citesAnyId(m.content, hiddenIds)) {
+    if (m.role === 'assistant' && (opts?.topicHidden || citesAnyId(m.content, hiddenIds))) {
       return { ...m, content: HIDDEN_ANSWER_PLACEHOLDER };
     }
     if (m.role === 'assistant' && !lastTwoAssistant.has(idx)) {

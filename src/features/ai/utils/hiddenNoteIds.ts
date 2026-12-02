@@ -33,6 +33,20 @@ export function hiddenNoteIdsFromDocs(docs: ReadonlyArray<CitableNoteDoc>): Hidd
   return { has: (id: string) => !visible.has(id), size: 1 };
 }
 
+/**
+ * Аудит 02.12 (M-2): заметка-тема диалога скрыта — ответы о ней не уходят модели и
+ * не становятся выводами, даже без ссылки `[#id]` (модель её не гарантирует). Одно
+ * правило для истории хода, итога диалога, «Сохранить вывод» и вывода по согласию.
+ * Номер — uuid, иначе местный (случай #31); не найден здесь — «скрыто».
+ */
+export function topicHidden(
+  dialogue: { documentId?: string | undefined; documentUuid?: string | undefined } | null | undefined,
+  hidden: HiddenNoteIds,
+): boolean {
+  const key = dialogue?.documentUuid ?? dialogue?.documentId;
+  return !!key && hidden.has(key);
+}
+
 /** Чтение не удалось: «нет ответа» не значит «видно» — скрыто всё. */
 export const ALL_NOTES_HIDDEN: HiddenNoteIds = { has: () => true, size: 1 };
 

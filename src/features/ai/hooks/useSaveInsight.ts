@@ -10,9 +10,9 @@ import { HYPOTHESIS_PERSONAS } from '../../../shared/ai/hypothesisRule';
 import { codeConclusion } from '../../../shared/ai/insightConfirm';
 import { AIService } from '../services/AIService';
 import { AIChatMemoryService } from '../services/AIChatMemoryService';
-import { insightSources } from '../services/insightCapture';
+import { insightSources, withTopic } from '../services/insightCapture';
 import { citesAnyId, HIDDEN_ANSWER_PLACEHOLDER, legacyNoteHidden, toApiContent } from '../utils/aiChatTransport';
-import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
+import { hiddenNoteIdsFromDocs, topicHidden } from '../utils/hiddenNoteIds';
 import { detectRisk } from '../utils/riskDetect';
 import { useServiceAction } from '../../../shared/hooks/useServiceAction';
 import { useToast } from '../../../shared/components/Toast';
@@ -68,6 +68,8 @@ export function useSaveInsight(dialogue: AIDialogue | null, openInsights?: () =>
       const docs = await db.getAll('documents');
       const hidden = hiddenNoteIdsFromDocs(docs);
       if (reply.content === HIDDEN_ANSWER_PLACEHOLDER || citesAnyId(reply.content, hidden)) return 'none' as const;
+      // M-2: ответ о скрытой заметке-теме — даже без ссылки.
+      if (topicHidden(dialogue, hidden)) return 'none' as const;
       if (prevUser && citesAnyId(prevUser.content, hidden)) return 'none' as const;
       const parseOpts = { legacyNoteHidden: await legacyNoteHidden(dialogue, db), hiddenCitationIds: hidden };
       const prevUserApi = prevUser ? toApiContent(prevUser.content, undefined, parseOpts) : '';
@@ -78,7 +80,8 @@ export function useSaveInsight(dialogue: AIDialogue | null, openInsights?: () =>
         quote = picked.quote;
       }
       if (quote === null) return 'none' as const;
-      const sourceDocumentIds = insightSources([reply.content, prevUser?.content ?? ''], docs);
+      // M-2: тема — тоже источник: скроют её позже — вывод не вспоминается.
+      const sourceDocumentIds = withTopic(insightSources([reply.content, prevUser?.content ?? ''], docs), dialogue);
       const res = await AIChatMemoryService.addConclusion({
         text: quote,
         context: prevUserApi,
