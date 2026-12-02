@@ -182,6 +182,8 @@ export function AIPage() {
           clearError={clearError}
           consentRequired={consentRequired}
           onOpenSettings={() => { void navigate('/settings#security'); }}
+          onOpenUnanalysed={() => { void navigate('/archive?filter=unanalysed'); }}
+          lastTurnScope={lastTurnScope}
           convPersonaId={convPersonaId}
           convPersonaName={convPersonaName}
           dialogueDocumentId={activeDialogue?.documentId ?? undefined}

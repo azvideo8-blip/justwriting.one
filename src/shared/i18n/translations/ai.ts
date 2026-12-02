@@ -206,6 +206,11 @@ export const aiTranslations: Translations = {
   ai_stage_timeline: { ru: 'смотрит хронологию', en: 'reviewing timeline' },
   ai_stage_answer: { ru: 'пишет ответ', en: 'writing answer' },
   // UX-11: единственное объявление скринридеру о готовом ответе (скрытая живая область).
+  // UX-6: «видит N из M»: {n} подставляет компонент, {count} — M (склонение «заметки/заметок»).
+  ai_coverage_line_one: { ru: 'Собеседник видит {n} из {count} заметки', en: 'The assistant can see {n} of {count} note' },
+  ai_coverage_line_few: { ru: 'Собеседник видит {n} из {count} заметок', en: 'The assistant can see {n} of {count} notes' },
+  ai_coverage_line_many: { ru: 'Собеседник видит {n} из {count} заметок', en: 'The assistant can see {n} of {count} notes' },
+  ai_coverage_show_unanalysed: { ru: 'Показать неразобранные', en: 'Show unanalysed' },
   ai_answer_ready: { ru: 'Ответ получен', en: 'Answer received' },
   ai_thinking_status: { ru: '{name} {activity}… {seconds}с', en: '{name} {activity}… {seconds}s' },
   ai_composer_crisis_title: {

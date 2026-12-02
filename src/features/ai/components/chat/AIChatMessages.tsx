@@ -18,6 +18,7 @@ import {
 } from '../AIChatPresentational';
 import type { PersonaVisual } from '../../constants/personaVisuals';
 import { useCitationMeta, buildDocIndex, resolveCited, type ChatMessage } from './useCitationMeta';
+import { AICoverageLine } from './AICoverageLine';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import type { ConsentCode } from '../../hooks/useAIChat';
 import { diffPostAgainstNote, postBody } from '../../utils/editorDiff';
@@ -58,6 +59,10 @@ export interface AIChatMessagesProps {
   followUps: string[];
   onSuggestion: (s: string) => void;
   starters: string[];
+  /** UX-6: «Собеседник видит N из M заметок» — ссылка в архив на неразобранные (нет — без ссылки). */
+  onOpenUnanalysed?: (() => void) | undefined;
+  /** Ход шёл по другим записям — под ответом та же строка про разобранные заметки. */
+  lastTurnScope?: 'note' | 'wide' | null | undefined;
   activeDialogueId: string | null;
   activePersonaName: string;
   /** MC-9: «Диалог с …» требует творительного падежа; у самодельных персон
@@ -317,6 +322,8 @@ export function AIChatMessages(props: AIChatMessagesProps) {
     followUps,
     onSuggestion,
     starters,
+    onOpenUnanalysed,
+    lastTurnScope,
     activeDialogueId,
     activePersonaName,
     activePersonaNameInstrumental,
@@ -403,6 +410,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
                   </button>
                 ))}
               </div>
+              <AICoverageLine refreshKey="empty" onOpenUnanalysed={onOpenUnanalysed} />
             </div>
           )}
 
@@ -620,6 +628,9 @@ export function AIChatMessages(props: AIChatMessagesProps) {
                 </button>
               ))}
             </div>
+          )}
+          {!isLoading && streamingMessage === null && !error && lastTurnScope === 'wide' && lastAssistantIdx === displayMessages.length - 1 && displayMessages.length > 0 && (
+            <AICoverageLine refreshKey={displayMessages.length} onOpenUnanalysed={onOpenUnanalysed} />
           )}
           <div ref={messagesEndRef} />
         </div>
