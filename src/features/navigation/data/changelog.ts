@@ -24,6 +24,24 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.34',
+    date: '2026-12-02',
+    items: [
+      added('В чате под приложенной неразобранной заметкой — кнопка «Разобрать сейчас», а в окне «Записано.» — «Сохранить и разобрать»: не нужно идти в «Заметки» ради разбора.', 'Under an attached unanalysed note in the chat there is now “Analyse now”, and the “Saved.” window has “Save and analyse” — no trip to Notes just to analyse.'),
+      added('«Обсудить с ИИ» — в меню заметки, в её просмотре и в читалке: разговор о записи начинается одним нажатием.', '“Discuss with AI” in the note menu, its preview and the reader: a conversation about an entry starts with one tap.'),
+      better('Пока собеседник отвечает, можно писать следующую мысль; пауза между ходами видна на кнопке отправки, а набранное не пропадает, даже если ответ оборвался.', 'While the companion answers you can type your next thought; the pause between turns shows on the send button, and what you typed stays even if the answer breaks off.'),
+      better('Недописанная реплика и приложенные заметки остаются на месте, если сходить в «Заметки» и вернуться (только в памяти вкладки, при выходе стираются).', 'An unfinished message and attached notes stay put if you go to Notes and come back (kept only in the tab’s memory, cleared on sign-out).'),
+      better('На телефоне Enter переносит строку, а отправка — кнопкой; поля ввода больше не увеличивают экран iPhone при нажатии.', 'On a phone Enter starts a new line and the button sends; input fields no longer zoom the iPhone screen when tapped.'),
+      added('В чате видно, сколько заметок видит собеседник («N из M»), со ссылкой на неразобранные в архиве.', 'The chat shows how many notes the companion can see (“N of M”), with a link to the unanalysed ones in the archive.'),
+      added('У собеседников с гипотезами — кнопка «Какие тут могут быть версии?».', 'Companions that offer hypotheses have a “What could be behind this?” button.'),
+      better('«Сохранить вывод» показывает, что именно сохранено, и даёт открыть список выводов.', '“Save takeaway” shows exactly what was saved and lets you open the list of takeaways.'),
+      better('Начало длинного ответа не уезжает вверх, пока он пишется; вернуться к концу — кнопкой «вниз».', 'The start of a long answer no longer scrolls away while it streams; a “down” button takes you to the end.'),
+      a11y('Экранный диктор больше не зачитывает ответ по кускам, а стартовые подсказки и оценки ответа переведены на английский интерфейс.', 'Screen readers no longer read the answer piece by piece, and the starter prompts and answer ratings are translated for the English interface.'),
+      fix('«Удалить навсегда» не удаляет заметку, которую тем временем восстановили на другом устройстве, а без связи с облаком честно отказывает, а не удаляет вслепую.', '“Delete forever” no longer deletes a note that was restored on another device in the meantime, and without a connection to the cloud it says no instead of deleting blindly.'),
+      fix('Собеседник предлагает «или что-то другое?» только к настоящему выбору из двух и проверяет цитаты по полному тексту ваших записей; подсказки по разговору с другого устройства снова появляются.', 'The companion offers “or something else?” only for a real either-or choice and checks quotes against the full text of your entries; suggestions for a conversation from another device show up again.'),
+    ],
+  },
+  {
     version: '0.11.33',
     date: '2026-12-01',
     announce: false,
