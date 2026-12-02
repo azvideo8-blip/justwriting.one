@@ -292,6 +292,8 @@ export async function emptyTrash(
       if (state === 'restored') { restoredIds.push(session.id); continue; }
       if (state === 'unreadable') { failCount++; continue; }
       const res = await deleteArchiveSession(session, userId, { skipActivityLog: true });
+      // Дейлик 02.12 Н-1: облако ответило «восстановили на другом устройстве».
+      if (res.reason === 'restored') { restoredIds.push(session.id); continue; }
       if (!res.applied || res.derivativesOk === false) {
         failCount++;
       } else {
@@ -316,7 +318,7 @@ export async function deleteArchiveSession(
   session: ArchiveSession,
   userId: string,
   opts?: { skipActivityLog?: boolean }
-): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; reason?: 'restored' | 'unreadable' }> {
+): Promise<{ cloudSynced: boolean; derivativesOk: boolean; applied: boolean; reason?: 'restored' | 'unreadable' | 'cloud_unreadable' }> {
   // Дейлик 29.11 (Н-1): «Удалить навсегда» по одной заметке шёл по снимку экрана
   // корзины — заметку, восстановленную тем временем в соседней вкладке или на
   // телефоне (забор приносит её сам), удалял навсегда. Правило — здесь, где сходятся
@@ -337,12 +339,15 @@ export async function deleteArchiveSession(
     } catch { /* намеренно: берём снимок; StorageService повторит поиск и скажет, если не смог */ }
   }
   const result = await StorageService.deleteDocument(userId, localId, cloudId, { fromTrash: Boolean(session.trashedAt) });
+  // Ревью 0.11.32 / дейлик 02.12 Н-1: удаление снято — заметку восстановили на другом
+  // устройстве; она вернётся с облака. Не «удалено»: тот же ответ, что у перечитки
+  // корзины выше. Облако не ответило — «не удалось», не «ещё загружается».
+  if (result.restoredElsewhere) return { cloudSynced: true, derivativesOk: true, applied: false, reason: 'restored' };
+  // Без ответа облака навсегда не удаляем: нельзя знать, не восстановили ли заметку.
+  if (result.cloudUnreadable) return { cloudSynced: false, derivativesOk: true, applied: false, reason: 'cloud_unreadable' };
   if (!result.applied) {
     return result;
   }
-  // Ревью 0.11.32: удаление снято — заметку восстановили на другом устройстве; она
-  // вернётся с облака. Не «удалено»: тот же ответ, что у перечитки корзины выше.
-  if (result.restoredElsewhere) return { cloudSynced: true, derivativesOk: true, applied: false, reason: 'restored' };
   // DY6-5: note.deleted эмитит ядро StorageService.deleteDocument — второй
   // копии сигнала не было бы (подписчики чистят производные один раз).
   if (result.derivativesOk === false) {

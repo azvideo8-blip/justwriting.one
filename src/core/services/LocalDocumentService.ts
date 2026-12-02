@@ -206,6 +206,7 @@ export const LocalDocumentService = {
     // облаке значило бы «наша корзина не доехала», а не «восстановили».
     // Ревью 0.11.32: корзина, помеченная «не отправлена» (вкладка упала до постановки
     // задачи), — тоже не доехавшая.
+    // То же правило, что isTrashInCloud ниже (здесь — внутри транзакции, вызвать нельзя).
     const fromTrash = Boolean(doc?.trashedAt) && !matchingTasks.some(t => t.type !== 'delete')
       && !(doc?.metadataDirtyFields ?? []).includes('trashedAt');
 
@@ -252,6 +253,20 @@ export const LocalDocumentService = {
     // облачных удалений, надгробия разговоров) здесь не идёт.
     if (!cloud?.remove) return LocalDocumentService.dropLocalNoteDerivatives(id, effectiveOwner);
     return LocalDocumentService.cascadeDeleteAIDerivatives(id, targetCloudId, effectiveOwner, skipCloud);
+  },
+
+  /**
+   * Корзина этой заметки уже в облаке: `trashedAt` стоит, не помечен «не отправлен», и
+   * своих неотправленных задач (кроме удаления) нет. Иначе «не в корзине» в облаке —
+   * «наша корзина не доехала», а не «восстановили на другом устройстве». То же
+   * правило ставит `fromTrash` задаче удаления в deleteDocument.
+   */
+  async isTrashInCloud(id: string, ownerId?: string): Promise<boolean> {
+    const db = await getLocalDb(ownerId);
+    const doc = await db.get('documents', id);
+    if (!doc?.trashedAt || (doc.metadataDirtyFields ?? []).includes('trashedAt')) return false;
+    const keys = new Set([id, doc.uuid, doc.linkedCloudId].filter((k): k is string => Boolean(k)));
+    return !(await db.getAll('syncQueue')).some(t => !t.id.startsWith('lock_cloud_') && t.type !== 'delete' && keys.has(t.documentId));
   },
 
   /** Только локальные сводка, вектор и хронология заметки, чья облачная копия остаётся. */

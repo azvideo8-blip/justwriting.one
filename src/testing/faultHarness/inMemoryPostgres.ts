@@ -250,10 +250,42 @@ export class InMemoryPostgres {
    * отметкой сервера. Для `documents` — прежний `updated_at` (0028).
    */
   private applyServerStamp(table: TableName, row: PostgresRow): void {
+    // SYS-2 (02.12): 0049 — та же серверная метка у разборов и векторов.
+    if (table === 'ai_summaries' || table === 'ai_embeddings') {
+      row.stamped_at = this.stamp();
+      return;
+    }
     if (table !== 'local_store_records') return;
     const s = this.stamp();
     row.stamped_at = s;
     row.updated_at = s;
+  }
+
+  /**
+   * SYS-2 (02.12): `sync_head()` из 0049 — отпечаток изменений аккаунта: максимумы
+   * серверных отметок по таблицам (своих строк). Без него стенд всегда получал
+   * «нет ответа», и быстрая полоса шла полным забором — ранний выход по голове
+   * не проверялся вовсе.
+   */
+  public syncHead(userId: string): Record<string, unknown> {
+    const mine = (t: TableName) => (this.tables.get(t) ?? []).filter(r => r.user_id === userId);
+    const max = (rows: PostgresRow[], col: string): string | number | null => {
+      let best: string | number | null = null;
+      for (const r of rows) {
+        const v = r[col] as string | number | null | undefined;
+        if (v === null || v === undefined) continue;
+        if (best === null || String(v).localeCompare(String(best), undefined, { numeric: true }) > 0) best = v;
+      }
+      return best;
+    };
+    return {
+      rev: max(mine('documents'), 'rev'),
+      docs_at: max(mine('documents'), 'updated_at'),
+      ver_at: max(mine('versions'), 'created_at'),
+      store_at: max(mine('local_store_records'), 'stamped_at'),
+      sum_at: max(mine('ai_summaries'), 'stamped_at'),
+      emb_at: max(mine('ai_embeddings'), 'stamped_at'),
+    };
   }
 
   public executeInsert(

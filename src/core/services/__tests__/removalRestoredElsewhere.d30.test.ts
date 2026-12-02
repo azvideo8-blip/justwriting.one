@@ -10,12 +10,16 @@ import 'fake-indexeddb/auto';
 const cloud = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   deleteDocument: vi.fn(),
+  readFails: false,
 }));
 vi.mock('../../data', () => ({
   DataProvider: {
     getUserDocuments: async () => cloud.rows,
     getDocument: async (_u: string, id: string) => cloud.rows.find(r => r.id === id) ?? null,
-    getDocumentsByUuidsWithDeleted: async (_u: string, ids: string[]) => cloud.rows.filter(r => ids.includes(String(r.id))),
+    getDocumentsByUuidsWithDeleted: async (_u: string, ids: string[]) => {
+      if (cloud.readFails) throw new Error('сеть');
+      return cloud.rows.filter(r => ids.includes(String(r.id)));
+    },
     getVersions: async () => [],
     deleteDocument: cloud.deleteDocument,
     updateDocument: vi.fn(async () => undefined),
@@ -32,6 +36,9 @@ import { StorageService } from '../StorageService';
 import { SyncService } from '../SyncService';
 import { setEncryptionEnabled, setProfileLoaded } from '../../crypto/cryptoHelpers';
 import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
+import { DataProvider } from '../../data';
+import { LocalStoreSyncService } from '../LocalStoreSyncService';
+import { LocalDocumentService } from '../LocalDocumentService';
 
 const U = 'u_rs';
 const CLOUD = 'cloud_rs';
@@ -55,8 +62,9 @@ beforeEach(async () => {
   setEncryptionEnabled(U, false);
   localStorage.setItem(STORAGE_KEYS.AUTO_SYNC_ENABLED(U), 'true');
   const db = await getLocalDb(U);
-  for (const s of ['documents', 'versions', 'syncQueue'] as const) await db.clear(s);
+  for (const s of ['documents', 'versions', 'syncQueue', 'aiDialogues', 'aiSummaries'] as const) await db.clear(s);
   cloud.deleteDocument.mockRejectedValue(new Error('503'));
+  cloud.readFails = false;
 });
 
 const deleteTasks = async () => (await (await getLocalDb(U)).getAll('syncQueue')).filter(t => t.type === 'delete');
@@ -154,3 +162,63 @@ describe('подозрение 2: удаление из корзины прот�
   });
 });
 
+// Дейлик 02.12 Н-1 (Important): решение «восстановили на другом устройстве»
+// принималось ПОСЛЕ стирания — разбор, вектор, хронология, разговоры о живой
+// заметке удалялись локально и в облаке. Мутация: убрать предпроверку в
+// deleteDocumentUnlocked → красный.
+describe('Н-1: восстановленная на другом устройстве — не тронута ни на одном шаге', () => {
+  async function seedDialogue() {
+    const db = await getLocalDb(U);
+    await db.put('aiDialogues', { id: 'dlg_rs', title: 'T', personaId: 'coach', personaName: 'К', personaEmoji: '🎯', createdAt: 1, updatedAt: 2, documentId: LOCAL, messages: [{ role: 'user', content: 'вопрос' }] } as never);
+    await db.put('aiSummaries', { documentId: LOCAL, summary: 's', processedAt: 1 } as never);
+  }
+  it('в облаке восстановили — ни строки, ни производных, ни журнала облачных удалений', async () => {
+    await seedLocal(true);
+    await seedDialogue();
+    cloud.rows = [cloudRow({ trashedAt: null })];
+    const res = await StorageService.deleteDocument(U, LOCAL, CLOUD);
+    expect(res).toMatchObject({ applied: false, restoredElsewhere: true });
+    expect(DataProvider.deleteSummary).not.toHaveBeenCalled();
+    expect(DataProvider.deleteEmbedding).not.toHaveBeenCalled();
+    expect(LocalStoreSyncService.scheduleStoreDelete).not.toHaveBeenCalled();
+    const db = await getLocalDb(U);
+    expect(await db.get('documents', LOCAL)).toBeDefined();
+    expect(await db.get('aiSummaries', LOCAL)).toBeDefined();
+    expect((await db.get('aiDialogues', 'dlg_rs') as { deletedAt?: number } | undefined)?.deletedAt).toBeUndefined();
+  });
+
+  // «Нет ответа» ≠ «в корзине». Мутация: на сбое чтения продолжать удаление → красный.
+  it('облако не ответило — навсегда не удаляем, ничего не стёрто', async () => {
+    await seedLocal(true);
+    await seedDialogue();
+    cloud.readFails = true;
+    const res = await StorageService.deleteDocument(U, LOCAL, CLOUD);
+    expect(res).toMatchObject({ applied: false, cloudUnreadable: true });
+    const db = await getLocalDb(U);
+    expect(await db.get('documents', LOCAL)).toBeDefined();
+    expect(await db.get('aiSummaries', LOCAL)).toBeDefined();
+    expect(DataProvider.deleteSummary).not.toHaveBeenCalled();
+  });
+
+  it('КОНТРОЛЬ: в облаке всё ещё корзина — удаление идёт', async () => {
+    await seedLocal(true);
+    cloud.rows = [cloudRow({ trashedAt: day })];
+    cloud.deleteDocument.mockResolvedValue(undefined);
+    const res = await StorageService.deleteDocument(U, LOCAL, CLOUD);
+    expect(res.applied).toBe(true);
+    expect(cloud.deleteDocument).toHaveBeenCalledWith(U, CLOUD);
+  });
+
+  // SYS-1 (02.12): сбой чтения локального состояния — «нет ответа», не «можно удалять».
+  // Мутация: на сбое isTrashInCloud продолжать без стража → красный.
+  it('локальное состояние не прочиталось — навсегда не удаляем', async () => {
+    await seedLocal(true);
+    await seedDialogue();
+    cloud.rows = [cloudRow({ trashedAt: null })];
+    const spy = vi.spyOn(LocalDocumentService, 'isTrashInCloud').mockRejectedValueOnce(new Error('idb'));
+    const res = await StorageService.deleteDocument(U, LOCAL, CLOUD);
+    expect(res).toMatchObject({ applied: false, cloudUnreadable: true });
+    expect(await (await getLocalDb(U)).get('documents', LOCAL)).toBeDefined();
+    spy.mockRestore();
+  });
+});

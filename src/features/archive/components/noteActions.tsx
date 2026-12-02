@@ -1,4 +1,4 @@
-import { Cloud, Copy, ExternalLink, EyeOff, HardDrive, Pencil, PenLine, Sparkles, Tag, Trash2, type LucideIcon } from 'lucide-react';
+import { Cloud, Copy, ExternalLink, EyeOff, HardDrive, MessageCircle, Pencil, PenLine, Sparkles, Tag, Trash2, type LucideIcon } from 'lucide-react';
 import { Label } from '../../../types';
 import { MenuEntry } from '../../../shared/components/Menu';
 import { AIExclusion, NoteStorageActions, StorageDoc } from './useNoteStorageActions';
@@ -14,6 +14,7 @@ export type NoteActionId =
   | 'removeCloud'
   | 'excludeAi'
   | 'analyzeAi'
+  | 'discussAi'
   | 'delete';
 
 /** Группы разделяются в меню; пустая группа не даёт лишнего разделителя. */
@@ -70,6 +71,8 @@ export interface NoteActionsInput {
   /** Пункт «Добавить тег» — только там, где есть инлайн-поле ввода (десктоп, DC-A4). */
   onAddTag?: (() => void) | undefined;
   ai?: NoteAIState | undefined;
+  /** UX-5: «Обсудить с ИИ» — одним шагом в чат с этой заметкой. */
+  onDiscuss?: (() => void) | undefined;
   exclusion?: AIExclusion | undefined;
   onDelete: () => void;
 }
@@ -80,7 +83,7 @@ const isGuest = (userId: string) => !userId || userId.startsWith('guest_');
  *  и лист действий на телефоне. Разойтись по составу, порядку, подписям и
  *  обработчикам они уже не могут. */
 export function buildNoteActions(input: NoteActionsInput): NoteMenuSection[] {
-  const { t, doc, userId, storage, labels, currentLabelId, onLabelChange, onOpen, openLabel, onRename, onCopy, onAddTag, ai, exclusion, onDelete } = input;
+  const { t, doc, userId, storage, labels, currentLabelId, onLabelChange, onOpen, openLabel, onRename, onCopy, onAddTag, ai, onDiscuss, exclusion, onDelete } = input;
 
   const sections: NoteMenuSection[] = [];
   const action = (
@@ -167,6 +170,10 @@ export function buildNoteActions(input: NoteActionsInput): NoteMenuSection[] {
   // сосед «Вернуть в ИИ» и значок в строке.
   if (ai && !ai.loading && exclusion?.excluded !== true) {
     action('analyzeAi', 'storage', ai.processed ? t('ai_note_clear') : t('ai_note_analyze'), Sparkles, ai.onClick);
+  }
+  // UX-5: скрытой от ИИ заметке входа в разговор нет — как и разбору.
+  if (onDiscuss && exclusion?.excluded !== true) {
+    action('discussAi', 'storage', t('ai_note_discuss'), MessageCircle, onDiscuss);
   }
 
   action('delete', 'danger', t('archive_delete'), Trash2, onDelete, { destructive: true });

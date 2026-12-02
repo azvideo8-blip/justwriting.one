@@ -41,6 +41,8 @@ vi.mock('@/shared/i18n', () => ({
 vi.mock('@/core/services/LocalDocumentService', () => ({
   LocalDocumentService: {
     getDocument: vi.fn(async () => ({ id: 'local_d41a', linkedCloudId: 'cloud_d41a' })),
+    // Дейлик 02.12 Н-1: страж удаления спрашивает, доехала ли корзина; живая запись — нет.
+    isTrashInCloud: vi.fn(async () => false),
   },
 }));
 vi.mock('@/core/services/LocalStorageService', () => ({

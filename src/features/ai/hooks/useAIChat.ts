@@ -71,6 +71,8 @@ export interface SendMessageOptions {
 interface UseAIChatReturn {
   dialogue: AIDialogue | null;
   isLoading: boolean;
+  /** UX-4: секунд до конца паузы между запросами (0 — можно слать). */
+  cooldownLeft: number;
   streamingMessage: string | null;
   streamingReasoning: string | null;
   error: string | null;
@@ -98,6 +100,10 @@ const isConsentCode = (msg: string): msg is ConsentCode => (CONSENT_CODES as rea
 // той же реплики даёт тот же отказ. Значит — без callable-повтора (вторая трата
 // квоты), без записи в журнал и без «Попробуй позже».
 const DISALLOWED_PHRASE = 'DISALLOWED_PHRASE';
+const COOLDOWN_KEY = 'jw_ai_cooldown_until';
+function readCooldownUntil(): number {
+  try { return Number(localStorage.getItem(COOLDOWN_KEY) || '0'); } catch { return 0; }
+}
 
 // Нормализка для сравнения цитаты с материалами — в src/shared/ai/quoteGuard.ts:
 // то же правило считает `quote_unquoted` на сервере (MD-2/MD-3), и две реализации
@@ -252,6 +258,13 @@ export function sanitizeCitations(
   return cleaned.trim();
 }
 
+/** К32-2: полный текст записей хода для стража цитат (не больше 20, сбой чтения — без неё). */
+async function loadCitedNoteTexts(ids: readonly string[]): Promise<string[]> {
+  const unique = [...new Set(ids)].slice(0, 20);
+  const texts = await Promise.all(unique.map(id => LocalVersionService.getLatestContent(id).catch(() => null)));
+  return texts.filter((t): t is string => typeof t === 'string' && t.length > 0);
+}
+
 export function useAIChat(dialogueId: string | null, personaId: string, responseLength?: 'short' | 'standard' | 'detailed', reasoning?: boolean): UseAIChatReturn {
   const { language, t } = useLanguage();
   const [dialogue, setDialogue] = useState<AIDialogue | null>(null);
@@ -274,6 +287,29 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
   // so two calls in the same tick both bypass it. sendingRef is checked/set
   // synchronously, preventing concurrent streams and orphaned AbortControllers.
   const sendingRef = useRef(false);
+  // UX-4: пауза между запросами — состояние для кнопки отправки (обратный отсчёт),
+  // а не красная ошибка. Ключ в localStorage — только отметка времени, не текст.
+  const [cooldownUntil, setCooldownUntil] = useState(() => readCooldownUntil());
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+  useEffect(() => {
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+      setCooldownLeft(left);
+      return left;
+    };
+    if (tick() === 0) return;
+    const id = setInterval(() => { if (tick() === 0) clearInterval(id); }, 500);
+    return () => clearInterval(id);
+  }, [cooldownUntil]);
+  const startCooldown = useCallback(() => {
+    const until = Date.now() + 10_000;
+    try { localStorage.setItem(COOLDOWN_KEY, String(until)); } catch { /* ignore */ }
+    setCooldownUntil(until);
+  }, []);
+  const clearCooldown = useCallback(() => {
+    try { localStorage.removeItem(COOLDOWN_KEY); } catch { /* ignore */ }
+    setCooldownUntil(0);
+  }, []);
   // Log unexpected reasoning once per session
   const reasoningMismatchReportedRef = useRef(false);
 
@@ -421,18 +457,18 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
     const isLegacyReasoning = storedLength === 'reasoning' as unknown as 'short' | 'standard' | 'detailed';
     const effectiveReasoning = dialogue?.reasoning ?? reasoning ?? isLegacyReasoning;
 
-    const cooldownUntil = Number(localStorage.getItem('jw_ai_cooldown_until') || '0');
-    if (cooldownUntil > Date.now()) {
-      const remainingSec = Math.ceil((cooldownUntil - Date.now()) / 1000);
+    const cooldownEnd = readCooldownUntil();
+    if (cooldownEnd > Date.now()) {
+      const remainingSec = Math.ceil((cooldownEnd - Date.now()) / 1000);
       sendingRef.current = false;
-      setError(`Слишком частые запросы. Подождите ${remainingSec} сек. перед следующей отправкой.`);
+      setError(t('ai_error_cooldown', { sec: String(remainingSec) }));
       return null;
     }
 
     const inflightUntil = Number(localStorage.getItem('jw_ai_inflight') || '0');
     if (inflightUntil > Date.now()) {
       sendingRef.current = false;
-      setError('Слишком частые запросы. Подождите немного перед следующей отправкой.');
+      setError(t('ai_error_inflight'));
       return null;
     }
 
@@ -732,7 +768,14 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       // ушли модели, плюс реплики человека из этого диалога.
       const humanTurns = apiMessages.filter(m => m.role === 'user').map(m => m.content);
       const quoteInput = { documentContent: searchContext, memoryContext, humanTurns };
-      const materialsText = quoteMaterialsText({ ...quoteInput, strict: false });
+      // К32-2 (журнал хода 01.12: quote_unquoted 2): в широком ходе модель цитирует
+      // запись, которую видела в прошлом ходе этого диалога или другим куском, — поиск
+      // каждый раз отдаёт заметку своим отрывком, и настоящие слова человека теряли
+      // кавычки. Сверяем ещё с полным текстом записей, на которые ход вправе ссылаться
+      // (citeIds: выдача + прошлые ответы; скрытые от ИИ уже отсеяны). Строгий ход —
+      // по-прежнему только приложенная заметка и реплики человека (RA1-8).
+      const citedFullTexts = turnMode === 'note' ? [] : await loadCitedNoteTexts(citeIds.filter(id => !hiddenCiteIds.has(id)));
+      const materialsText = [quoteMaterialsText({ ...quoteInput, strict: false }), ...citedFullTexts].join('\n');
       // RA1-8: в строгом ходе кавычки — только из приложенной заметки и реплик
       // человека. Фон и память — пересказ ИИ; ссылки и названия ниже сверяются
       // с полным набором, как раньше. DY7-7: то же собрание считает сервер.
@@ -856,9 +899,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       }
 
       incrementDailyUsage(effectiveReasoning);
-      try {
-        localStorage.setItem('jw_ai_cooldown_until', String(Date.now() + 10_000));
-      } catch { /* ignore */ }
+      startCooldown();
 
       const wasNew = !dialogueId;
 
@@ -1037,7 +1078,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       }
 
       if (rawMsg === 'ABORTED') {
-        try { localStorage.removeItem('jw_ai_cooldown_until'); } catch { /* ignore */ }
+        clearCooldown();
         // user stopped — no error
         return null;
       }
@@ -1047,7 +1088,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       } else if (rawMsg === 'REASONING_LIMIT') {
         setDailyLimitExhausted(true);
       } else if (rawMsg === 'UPSTREAM' || rawMsg === 'UPSTREAM_ERROR' || rawMsg === 'SERVICE_UNAVAILABLE') {
-        try { localStorage.removeItem('jw_ai_cooldown_until'); } catch { /* ignore */ }
+        clearCooldown();
         void useAiLimitStore.getState().loadLimitFromServer();
       }
 
@@ -1149,5 +1190,5 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
     await sendMessage('', undefined, undefined, query);
   }, [sendMessage]);
 
-  return { dialogue, isLoading: isSending, streamingMessage, streamingReasoning, error, consentRequired, sendMessage, lastTurnScope, prepareAttachment, stop, regenerateLast, triggerForcedSearch, crisisActive, dismissCrisis, clearError };
+  return { dialogue, isLoading: isSending, cooldownLeft, streamingMessage, streamingReasoning, error, consentRequired, sendMessage, lastTurnScope, prepareAttachment, stop, regenerateLast, triggerForcedSearch, crisisActive, dismissCrisis, clearError };
 }

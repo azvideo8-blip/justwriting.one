@@ -195,4 +195,25 @@ describe('быстрая полоса', () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(h.startPoke).toHaveBeenCalledOnce();
   });
+
+  // Дейлик 02.12 Н-3. Мутация: повтор без флага (runFastRef.current?.(true)) → красный.
+  it('медленный проход во время идущего тика — повтор считает удержания', async () => {
+    let release: () => void = () => {};
+    let first = true;
+    h.restoreAi.mockImplementation((_uid: string, opts?: { sinceMs?: number }) => {
+      if (opts?.sinceMs !== undefined && first) {
+        first = false;
+        return new Promise(r => { release = () => r({ skippedLocked: false, sectionFailed: false, failed: 0, maxUpdatedAt: 0 }); });
+      }
+      return Promise.resolve({ skippedLocked: false, sectionFailed: false, failed: 0, maxUpdatedAt: 0 });
+    });
+    renderHook(() => useBackgroundSync());
+    setHidden(true); setHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));      // тик: забор висит
+    await vi.advanceTimersByTimeAsync(5_100);                   // медленный проход упёрся в замок
+    release();
+    await vi.advanceTimersByTimeAsync(50);
+    const last = h.restoreAi.mock.calls.map(c => c[1] as { sinceMs?: number; countHolds?: boolean } | undefined).filter(o => o?.sinceMs !== undefined).at(-1);
+    expect(last?.countHolds).toBe(true);
+  });
 });

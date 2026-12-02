@@ -111,6 +111,18 @@ describe('FEAT-5 Archive Trash Service', () => {
     expect(result).toMatchObject({ applied: false, reason: 'restored' });
   });
 
+  // Дейлик 02.12 Н-1: предпроверка теперь отвечает applied:false — ветка «восстановили»
+  // и «облако не ответило» обязана сработать раньше общего !applied. Мутация: вернуть
+  // проверку !applied выше — красный.
+  it.each([
+    [{ cloudSynced: true, derivativesOk: true, applied: false, restoredElsewhere: true as const }, 'restored'],
+    [{ cloudSynced: false, derivativesOk: true, applied: false, cloudUnreadable: true as const }, 'cloud_unreadable'],
+  ])('предпроверка облака: %o → reason %s', async (res, reason) => {
+    vi.mocked(StorageService.deleteDocument).mockResolvedValueOnce(res);
+    const result = await deleteArchiveSession(makeSession({ id: 's_pre', _isLocal: false, _hasCloudCopy: true, _linkedCloudId: 'c_pre' }), 'u1');
+    expect(result).toMatchObject({ applied: false, reason });
+  });
+
   it('deleteArchiveSession permanently deletes note via StorageService.deleteDocument', async () => {
     const session = makeSession({ id: 's1', _isLocal: true, _hasCloudCopy: true, _linkedCloudId: 'c1' });
     const addActivitySpy = vi.spyOn(useActivityLogStore.getState(), 'addActivity');
@@ -127,6 +139,14 @@ describe('FEAT-5 Archive Trash Service', () => {
     expect(addActivitySpy).toHaveBeenCalledWith('activity_note_deleted', undefined, 'info', 'archive');
 
     unsub();
+  });
+
+  // Дейлик 02.12 Н-1: облако ответило «восстановили» — заметка не ошибка, а восстановленная.
+  // Мутация: снять ветку reason === 'restored' в emptyTrash → красный.
+  it('emptyTrash: восстановленная на другом устройстве — в restoredIds, не в ошибках', async () => {
+    vi.mocked(StorageService.deleteDocument).mockResolvedValueOnce({ cloudSynced: true, derivativesOk: true, applied: false, restoredElsewhere: true });
+    const res = await emptyTrash([makeSession({ id: 's_re' })], 'u1');
+    expect(res).toMatchObject({ successCount: 0, failCount: 0, restoredIds: ['s_re'] });
   });
 
   it('emptyTrash permanently deletes each trashed note and logs count in activity log', async () => {

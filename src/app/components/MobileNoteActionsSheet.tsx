@@ -8,6 +8,7 @@ import { cn } from '../../core/utils/utils';
 import { Button } from '../../shared/components/Button';
 import { IconButton } from '../../shared/components/IconButton';
 import { ModalShell, SECTION_LABEL, SHEET_DIVIDER, SHEET_ROW } from '../../shared/components/ModalShell';
+import { useDiscussNote } from '../../features/archive/hooks/useDiscussNote';
 import { buildNoteActions, type NoteActionId, type NoteActionItem, type NoteLabelsSection } from '../../features/archive/components/noteActions';
 import { splitNoteTitle } from '../../features/archive/components/noteTitle';
 import type { ArchiveSession } from '../../features/archive/types';
@@ -43,7 +44,7 @@ interface MobileNoteActionsSheetProps {
 
 // MF-12: порядок листа на телефоне. Строка «Изменить название» ушла в карандаш
 // у названия, «Скопировать как» — в «Сохранить как…»; на десктопе меню прежнее.
-const ORDER: NoteActionId[] = ['open', 'addTag', 'download', 'upload', 'removeLocal', 'removeCloud', 'excludeAi', 'analyzeAi'];
+const ORDER: NoteActionId[] = ['open', 'addTag', 'download', 'upload', 'removeLocal', 'removeCloud', 'excludeAi', 'analyzeAi', 'discussAi'];
 
 /** Лист действий на телефоне — один и тот же для списка, сетки и читалки.
  *  DC-A3: пункты строит та же `buildNoteActions`, что меню «⋯» на десктопе. */
@@ -83,6 +84,7 @@ function MobileNoteActionsSheetBody({
     ? { excluded: !!session.excludedFromAI, loading: !!aiExclusionLoading, onClick: onAIExclusionClick }
     : undefined;
   const storage = useNoteStorageActions({ doc, userId, onStorageChange, ...(exclusion ? { exclusion } : {}) });
+  const discuss = useDiscussNote(session);
 
   const sections = buildNoteActions({
     t, doc, userId, storage, labels,
@@ -93,6 +95,7 @@ function MobileNoteActionsSheetBody({
     onRename: () => { onRename(); onClose(); },
     ...(onAddTag ? { onAddTag: () => { onAddTag(); onClose(); } } : {}),
     ...(onAIClick ? { ai: { processed: !!aiProcessed, loading: !!aiLoading, onClick: onAIClick } } : {}),
+    ...(discuss ? { onDiscuss: () => { discuss(); onClose(); } } : {}),
     ...(exclusion ? { exclusion } : {}),
     onDelete: () => { onDelete(); onClose(); },
   });

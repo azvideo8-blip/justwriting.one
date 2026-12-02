@@ -120,7 +120,7 @@ describe('EX-3: страница ИИ — отказ записи оценки �
     await act(async () => { await result.current.handleFeedback('up'); });
     expect(addManual).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenCalledWith('error_generic_action', 'error');
-    expect(showToast).not.toHaveBeenCalledWith('Учту — продолжу в этом стиле', 'success');
+    expect(showToast).not.toHaveBeenCalledWith('ai_feedback_up_ok', 'success');
   });
 
   it('👎: запись памяти отказала — error «Что-то пошло не так», не «Учту»', async () => {
@@ -128,14 +128,14 @@ describe('EX-3: страница ИИ — отказ записи оценки �
     const { result } = renderHook(() => useAIPageData());
     await act(async () => { await result.current.handleFeedback('down'); });
     expect(showToast).toHaveBeenCalledWith('error_generic_action', 'error');
-    expect(showToast).not.toHaveBeenCalledWith('Учту — скорректирую стиль', 'success');
+    expect(showToast).not.toHaveBeenCalledWith('ai_feedback_down_ok', 'success');
   });
 
   it('контроль 👍: запись прошла — успех «Учту», ошибки нет', async () => {
     addManual.mockResolvedValue(true);
     const { result } = renderHook(() => useAIPageData());
     await act(async () => { await result.current.handleFeedback('up'); });
-    expect(showToast).toHaveBeenCalledWith('Учту — продолжу в этом стиле', 'success');
+    expect(showToast).toHaveBeenCalledWith('ai_feedback_up_ok', 'success');
     expect(showToast).not.toHaveBeenCalledWith('error_generic_action', 'error');
   });
 
@@ -155,7 +155,12 @@ describe('EX-3: страница ИИ — отказ записи оценки �
     const { result } = renderHook(() => useAIPageData());
     act(() => { result.current.setInputText('вопрос с заметкой'); });
     await act(async () => { await result.current.handleSendMessage(); });
-    expect(attachState.setPending).toHaveBeenLastCalledWith([att]);
+    // Ревью UX-4: возврат — слиянием с приложенным за время ответа, а не заменой.
+    const restore = attachState.setPending.mock.calls.at(-1)?.[0] as unknown;
+    const apply = (cur: unknown[]) => (typeof restore === 'function' ? (restore as (c: unknown[]) => unknown[])(cur) : restore);
+    expect(apply([])).toEqual([att]);
+    const during = { documentId: 'doc_att_2', title: 'Приложена во время ответа', content: 'ещё' };
+    expect(apply([during])).toEqual([att, during]);
   });
 
   it('контроль отправки: ответ получен — поле пустое, вложения не возвращаются', async () => {

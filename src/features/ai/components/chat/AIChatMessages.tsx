@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
-import { Trash2, Paperclip, AlertTriangle, Sparkles } from 'lucide-react';
+import { Trash2, Paperclip, AlertTriangle, Sparkles, ChevronDown } from 'lucide-react';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import type { ArchiveSession } from '../../../../shared/types/common';
 import { Button } from '../../../../shared/components/Button';
@@ -18,6 +18,7 @@ import {
 } from '../AIChatPresentational';
 import type { PersonaVisual } from '../../constants/personaVisuals';
 import { useCitationMeta, buildDocIndex, resolveCited, type ChatMessage } from './useCitationMeta';
+import { AICoverageLine } from './AICoverageLine';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import type { ConsentCode } from '../../hooks/useAIChat';
 import { diffPostAgainstNote, postBody } from '../../utils/editorDiff';
@@ -58,6 +59,13 @@ export interface AIChatMessagesProps {
   followUps: string[];
   onSuggestion: (s: string) => void;
   starters: string[];
+  /** UX-6: «Собеседник видит N из M заметок» — ссылка в архив на неразобранные (нет — без ссылки). */
+  onOpenUnanalysed?: (() => void) | undefined;
+  /** UX-10: кнопка «вниз» — человек ушёл от низа ленты. */
+  showJumpDown?: boolean | undefined;
+  onJumpDown?: (() => void) | undefined;
+  /** Ход шёл по другим записям — под ответом та же строка про разобранные заметки. */
+  lastTurnScope?: 'note' | 'wide' | null | undefined;
   activeDialogueId: string | null;
   activePersonaName: string;
   /** MC-9: «Диалог с …» требует творительного падежа; у самодельных персон
@@ -317,6 +325,10 @@ export function AIChatMessages(props: AIChatMessagesProps) {
     followUps,
     onSuggestion,
     starters,
+    onOpenUnanalysed,
+    lastTurnScope,
+    showJumpDown,
+    onJumpDown,
     activeDialogueId,
     activePersonaName,
     activePersonaNameInstrumental,
@@ -333,6 +345,16 @@ export function AIChatMessages(props: AIChatMessagesProps) {
   const { t } = useLanguage();
 
   const { processCitations, handleCitationClick } = useCitationMeta(displayMessages, streamingMessage, setCitationPreviewSession, onCitationMissing);
+
+  // UX-11: вся лента под aria-live читала каждый кусок потока. Теперь живая область одна и
+  // скрытая: «Ответ получен» один раз, когда ответ дописан (isLoading true → false без ошибки).
+  // Счётчик, а не флаг: повторный ответ меняет текст (неразрывный пробел) и объявляется снова.
+  // Смена состояния при рендере — приём React «производное состояние», не эффект.
+  const [track, setTrack] = useState({ loading: isLoading, answers: 0 });
+  if (track.loading !== isLoading) {
+    const answered = track.loading && !isLoading && !error && displayMessages[displayMessages.length - 1]?.role === 'assistant';
+    setTrack({ loading: isLoading, answers: track.answers + (answered ? 1 : 0) });
+  }
 
   const lastAssistantIdx = (() => {
     for (let i = displayMessages.length - 1; i >= 0; i--) {
@@ -351,7 +373,10 @@ export function AIChatMessages(props: AIChatMessagesProps) {
           списки обязаны ложиться поверх сообщений. Фон-свечение — тоже z-0, но
           раньше в DOM, поэтому остаётся под сообщениями. */}
       <div data-chat-scroll className={cn("relative z-0 flex-1 overflow-y-auto py-7", isMobile ? 'min-h-0 px-5' : "px-6")}>
-        <div className="max-w-[1600px] mx-auto flex flex-col gap-7" aria-live="polite">
+        <div className="max-w-[1600px] mx-auto flex flex-col gap-7">
+          <div role="status" aria-live="polite" className="sr-only" data-testid="ai-answer-status">
+            {track.answers > 0 ? `${t('ai_answer_ready')}${track.answers % 2 === 0 ? '\u00a0' : ''}` : ''}
+          </div>
           {proactiveHint && !activeDialogueId && (
             <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-soft/10 border border-brand-soft/20 text-sm text-brand-soft">
               <Sparkles size={16} className="shrink-0" aria-hidden="true" />
@@ -390,6 +415,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
                   </button>
                 ))}
               </div>
+              <AICoverageLine refreshKey="empty" onOpenUnanalysed={onOpenUnanalysed} />
             </div>
           )}
 
@@ -499,7 +525,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
               const { question, notes } = parseAttachedNotes(msg.content, t('common_untitled'));
 
               return (
-                <div key={i} className="flex flex-col items-end gap-1.5">
+                <div key={i} data-chat-user className="flex flex-col items-end gap-1.5">
                   <div className="max-w-[78%] flex flex-col items-end gap-1.5">
                     {notes.map((note, ni) => (
                       note.body
@@ -522,7 +548,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
 
             if (isAttachment) {
               return (
-                <div key={i} className="flex flex-col items-end gap-1.5">
+                <div key={i} data-chat-user className="flex flex-col items-end gap-1.5">
                   <div className="max-w-[78%] flex flex-col items-end gap-1.5">
                     {isAttachedSummary
                       ? <AttachedSummaryCard content={msg.content} />
@@ -534,7 +560,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
             }
 
             return (
-              <div key={i} className="flex flex-col items-end gap-1.5">
+              <div key={i} data-chat-user className="flex flex-col items-end gap-1.5">
                 <div className="max-w-[78%] px-4 py-3 rounded-2xl rounded-br-md bg-gradient-to-b from-brand-primary/25 to-brand-primary/15 border border-brand-primary/30 text-text-main text-[14.5px] leading-relaxed">
                   {msg.content}
                 </div>
@@ -608,7 +634,25 @@ export function AIChatMessages(props: AIChatMessagesProps) {
               ))}
             </div>
           )}
+          {!isLoading && streamingMessage === null && !error && lastTurnScope === 'wide' && lastAssistantIdx === displayMessages.length - 1 && displayMessages.length > 0 && (
+            <AICoverageLine refreshKey={displayMessages.length} onOpenUnanalysed={onOpenUnanalysed} />
+          )}
           <div ref={messagesEndRef} />
+          {/* UX-10: нулевой высоты и липкий к низу видимой области: кнопка не занимает места в ленте. */}
+          {showJumpDown && onJumpDown && (
+            <div className="sticky bottom-3 z-10 h-0 flex justify-center pointer-events-none">
+              <button
+                type="button"
+                onClick={onJumpDown}
+                aria-label={t('ai_scroll_down_aria')}
+                data-testid="ai-jump-down"
+                className={cn('pointer-events-auto -translate-y-full inline-flex items-center gap-1.5 rounded-full bg-surface-card border border-border-subtle px-3 text-xs text-text-main/80 shadow-md hover:border-brand-soft/40', isMobile ? 'min-h-11' : 'py-1.5')}
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+                {t('ai_scroll_down')}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>

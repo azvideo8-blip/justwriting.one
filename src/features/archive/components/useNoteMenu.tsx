@@ -4,6 +4,7 @@ import type { Label } from '../../../types';
 import { useNoteStorageActions, type StorageDoc } from './useNoteStorageActions';
 import { buildNoteActions, sectionsToMenuEntries, type NoteAIState } from './noteActions';
 import type { MenuAnchor } from '../../../shared/components/Menu';
+import { useDiscussNote } from '../hooks/useDiscussNote';
 
 /** Строка и карточка заметки показывают одно и то же: цветные иконки копий и
  *  разбора плюс меню «⋯» (и контекстное). Всё это собирается здесь, чтобы два
@@ -42,6 +43,7 @@ export function useNoteMenu({
   onAIExclusionClick?: (() => void) | undefined;
 }) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  const discuss = useDiscussNote(session);
 
   const doc: StorageDoc = {
     localId: session._isLocal ? session.id : undefined,
@@ -78,6 +80,7 @@ export function useNoteMenu({
     onRename,
     ...(onAddTag ? { onAddTag } : {}),
     ...(ai ? { ai } : {}),
+    ...(discuss ? { onDiscuss: discuss } : {}),
     ...(exclusion ? { exclusion } : {}),
     onDelete: () => onDelete?.(session),
   }));

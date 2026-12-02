@@ -10,7 +10,7 @@ vi.mock('../LocalStorageService', () => ({
     deleteDocument: vi.fn(async () => true),
   },
 }));
-vi.mock('../CloudSyncService', () => ({ CloudSyncService: { removeCloudCopy: vi.fn(async () => {}) } }));
+vi.mock('../CloudSyncService', () => ({ CloudSyncService: { removeCloudCopy: vi.fn(async () => {}), isRestoredInCloud: vi.fn(async () => false) } }));
 vi.mock('../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
 import { StorageService } from '../StorageService';
@@ -132,6 +132,20 @@ describe('A-2: deleteDocument never deletes outside the document lock', () => {
       cloudId: 'cloud1',
     });
     expect(CloudSyncService.removeCloudCopy).not.toHaveBeenCalled();
+    await lock.release();
+  });
+
+  // SYS-1 (02.12): ветка «замок занят» шла мимо стража «восстановили на другом
+  // устройстве» — производные живой заметки стирались. Мутация: убрать вызов
+  // restoredElsewhereGate в этой ветке → красный.
+  it('past the ceiling: удаление из корзины, а в облаке восстановили — ничего не стирается', async () => {
+    doc.linkedCloudId = 'cloud1';
+    vi.mocked(CloudSyncService.isRestoredInCloud).mockResolvedValueOnce(true);
+    const lock = await holdLiveLock('loc1');
+    const deleting = StorageService.deleteDocument(USER, 'loc1', undefined, { fromTrash: true });
+    await vi.advanceTimersByTimeAsync(LOCK_TTL_MS * 2 + 5_000);
+    await expect(deleting).resolves.toMatchObject({ applied: false, restoredElsewhere: true });
+    expect(LocalStorageService.deleteDocument).not.toHaveBeenCalled();
     await lock.release();
   });
 });

@@ -16,9 +16,8 @@ test.describe('MB-6: подсказка согласия ИИ читается �
     const composer = page.locator('textarea, input[type="text"]').last();
     await composer.waitFor({ state: 'visible', timeout: 30_000 });
     await composer.fill('Что ты помнишь про мою неделю?');
-    // Кнопка «Отправить» на телефоне — иконка без доступного имени (F-17,
-    // отдельная правка), поэтому ход отправляется клавишей ввода.
-    await composer.press('Enter');
+    // UX-3: Enter на телефоне — перенос строки; ход уходит кнопкой.
+    await page.getByRole('button', { name: /Отправить/ }).click();
 
     const hint = page.getByRole('status').filter({ hasText: /разрешите|настройки/i }).last();
     await expect(hint, 'подсказка о согласии не появилась').toBeVisible({ timeout: 20_000 });

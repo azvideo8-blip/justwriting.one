@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { format } from 'date-fns';
-import { Info, MoreHorizontal, X, Lock, Sparkles, Loader2 } from 'lucide-react';
+import { Info, MoreHorizontal, X, Lock, Sparkles, Loader2, MessageCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ArchiveSession } from '../types';
 import { Label } from '../../../types';
@@ -23,6 +23,7 @@ import { readingTimeMinutes } from '../../../shared/utils/readingTime';
 import { isBlankTitle } from '../../../shared/utils/titleUtils';
 import { MobileRenameSheet } from './MobileRenameSheet';
 import { MobileTagSheet } from './MobileTagSheet';
+import { useDiscussNote } from '../hooks/useDiscussNote';
 import { splitNoteTitle } from './noteTitle';
 import { getDateLocale, toDate } from '../../../core/utils/dateUtils';
 import { getCurrentUser } from '../../../core/auth';
@@ -75,6 +76,7 @@ export function MobileNoteReader({
   summaryLoadFailed, onRetrySummary,
 }: MobileNoteReaderProps) {
   const { t, tp, language } = useLanguage();
+  const discuss = useDiscussNote(session);
   // MP-1/Safari: читалка — не окно, поэтому прокрутку страницы за собой не
   // закрывала. На WebKit из-за этого появлялся классический скроллбар, и
   // полноэкранный слой оказывался на 5 px меньше вьюпорта (проверено снимком).
@@ -456,6 +458,17 @@ export function MobileNoteReader({
                     </p>
                     {analyzeError && <p className="text-[14px] text-accent-danger">{analyzeError}</p>}
                   </div>
+                )}
+                {/* UX-5: из читалки — в разговор об этой записи; скрытой от ИИ входа нет. */}
+                {discuss && (
+                  <Button
+                    onClick={discuss}
+                    data-testid="note-discuss-ai"
+                    className="mt-3 min-h-11 gap-2 rounded-xl border border-border-subtle bg-surface-card px-3 text-[15px] text-text-main/70"
+                  >
+                    <MessageCircle size={14} aria-hidden="true" />
+                    {t('ai_note_discuss')}
+                  </Button>
                 )}
               </div>
             </div>

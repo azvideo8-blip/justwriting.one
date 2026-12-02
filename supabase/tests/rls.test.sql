@@ -1841,6 +1841,24 @@ BEGIN
 END $$;
 
 -- ============================================================
+-- M1 (пентест 02.12, 0050): у anon нет прав ни на одну таблицу public — не
+-- только на перечисленные. _auth_setup.sql выдаёт anon права по умолчанию, как
+-- Supabase, поэтому без 0050 проверка красная.
+-- ============================================================
+DO $$
+DECLARE leaked text;
+BEGIN
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO leaked
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')
+     AND (has_table_privilege('anon', c.oid, 'SELECT') OR has_table_privilege('anon', c.oid, 'INSERT')
+       OR has_table_privilege('anon', c.oid, 'UPDATE') OR has_table_privilege('anon', c.oid, 'DELETE'));
+  IF leaked IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL: M1: anon has table privileges on %', leaked;
+  END IF;
+END $$;
+
+-- ============================================================
 -- B-6 (launch-audit 2026-10-21): anon не читает и не пишет клиентские
 -- таблицы. До этого роль anon не проверялась вовсе: политики написаны
 -- под authenticated, а на стенде Supabase anon получает табличные гранты

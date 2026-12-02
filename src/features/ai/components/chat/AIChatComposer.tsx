@@ -19,6 +19,8 @@ export interface AIChatComposerProps {
   setInputText: (v: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   isLoading: boolean;
+  /** UX-4: секунд до конца паузы между запросами; на кнопке отправки вместо «Отправить». */
+  cooldownLeft?: number;
   onStop: () => void;
   onSend: () => void;
   /** MR-2: на телефоне композер стоит над панелью навигации и едет за клавиатурой. */
@@ -26,6 +28,11 @@ export interface AIChatComposerProps {
   pendingAttachments: PendingAttachment[];
   /** Случай #31: среди приложенных есть неразобранная — поиск похожих по ней грубее. */
   attachedUnanalysed?: boolean | undefined;
+  /** UX-7: чип «Какие тут могут быть версии?» — только характерам с гипотезой и не в кризисном ходе. */
+  onAskHypotheses?: (() => void) | undefined;
+  /** UX-1: «Разобрать сейчас» в подсказке про неразобранную заметку; идёт разбор — кнопка занята. */
+  onAnalyzeAttached?: (() => void) | undefined;
+  analysingAttached?: boolean | undefined;
   removePendingAttachment: (idx: number) => void;
   onPasteAsNote: () => void;
   /** Заметка приложена, вопроса нет: «Разобрать» — строгий ход по ней. */
@@ -87,11 +94,15 @@ export function AIChatComposer(props: AIChatComposerProps) {
     setInputText,
     inputRef,
     isLoading,
+    cooldownLeft = 0,
     onStop,
     onSend,
     isMobile,
     pendingAttachments,
     attachedUnanalysed,
+    onAnalyzeAttached,
+    analysingAttached,
+    onAskHypotheses,
     removePendingAttachment,
     onPasteAsNote,
     onAnalyzeNote,
@@ -126,7 +137,8 @@ export function AIChatComposer(props: AIChatComposerProps) {
         date: new Date(single.lastSessionAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }),
       })
     : t('ai_note_what_to_do_plain');
-  const chipClass = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-soft/10 border border-brand-soft/30 text-xs text-brand-soft hover:bg-brand-soft/20 transition-colors';
+  // MR-11: на телефоне цель касания не меньше 44 px (CI UX-ветки 02.12: чип версий был 30 px).
+  const chipClass = `inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-soft/10 border border-brand-soft/30 text-xs text-brand-soft hover:bg-brand-soft/20 transition-colors${isMobile ? ' min-h-11' : ''}`;
 
   const chatUsed = Math.max(0, dailyLimitTotal - dailyLimitRemaining);
   const chatWarning = dailyLimitRemaining > 0 && dailyLimitRemaining <= 2;
@@ -207,7 +219,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
             <button
               type="button"
               onClick={onPasteAsNote}
-              className="mb-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-soft/10 border border-brand-soft/30 text-xs text-brand-soft hover:bg-brand-soft/20 transition-colors"
+              className={`mb-2 ${chipClass}`}
             >
               <Paperclip size={12} />
               {t('ai_composer_paste_as_note')}
@@ -222,10 +234,21 @@ export function AIChatComposer(props: AIChatComposerProps) {
               )}
             </div>
           )}
-          {onLookWider && pendingAttachments.length === 0 && !isLoading && (
-            <button type="button" onClick={onLookWider} className={cn(chipClass, 'mb-2')}>
-              {t('ai_note_look_wider')}
-            </button>
+          {((onLookWider && pendingAttachments.length === 0) || onAskHypotheses) && !isLoading && (
+            // MR-2: на телефоне с открытой клавиатурой (окно ниже 480 px) ряд уступает место
+            // полю: 44-пиксельные чипы (MR-11) выталкивали поле под нижнюю навигацию.
+            <div className={`mb-2 flex flex-wrap gap-1.5${isMobile ? ' [@media(max-height:480px)]:hidden' : ''}`}>
+              {onLookWider && pendingAttachments.length === 0 && (
+                <button type="button" onClick={onLookWider} className={chipClass}>
+                  {t('ai_note_look_wider')}
+                </button>
+              )}
+              {onAskHypotheses && !crisisActive && (
+                <button type="button" onClick={onAskHypotheses} data-testid="ai-ask-hypotheses" className={chipClass}>
+                  {t('ai_ask_hypotheses_chip')}
+                </button>
+              )}
+            </div>
           )}
           {pendingAttachments.length > 0 && (
             <div className={`mb-2 flex flex-wrap ${isMobile ? 'gap-2' : 'gap-1.5'}`}>
@@ -251,7 +274,20 @@ export function AIChatComposer(props: AIChatComposerProps) {
                 <p className="basis-full text-xs text-text-main/50" data-testid="ai-attach-more-hint">{t('ai_attach_more_hint')}</p>
               )}
               {attachedUnanalysed && (
-                <p className="basis-full text-xs text-accent-warning" data-testid="ai-attach-unanalysed-hint">{t('ai_attach_unanalysed_hint')}</p>
+                <p className="basis-full flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-accent-warning" data-testid="ai-attach-unanalysed-hint">
+                  <span>{t('ai_attach_unanalysed_hint')}</span>
+                  {onAnalyzeAttached && (
+                    <button
+                      type="button"
+                      onClick={onAnalyzeAttached}
+                      disabled={analysingAttached === true}
+                      data-testid="ai-analyze-now"
+                      className={`rounded-lg border border-accent-warning/40 px-2.5 font-medium transition-colors hover:bg-accent-warning/10 disabled:opacity-60${isMobile ? ' min-h-11' : ' py-1'}`}
+                    >
+                      {analysingAttached ? t('ai_analyze_now_busy') : t('ai_analyze_now')}
+                    </button>
+                  )}
+                </p>
               )}
             </div>
           )}
@@ -319,9 +355,14 @@ export function AIChatComposer(props: AIChatComposerProps) {
               ref={inputRef}
               value={inputText}
               onChange={e => setInputText(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
+              // UX-3: на экранной клавиатуре Shift+Enter нет — на телефоне Enter даёт
+              // перенос, отправка только кнопкой (случайный «Ввод» тратил запрос).
+              enterKeyHint="enter"
+              onKeyDown={e => { if (!isMobile && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
               placeholder={outOfQuota ? quotaNoticeText : t('ai_write_placeholder')}
-              disabled={isLoading || outOfQuota}
+              // UX-4: поле живёт, пока собеседник отвечает; от двойной отправки
+              // стережёт sendingRef, а кнопка в это время — «Стоп».
+              disabled={outOfQuota}
               rows={1}
               className="flex-1 min-w-0 bg-transparent py-1.5 text-base text-text-main placeholder:text-text-main/40 outline-none disabled:opacity-40 resize-none overflow-y-auto max-h-40"
             />
@@ -341,15 +382,21 @@ export function AIChatComposer(props: AIChatComposerProps) {
             ) : (
               <Button
                 onClick={onSend}
-                disabled={(!inputText.trim() && pendingAttachments.length === 0) || outOfQuota}
-                aria-label={t('ai_send')}
+                disabled={(!inputText.trim() && pendingAttachments.length === 0) || outOfQuota || cooldownLeft > 0}
+                aria-label={cooldownLeft > 0 ? t('ai_send_cooldown_label', { sec: String(cooldownLeft) }) : t('ai_send')}
                 className={cn(
                   "flex items-center gap-2 rounded-xl shrink-0 bg-gradient-to-b from-brand-soft to-brand-primary text-surface-base text-[13.5px] font-semibold shadow-[0_4px_16px_rgba(125,79,209,0.35)] disabled:opacity-40 disabled:shadow-none transition-[color,background-color,box-shadow,opacity] duration-200",
                   isMobile ? "w-11 h-11 justify-center px-0" : "px-3 py-2.5 md:px-4"
                 )}
               >
-                <span className="hidden md:inline">{t('ai_send')}</span>
-                <ArrowRight size={14} />
+                {cooldownLeft > 0 ? (
+                  <span className="tabular-nums" data-testid="ai-send-cooldown">{t('ai_send_cooldown', { sec: String(cooldownLeft) })}</span>
+                ) : (
+                  <>
+                    <span className="hidden md:inline">{t('ai_send')}</span>
+                    <ArrowRight size={14} />
+                  </>
+                )}
               </Button>
             )}
           </div>

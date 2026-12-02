@@ -320,13 +320,17 @@ describe('№2: two devices, one cloud', () => {
           } else if (kind === 'delete_forever') {
             const d = pick(trashed);
             const vs = await db.getAllFromIndex('versions', 'by-document', d.id);
-            for (const v of vs) {
-              deletedTexts.add(v.content);
-              saved.delete(v.content);
+            const res = await StorageService.deleteDocument(uid, d.id, d.linkedCloudId);
+            // Дейлик 02.12 Н-1: без ответа облака (офлайн) и при «восстановили на другом
+            // устройстве» навсегда не удаляется — заметка остаётся в корзине, I3 её не ждёт.
+            if (res.applied) {
+              for (const v of vs) {
+                deletedTexts.add(v.content);
+                saved.delete(v.content);
+              }
+              if (d.uuid) deletedUuids.add(d.uuid);
             }
-            if (d.uuid) deletedUuids.add(d.uuid);
-            await StorageService.deleteDocument(uid, d.id, d.linkedCloudId);
-            log.push(`${dev.name}${offline.get(dev) ? '(off)' : ''} delete_forever [${label.get(d.id)}]`);
+            log.push(`${dev.name}${offline.get(dev) ? '(off)' : ''} delete_forever [${label.get(d.id)}]${res.applied ? '' : ` refused(${res.cloudUnreadable ? 'unreadable' : res.restoredElsewhere ? 'restored' : 'not applied'})`}`);
           } else if (kind === 'sync') {
             await syncRound(uid);
             await assertPullCoversCloud(uid, runner.interceptor.postgres, log);

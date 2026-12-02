@@ -43,6 +43,8 @@ READ ~/Projects/agent-scripts/AGENTS.MD BEFORE ANYTHING (skip if missing).
 - Правка внешнего вида — её e2e-храповик в том же коммите (`rg` класса/текста/testid в `e2e/`).
 - Тяжёлое (vitest, e2e, сборка) — через `nice`: машина общая.
 
+**Правка класса — вместе с воротами (владелец 02.12).** Находка, у которой есть класс («правило X на входе Y»), закрыта, только когда в том же коммите лежат ворота по исходнику: тест, который перечисляет **все** входы правила и краснеет на новом входе без защиты (образцы — `src/test/searchFailureRead.test.ts`, `dialogueTopicKey.test.ts`, `mobileTagInputFont.test.ts`, `destructiveDeleteGate.test.ts`). «Прошёл по соседям руками» — не закрыто: за три дня (30.11–02.12) правка трижды дошла до двух входов из трёх.
+
 **Классы багов, которые уже были** — `CLAUDE.md` §5 (список для ревью). Главные: сбой чтения принят за «пусто/нет» (и зеркально на записи); фикс в одном из двух входов, а прод ходит другим; часы устройства в решениях синка (запрещено, гейт `src/test/syncRuleGates.s06.test.ts`); мок с порядком строк не как в базе; смена формата/KDF, запирающая старые данные (тест открывает артефакт прежнего кода).
 
 ## Приватность и 152-ФЗ
@@ -142,6 +144,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## Выпуск — чек-лист
 
 - **Review before the bump:** `/code-review` and `/security-review` over the diff since the previous release commit (`git diff <prev-release>..HEAD`). Every finding is either fixed or recorded as «ложное, потому что …» in the release note/memory.
+- **Дни обхода защищены (владелец 02.12):** в понедельник и четверг выпуска нет — дейлик в эти дни обходит область (режим B); разовые задания аудитору на пн/чт не ставить. Срочный выпуск (потеря данных, приватность) — исключение, с пометкой в выпускном коммите.
 - **Pace (owner 2026-11-04):** the next ordinary release waits until the daily audit has covered the previous one (`Проверенная версия` in `daily-audit/STATE.md`) and its findings are triaged; urgent fixes ship right away.
 - **Правка синка — свип поломок в тот же день:** изменён файл или тест из `scripts/mutations/sync-sweep.json` (поля `file`/`tests`) — `nice npm run sweep:sync` локально до пуша: «не применилось 0, выжило 0». Иначе дрейф якорей копится до недельных ворот (27.11: пять поломок не применялись с 0.11.4). С 0.11.30 тот же свип идёт и в CI ветки, если она меняет файлы синка; локальный прогон — первая проверка, CI — вторая.
 - **Mobile e2e locally before the release push** (owner, 2026-10-18 — standing approval to start Docker for this): `docker ps` first (don't touch foreign or someone else's `jw-stand-*`), `scripts/stand/up.sh` on the alt ports, `scripts/ci/mobile-e2e.sh`, then `scripts/stand/down.sh`. CI is the second check, not the first (one runner, ~56 min a round: the neighbor runner stays unused because that machine is busy with agent work, owner 2026-11-04).

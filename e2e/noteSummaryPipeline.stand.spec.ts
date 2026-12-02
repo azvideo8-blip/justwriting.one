@@ -21,8 +21,8 @@ import { readFileSync } from 'node:fs';
 //   её исчезновения. Пропущенное согласие = нет вектора = вопрос про заметку
 //   без контекста, что выглядит как дефект X-1/X-4;
 // — второй ход: клиент режет отправку сам (`jw_ai_cooldown_until` +10 с и
-//   `jw_ai_inflight`), в этом окне Enter даёт «Слишком частые запросы…» без
-//   запроса. Ждём, пока оба гейта опустятся.
+//   `jw_ai_inflight`), в этом окне (UX-4: на кнопке отсчёт) Enter не шлёт
+//   запрос. Ждём, пока оба гейта опустятся.
 //
 // Что нужно для запуска (кроме `bash scripts/stand/up.sh`):
 //   STAND_AI_STUB_PORT=3105 node scripts/stand/ai-stub.mjs
@@ -209,8 +209,8 @@ async function sendAndCapture(page: Page, text: string): Promise<Record<string, 
     if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/chat') captured.push(req);
   };
   // Отправку режет сам клиент: после хода ставятся `jw_ai_cooldown_until`
-  // (+10 с) и `jw_ai_inflight`, и в этом окне Enter даёт «Слишком частые
-  // запросы…» без запроса. Предыдущий ход ещё не остыл — ждём, а не шлём вникуда.
+  // (+10 с) и `jw_ai_inflight`, и в этом окне (UX-4: на кнопке отсчёт) Enter не
+  // шлёт запрос. Предыдущий ход ещё не остыл — ждём, а не шлём вникуда.
   await expect
     .poll(async () => {
       const now = Date.now();

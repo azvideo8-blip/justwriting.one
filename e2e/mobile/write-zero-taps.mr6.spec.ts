@@ -54,7 +54,7 @@ for (const { w, h } of SIZES) {
       await done.click();
       const dialog = page.getByRole('dialog').last();
       await expect(dialog, 'окно завершения не открылось').toBeVisible({ timeout: 15_000 });
-      await dialog.getByRole('button', { name: /Сохранить/ }).click();
+      await dialog.getByRole('button', { name: /^Сохранить$/ }).click();
       // Окно закрывается в onSuccess — то есть после того, как запись легла.
       // Без этого goto ниже перезагружал страницу через 250 мс после «Сохранить»
       // и обрывал шифрование и запись (CI 0.9.39: «запись не появилась в архиве»).
