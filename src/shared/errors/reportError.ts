@@ -130,7 +130,12 @@ export function reportError(
           : undefined;
     // Журнал читает человек — описание по-русски; исходный английский текст
     // остаётся разработчику в контексте (`raw`).
-    const rawText = safeMessage instanceof Error ? safeMessage.message : typeof safeMessage === 'string' ? safeMessage : '';
+    // Журнал 02.12: supabase-js на обрыве сети отдаёт не Error, а объект
+    // `{ message: 'TypeError: Failed to fetch', … }` — без этого в журнал шёл сырой
+    // английский текст вместо «Нет связи с сервером». Текст объекта — тем же фильтром.
+    const rawText = safeMessage instanceof Error ? safeMessage.message
+      : typeof safeMessage === 'string' ? safeMessage
+      : redactMessage(errorText(safeMessage));
     const ru = rawText ? describeError(rawText, safeContext) : null;
     if (ru) {
       let described: unknown = ru;

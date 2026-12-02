@@ -73,3 +73,17 @@ describe('reportError PII stripping (SEC-2)', () => {
     expect(entries[0]?.level).toBe('info');
   });
 });
+
+// Журнал владельца 02.12: «WARNING restoreAIData_summaries: TypeError: Failed to fetch»
+// — supabase-js отдаёт ошибку сети простым объектом, а не Error, и перевод его не брал.
+// Мутация: вернуть rawText только для Error/строки → красный.
+describe('ошибка-объект supabase-js переводится, как Error', () => {
+  beforeEach(() => useActivityLogStore.getState().clearLog());
+  it('обрыв сети объектом — «Нет связи с сервером», исходник в raw', () => {
+    reportError({ message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' }, { action: 'restoreAIData_summaries' });
+    const e = useActivityLogStore.getState().entries[0]!;
+    expect(JSON.stringify(e)).toContain('Нет связи с сервером');
+    expect(JSON.stringify(e)).toContain('Failed to fetch');
+    expect(e.level).toBe('warning');
+  });
+});
