@@ -10,15 +10,15 @@ describe('CollapsibleSection openOnHash (UX-8)', () => {
   it('адрес с якорем раздела — раздел открыт, хотя по умолчанию закрыт и сохранено «закрыт»', () => {
     localStorage.setItem('sec_x', 'false');
     window.history.replaceState(null, '', '/profile#dialogue-insights');
-    render(<CollapsibleSection title="Выводы" storageKey="sec_x" defaultOpen={false} openOnHash="dialogue-insights"><p>внутри</p></CollapsibleSection>);
-    expect(screen.getByText('внутри')).toBeInTheDocument();
+    render(<CollapsibleSection title="Insights" storageKey="sec_x" defaultOpen={false} openOnHash="dialogue-insights"><p>inside</p></CollapsibleSection>);
+    expect(screen.getByText("inside")).toBeInTheDocument();
   });
   it('без якоря или с чужим — по-прежнему закрыт', () => {
-    const { unmount } = render(<CollapsibleSection title="Выводы" storageKey="sec_y" defaultOpen={false} openOnHash="dialogue-insights"><p>внутри</p></CollapsibleSection>);
-    expect(screen.queryByText('внутри')).toBeNull();
+    const { unmount } = render(<CollapsibleSection title="Insights" storageKey="sec_y" defaultOpen={false} openOnHash="dialogue-insights"><p>inside</p></CollapsibleSection>);
+    expect(screen.queryByText("inside")).toBeNull();
     unmount();
     window.history.replaceState(null, '', '/profile#other');
-    render(<CollapsibleSection title="Выводы" storageKey="sec_y" defaultOpen={false} openOnHash="dialogue-insights"><p>внутри</p></CollapsibleSection>);
-    expect(screen.queryByText('внутри')).toBeNull();
+    render(<CollapsibleSection title="Insights" storageKey="sec_y" defaultOpen={false} openOnHash="dialogue-insights"><p>inside</p></CollapsibleSection>);
+    expect(screen.queryByText("inside")).toBeNull();
   });
 });
