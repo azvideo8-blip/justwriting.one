@@ -59,6 +59,8 @@ export const aiTranslations: Translations = {
   ai_note_discuss: { ru: 'Обсудить с ИИ', en: 'Discuss with AI' },
   ai_note_do_relate: { ru: 'Связать с другими записями', en: 'Relate to other entries' },
   ai_note_look_wider: { ru: 'Посмотреть в других записях', en: 'Look in other entries' },
+  // UX-7: подпись чипа; уходит в ответ каноническая русская фраза (HYPOTHESIS_ASK_PHRASE).
+  ai_ask_hypotheses_chip: { ru: 'Какие тут могут быть версии?', en: 'What could be going on here?' },
   ai_write_placeholder: { ru: 'Написать…', en: 'Write…' },
   ai_send: { ru: 'Отправить', en: 'Send' },
   ai_processing: { ru: 'Обработка…', en: 'Processing…' },

@@ -20,6 +20,7 @@ import { MobileDialogueListSheet } from '../../features/ai/components/chat/Mobil
 import { AIChatMessages } from '../../features/ai/components/chat/AIChatMessages';
 import { AIChatComposer } from '../../features/ai/components/chat/AIChatComposer';
 import { createNoteActions } from '../../features/ai/components/chat/noteActions';
+import { hypothesisChipAllowed } from '../../shared/ai/hypothesisRule';
 import { NoteAnalysisService } from '../../features/ai/services/NoteAnalysisService';
 import { AISummaryService } from '../../features/ai/services/AISummaryService';
 import { findRelatedNotes } from '../../features/ai/utils/relatedNotes';
@@ -53,7 +54,7 @@ export function AIPage() {
     messagesEndRef, fileInputRef, attachMenuRef,
     isLoading, cooldownLeft, streamingMessage, streamingReasoning, error, consentRequired, clearError,
     stop, pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
-    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
+    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
     crisisActive, dismissCrisis,
@@ -230,6 +231,7 @@ export function AIPage() {
           onAnalyzeNote={handleAnalyzeNote}
           onRelateNote={handleRelateNote}
           onLookWider={lastTurnScope === 'note' ? handleLookWider : undefined}
+          onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive) ? handleAskHypotheses : undefined}
           attachMenuOpen={attachMenuOpen}
           setAttachMenuOpen={setAttachMenuOpen}
           attachMenuRef={attachMenuRef}

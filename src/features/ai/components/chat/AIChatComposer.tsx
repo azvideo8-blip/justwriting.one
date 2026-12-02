@@ -28,6 +28,8 @@ export interface AIChatComposerProps {
   pendingAttachments: PendingAttachment[];
   /** Случай #31: среди приложенных есть неразобранная — поиск похожих по ней грубее. */
   attachedUnanalysed?: boolean | undefined;
+  /** UX-7: чип «Какие тут могут быть версии?» — только характерам с гипотезой и не в кризисном ходе. */
+  onAskHypotheses?: (() => void) | undefined;
   /** UX-1: «Разобрать сейчас» в подсказке про неразобранную заметку; идёт разбор — кнопка занята. */
   onAnalyzeAttached?: (() => void) | undefined;
   analysingAttached?: boolean | undefined;
@@ -100,6 +102,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
     attachedUnanalysed,
     onAnalyzeAttached,
     analysingAttached,
+    onAskHypotheses,
     removePendingAttachment,
     onPasteAsNote,
     onAnalyzeNote,
@@ -230,10 +233,19 @@ export function AIChatComposer(props: AIChatComposerProps) {
               )}
             </div>
           )}
-          {onLookWider && pendingAttachments.length === 0 && !isLoading && (
-            <button type="button" onClick={onLookWider} className={cn(chipClass, 'mb-2')}>
-              {t('ai_note_look_wider')}
-            </button>
+          {((onLookWider && pendingAttachments.length === 0) || onAskHypotheses) && !isLoading && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {onLookWider && pendingAttachments.length === 0 && (
+                <button type="button" onClick={onLookWider} className={chipClass}>
+                  {t('ai_note_look_wider')}
+                </button>
+              )}
+              {onAskHypotheses && !crisisActive && (
+                <button type="button" onClick={onAskHypotheses} data-testid="ai-ask-hypotheses" className={chipClass}>
+                  {t('ai_ask_hypotheses_chip')}
+                </button>
+              )}
+            </div>
           )}
           {pendingAttachments.length > 0 && (
             <div className={`mb-2 flex flex-wrap ${isMobile ? 'gap-2' : 'gap-1.5'}`}>

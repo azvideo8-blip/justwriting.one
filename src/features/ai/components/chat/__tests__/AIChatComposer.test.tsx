@@ -229,3 +229,25 @@ describe('AIChatComposer: «Разобрать сейчас» (UX-1)', () => {
     expect(screen.queryByRole('button', { name: /^Разобрать$|^Analyze$/ })).toBeNull();
   });
 });
+
+// UX-7: чип версий — постоянный, пока идёт не ответ и нет кризиса.
+// Мутации: убрать `!crisisActive` у чипа → кризисный тест красный; убрать `!isLoading` → тест ответа красный.
+describe('AIChatComposer: чип версий (UX-7)', () => {
+  it('чип зовёт обработчик', () => {
+    const onAskHypotheses = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} onAskHypotheses={onAskHypotheses} />);
+    fireEvent.click(screen.getByTestId('ai-ask-hypotheses'));
+    expect(onAskHypotheses).toHaveBeenCalledTimes(1);
+  });
+  it('без обработчика чипа нет', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} />);
+    expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
+  });
+  it('пока идёт ответ и в кризисном ходе чипа нет', () => {
+    const { unmount } = renderWithProviders(<AIChatComposer {...defaultProps} isLoading onAskHypotheses={vi.fn()} />);
+    expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
+    unmount();
+    renderWithProviders(<AIChatComposer {...defaultProps} crisisActive onAskHypotheses={vi.fn()} />);
+    expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
+  });
+});

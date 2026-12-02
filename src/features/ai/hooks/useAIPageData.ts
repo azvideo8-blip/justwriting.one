@@ -36,6 +36,7 @@ import { followUpKey } from '../utils/followUpKey';
 import { useChatFollow } from './useChatFollow';
 import { useSaveInsight } from './useSaveInsight';
 import { useChatDraftSync } from './useChatDraftSync';
+import { HYPOTHESIS_ASK_PHRASE } from '../../../shared/ai/hypothesisRule';
 import { chatDraftKey, useChatDraftStore } from '../store/useChatDraftStore';
 
 type ResponseLength = 'short' | 'standard' | 'detailed';
@@ -481,6 +482,8 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   // Кнопки при приложенной заметке и под строгим ответом. «Связать…» и
   // «Посмотреть в других записях» открывают широкий ход (turnScope).
   const handleAnalyzeNote = () => { void handleSendMessage('Разбери эту заметку'); };
+  // UX-7: прямая просьба о версиях — каноническая фраза, как у «Посмотреть в других записях».
+  const handleAskHypotheses = () => { void handleSendMessage(HYPOTHESIS_ASK_PHRASE); };
   const handleRelateNote = () => { void handleSendMessage('Как эта заметка связана с другими моими записями?', { forceWide: true }); };
   // Случай #31 (30.11): кнопка раньше подменяла вопрос последним вопросом
   // человека (R3-049), и ветка «другие записи» (aiChatContext, DLG-Q7) его не
@@ -699,7 +702,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     clearError,
     stop,
     pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
-    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
+    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
     crisisActive, dismissCrisis,
