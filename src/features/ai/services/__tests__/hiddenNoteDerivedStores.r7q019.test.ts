@@ -182,7 +182,7 @@ describe('R7Q-019/R7F-010: производные скрытой или корз
     emitDomainEvent({ type: 'note.trashed', documentId: DOC_HIDDEN });
     await waitUntil(async () => (await db.get('aiTimeline', DOC_HIDDEN)) === undefined);
 
-    expect(del).toHaveBeenCalledWith('aiTimeline', DOC_HIDDEN);
+    expect(del).toHaveBeenCalledWith('aiTimeline', DOC_HIDDEN, 'any');
     _resetDomainEventHandlersForTests();
   });
 });
@@ -291,7 +291,7 @@ describe('AP-3: скрытие чистит грани профиля и пор�
     expect(JSON.stringify(mixed), 'ни пересказа, ни выдержек, ни придуманного названия').not.toContain(FACET_MARKER);
     expect(mixed?.pendingSummary, 'пересказ — заново, по действию человека').toBe(true);
     expect(await db.get('aiMonthlyDigest', '2026-09')).toBeUndefined();
-    expect(del).toHaveBeenCalledWith('aiMonthlyDigest', '2026-09');
+    expect(del).toHaveBeenCalledWith('aiMonthlyDigest', '2026-09', 'any');
     expect(localStorage.getItem('ai_user_portrait')).toBeNull();
     expect(localStorage.getItem('ai_portrait_sections')).toBeNull();
     expect(localStorage.getItem('ai_portrait_sections_guest')).toBeNull();

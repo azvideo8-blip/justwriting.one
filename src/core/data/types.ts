@@ -151,6 +151,8 @@ export interface IDataProvider {
   countLocalStoreRecords(userId: string, stores: readonly string[]): Promise<number>;
   deleteLocalStoreRecord(userId: string, store: string, key: string): Promise<void>;
   deleteLocalStoreExactRecord?(userId: string, store: string, key: string): Promise<void>;
+  /** SYS-5: удаление версии `baseStampedAt`; чужая версия — `conflict`. Необязателен ради тестовых заглушек. */
+  deleteLocalStoreRecordIfStamped?(userId: string, store: string, key: string, baseStampedAt: number | null): Promise<{ result: 'deleted' } | { result: 'conflict'; stampedAt: number | null }>;
   deleteLocalStorePagedRecords?(userId: string, store: string, key: string, keepPages?: number): Promise<void>;
   deleteLocalStoreRecordsByStore(userId: string, store: string): Promise<void>;
   deleteLocalStoreRecordsByStores(userId: string, stores: string[]): Promise<void>;

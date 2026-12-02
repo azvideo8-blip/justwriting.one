@@ -27,7 +27,7 @@ describe('LocalStoreSyncService: cloud deletes survive closing the tab (EA-5)', 
   it('keeps the delete on disk while sync is off and sends it after the tab is reopened', async () => {
     const del = vi.spyOn(DataProvider, 'deleteLocalStoreRecord').mockResolvedValue(undefined);
 
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogues', 'dialog_of_deleted_note');
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogues', 'dialog_of_deleted_note', 'any');
     await LocalStoreSyncService.flushPending(); // синхронизация выключена — ничего не уходит
     expect(del).not.toHaveBeenCalled();
     expect(getPendingStoreDeleteKeys(USER)?.has('aiDialogues:dialog_of_deleted_note')).toBe(true);

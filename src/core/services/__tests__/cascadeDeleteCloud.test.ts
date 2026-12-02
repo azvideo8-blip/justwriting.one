@@ -90,7 +90,7 @@ describe('cascadeDeleteAIDerivatives — облачные копии', () => {
   it('ставит в очередь удаление хроники — она живёт в общем хранилище записей', async () => {
     await LocalDocumentService.cascadeDeleteAIDerivatives('local_1');
 
-    expect(scheduleStoreDelete).toHaveBeenCalledWith('aiTimeline', 'local_1');
+    expect(scheduleStoreDelete).toHaveBeenCalledWith('aiTimeline', 'local_1', 'any');
   });
 
   /**

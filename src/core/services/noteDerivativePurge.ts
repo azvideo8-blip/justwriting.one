@@ -76,7 +76,7 @@ export async function purgeNoteDerivatives(
       const legacyHere = d.noteIds === undefined && hadDerivatives && months.has(d.month);
       if (!byIds && !legacyHere) continue;
       await db.delete('aiMonthlyDigest', d.month);
-      LocalStoreSyncService.scheduleStoreDelete('aiMonthlyDigest', d.month);
+      LocalStoreSyncService.scheduleStoreDelete('aiMonthlyDigest', d.month, 'any');
     }
   } catch (e) {
     result.digestFailed = true;
@@ -111,7 +111,7 @@ export async function purgeNoteDerivatives(
         f.updatedAt = Date.now();
         if (f.noteIds.length === 0 && (!f.dialogueIds || f.dialogueIds.length === 0)) {
           await tx.store.delete(f.id);
-          LocalStoreSyncService.scheduleStoreDelete('aiProfileFacets', f.id);
+          LocalStoreSyncService.scheduleStoreDelete('aiProfileFacets', f.id, 'any');
         } else {
           await tx.store.put(f);
           LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
@@ -143,7 +143,7 @@ export async function purgeNoteDerivatives(
   if (part('portrait') && hadDerivatives && !regenerated) try {
     invalidatePortrait();
     await db.delete('aiPortrait', 'singleton');
-    LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton');
+    LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton', 'any');
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('ai_user_portrait');
       for (const k of Object.keys(localStorage)) {

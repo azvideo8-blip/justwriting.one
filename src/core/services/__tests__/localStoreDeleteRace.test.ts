@@ -53,17 +53,17 @@ describe('R4-075: scheduleStoreDelete wins over an in-flight scheduleStoreSync r
 
   it('a delete landing between the read and resolve survives as a delete', async () => {
     const tab = new LocalStoreSyncManager();
-    tab.scheduleStoreDelete('aiPortrait', 'p1');
+    tab.scheduleStoreDelete('aiPortrait', 'p1', 'any');
     tab.scheduleStoreSync('aiPortrait', 'p1');
     await vi.waitFor(() => expect(resolveGet).not.toBeNull());
     // Синхронное удаление в окне незавершённого чтения.
-    tab.scheduleStoreDelete('aiPortrait', 'p1');
+    tab.scheduleStoreDelete('aiPortrait', 'p1', 'any');
     nextGet = { id: 'p1', portrait: '# x', updatedAt: 1 };
     resolveGet!(nextGet);
     await new Promise(r => setTimeout(r, 0));
 
     // Обязательство «снести в облаке» на диске не тронуто, загрузки нет.
-    expect(readPersistedDeletes()).toEqual([{ uid: USER, store: 'aiPortrait', key: 'p1' }]);
+    expect(readPersistedDeletes()).toEqual([{ uid: USER, store: 'aiPortrait', key: 'p1', base: 'any' }]);
     expect(getPendingStoreUpserts(USER)).toEqual([]);
     expect(pendingOf(tab).get('aiPortrait:p1')?.isDelete).toBe(true);
 
@@ -91,7 +91,7 @@ describe('M-10: a flush inside the read window does not drop the re-created reco
     vi.spyOn(DataProvider, 'getLocalStoreRecord').mockReset().mockResolvedValue(null as never);
     if (DataProvider.deleteLocalStorePagedRecords) vi.spyOn(DataProvider, 'deleteLocalStorePagedRecords').mockReset().mockResolvedValue(undefined as never);
     const tab = new LocalStoreSyncManager();
-    tab.scheduleStoreDelete('aiPortrait', 'p1');
+    tab.scheduleStoreDelete('aiPortrait', 'p1', 'any');
     tab.scheduleStoreSync('aiPortrait', 'p1');
     await vi.waitFor(() => expect(resolveGet).not.toBeNull());
     // Дебаунс сработал внутри окна чтения: удаление уехало, очередь очищена.

@@ -283,6 +283,49 @@ export async function deleteLocalStoreRecord(userId: string, store: string, key:
   }
 }
 
+/**
+ * SYS-5: удаление записи, которую устройство видело в версии `baseStampedAt`
+ * (серверная отметка, как у условной выгрузки). Другая версия в облаке — правка
+ * другого устройства, которую это устройство не видело: удаление ей уступает
+ * (`conflict`), как выгрузка по S0-1. `null` — устройство облачной версии не видело
+ * вовсе: удаляется только то, чего в облаке нет. Нет записи — `deleted` (уже нет).
+ * Запись страницами: версия — наибольшая отметка страниц; проверка и удаление
+ * здесь двумя запросами (ponytail: окно в миллисекунды; атомарно — функцией базы,
+ * если страничных скаляров станет много).
+ */
+export async function deleteLocalStoreRecordIfStamped(
+  userId: string,
+  store: string,
+  key: string,
+  baseStampedAt: number | null,
+): Promise<{ result: 'deleted' } | { result: 'conflict'; stampedAt: number | null }> {
+  // Решение «чья версия» — по серверным отметкам, часов устройства здесь нет (S0-6).
+  if (baseStampedAt !== null) {
+    const { data, error } = await getSupabase()
+      .from('local_store_records')
+      .delete()
+      .eq('user_id', userId)
+      .eq('store', store)
+      .eq('key', key)
+      .gte('stamped_at', new Date(baseStampedAt).toISOString())
+      .lt('stamped_at', new Date(baseStampedAt + 1).toISOString())
+      .select('key');
+    if (error != null) throw error;
+    if (Array.isArray(data) && data.length > 0) {
+      await deleteLocalStoreRecord(userId, store, key);
+      return { result: 'deleted' };
+    }
+  }
+  const row = await getLocalStoreRecord(userId, store, key);
+  if (row) return { result: 'conflict', stampedAt: row.stamped_at ?? null };
+  const pages = await getLocalStoreRecordPages(userId, store, key);
+  if (pages.length === 0) return { result: 'deleted' };
+  const version = pages.reduce((m, r) => Math.max(m, r.stamped_at ?? 0), 0);
+  if (baseStampedAt === null || version < baseStampedAt || version >= baseStampedAt + 1) return { result: 'conflict', stampedAt: version || null };
+  await deleteLocalStoreRecord(userId, store, key);
+  return { result: 'deleted' };
+}
+
 export async function deleteLocalStoreExactRecord(userId: string, store: string, key: string): Promise<void> {
   const { error } = await getSupabase()
     .from('local_store_records')

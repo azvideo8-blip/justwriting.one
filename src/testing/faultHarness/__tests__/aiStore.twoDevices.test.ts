@@ -12,6 +12,7 @@ import {
   MAX_LOCAL_RECORD_BYTES,
   PAGE_SPLIT_THRESHOLD_BYTES,
   _resetReportedForTests,
+  cloudBaseOf,
 } from '../../../core/services/LocalStoreSyncService';
 import { DataProvider } from '../../../core/data';
 import { restoreAIDataFromCloud } from '../../../features/ai/services/AIRestoreService';
@@ -54,8 +55,10 @@ async function putMemory(dev: Device, uid: string, id: string, text: string, at:
 
 async function deleteMemory(dev: Device, uid: string, id: string): Promise<void> {
   const db = await getLocalDb(uid);
+  // SYS-5: как AIChatMemoryService.delete — удаляется версия, которую устройство видело.
+  const seen = await db.get(STORE, id);
   await db.delete(STORE, id);
-  managerOf(dev).scheduleStoreDelete(STORE, id);
+  managerOf(dev).scheduleStoreDelete(STORE, id, cloudBaseOf(seen));
 }
 
 /** Один менеджер на устройство: очередь вкладки ≠ чужая очередь. */

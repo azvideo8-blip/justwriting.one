@@ -358,7 +358,7 @@ describe('SF-1/SF-3: отказ выгрузки не превращает ло�
     // Как делает писатель: локальную копию он сносит сам, в очередь остаётся
     // уйти удаление и снять все три отметки.
     await db.delete('aiPortrait', 'singleton');
-    LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton');
+    LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton', 'any');
     await LocalStoreSyncService.flushPending(true);
     expect(getPendingUpsertKeySet(UID)?.has('aiPortrait:singleton'),
       'локальной копии нет — удерживать её больше нечем').toBe(false);

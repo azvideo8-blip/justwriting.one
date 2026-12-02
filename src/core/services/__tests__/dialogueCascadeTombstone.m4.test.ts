@@ -56,10 +56,10 @@ describe('M-4: каскад удаления заметки оставляет �
     expect(typeof after!.deletedAt).toBe('number');
     expect(after!.messages).toEqual([]);
     expect(scheduleStoreSync).toHaveBeenCalledWith('aiDialogues', 'dlg_9');
-    expect(scheduleStoreDelete, 'диалог удалён в облаке — надгробие туда не доедет').not.toHaveBeenCalledWith('aiDialogues', 'dlg_9');
+    expect(scheduleStoreDelete, 'диалог удалён в облаке — надгробие туда не доедет').not.toHaveBeenCalledWith('aiDialogues', 'dlg_9', expect.anything());
     // Память диалога при этом удаляется по-настоящему.
     expect(await db.get('aiChatMemory', 'mem_9')).toBeUndefined();
-    expect(scheduleStoreDelete).toHaveBeenCalledWith('aiChatMemory', 'mem_9');
+    expect(scheduleStoreDelete).toHaveBeenCalledWith('aiChatMemory', 'mem_9', 'any');
   });
 
   it('живой диалог другой заметки каскадом не задет', async () => {

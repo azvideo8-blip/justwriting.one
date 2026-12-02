@@ -114,13 +114,13 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
     for (const id of ids) {
       if (await db.get('aiTimeline', id)) {
         await db.delete('aiTimeline', id);
-        LocalStoreSyncService.scheduleStoreDelete('aiTimeline', id);
+        LocalStoreSyncService.scheduleStoreDelete('aiTimeline', id, 'any');
       }
     }
     for (const c of await db.getAll('aiCommitments')) {
       if (idSet.has(c.documentId)) {
         await db.delete('aiCommitments', c.id);
-        LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id);
+        LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id, 'any');
       }
     }
     for (const t of await db.getAll('aiThemeLedger')) {
@@ -128,7 +128,7 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
       if (evidence.length === t.evidence.length) continue;
       if (evidence.length === 0) {
         await db.delete('aiThemeLedger', t.id);
-        LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', t.id);
+        LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', t.id, 'any');
       } else {
         await db.put('aiThemeLedger', { ...t, evidence });
         LocalStoreSyncService.scheduleStoreSync('aiThemeLedger', t.id);
@@ -138,7 +138,7 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
       if (entry.sourceDocumentIds.some(id => idSet.has(id))) {
         // Текст записи пересказывает заметку — удаляем запись целиком.
         await db.delete('lifeStory', entry.eventDate);
-        LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate);
+        LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate, 'any');
       }
     }
     for (const raw of await db.getAll('aiBeliefs')) {
@@ -146,7 +146,7 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
       if (!(b.evidence ?? []).some(e => mine(e.id)) && !(b.unitIds ?? []).some(mine)) continue;
       // Сам текст убеждения тоже пересказывает удалённую улику.
       await db.delete('aiBeliefs', b.id);
-      LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', b.id);
+      LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', b.id, 'any');
     }
   } catch (e) {
     reportError(e, { action: 'noteAnalysis_purgeDerivatives' });

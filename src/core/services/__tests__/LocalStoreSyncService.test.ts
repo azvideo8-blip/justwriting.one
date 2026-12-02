@@ -290,7 +290,7 @@ describe('LocalStoreSyncService', () => {
   });
 
   it('handles deletion and removes record from cloud', async () => {
-    LocalStoreSyncService.scheduleStoreDelete('aiPersonas', 'custom_p1');
+    LocalStoreSyncService.scheduleStoreDelete('aiPersonas', 'custom_p1', 'any');
     const res = await LocalStoreSyncService.flushPending();
 
     expect(res.synced).toBe(1);

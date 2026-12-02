@@ -419,7 +419,7 @@ describe('M-5: выгрузка head’ом и сегментами', () => {
 
     switchTo(new Device());
     await (await getLocalDb()).delete('aiDialogues', d.id);
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogues', d.id);
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogues', d.id, 'any');
     await flush();
     expect(cloudKeys(d.id), `после удаления остались строки: ${cloudKeys(d.id).join(', ')}`).toEqual([]);
   });

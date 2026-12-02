@@ -199,7 +199,7 @@ export const AIDialogueService = {
         // S-58: надгробие старше срока снимается — здесь и в облаке.
         if (!isTombstoned(d, now)) {
           await db.delete('aiDialogues', d.id);
-          LocalStoreSyncService.scheduleStoreDelete('aiDialogues', d.id);
+          LocalStoreSyncService.scheduleStoreDelete('aiDialogues', d.id, 'any');
         }
         continue;
       }
@@ -633,7 +633,7 @@ export const AIDialogueService = {
     await tx.objectStore('aiDialogueEvents').delete(id);
     await tx.done;
     LocalStoreSyncService.scheduleStoreSync('aiDialogues', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id);
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id, 'any');
   },
 
   async delete(id: string): Promise<void> {
@@ -663,7 +663,7 @@ export const AIDialogueService = {
     if (existing) await tx.store.put(tombstoneDialogue(existing, Date.now()));
     await tx.done;
     if (existing) LocalStoreSyncService.scheduleStoreSync('aiDialogues', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id);
+    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id, 'any');
   },
 
   /**
@@ -677,7 +677,7 @@ export const AIDialogueService = {
     const empty = !!existing && existing.messages.every(m => m.type === 'system' || m.content.trim() === '');
     if (empty) await tx.store.delete(id);
     await tx.done;
-    if (empty) LocalStoreSyncService.scheduleStoreDelete('aiDialogues', id);
+    if (empty) LocalStoreSyncService.scheduleStoreDelete('aiDialogues', id, 'any');
   },
 
   async cleanupEmpty(excludeId?: string): Promise<number> {

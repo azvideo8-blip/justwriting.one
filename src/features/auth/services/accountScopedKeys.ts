@@ -108,6 +108,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     `bg_pull_seen_cursor_${uid}`,
     // 0049: отпечаток sync_head, увиденный последним чистым быстрым забором
     `sync_head_seen_${uid}`,
+    // SYS-5: заявка «перечитать ИИ-данные с отметки» после уступившего удаления
+    `ai_pull_rewind_${uid}`,
     // DE-2: сколько проходов осиротевший head диалога уже держит курсор забора
     `ai_incomplete_holds_${uid}`,
     // выключатель подсказок и памяти ИИ (EA-18)

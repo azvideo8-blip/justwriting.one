@@ -47,7 +47,7 @@ export const AIMonthlyDigestService = {
   async deleteMonth(month: string): Promise<void> {
     const db = await getLocalDb();
     await db.delete('aiMonthlyDigest', month);
-    LocalStoreSyncService.scheduleStoreDelete('aiMonthlyDigest', month);
+    LocalStoreSyncService.scheduleStoreDelete('aiMonthlyDigest', month, 'any');
   },
 };
 

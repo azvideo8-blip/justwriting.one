@@ -9,8 +9,10 @@ import {
   getPendingStoreDeleteKeys,
   getDeadStoreUpserts,
   _resetReportedForTests,
+  cloudBaseOf,
 } from '../../../core/services/LocalStoreSyncService';
 import { fastPull } from '../../../features/ai/hooks/useBackgroundSync';
+import { peekPullRewind } from '../../../core/sync/pullRewind';
 
 /**
  * SYS-2 (02.12): стенд двух устройств на быструю полосу 0.11.32–0.11.33.
@@ -96,13 +98,88 @@ describe('SYS-2: быстрая полоса на двух устройства�
     await fastPull(uid, true, false);
     expect((await localMemories(uid)).has('m1')).toBe(true);
     activateDevice(A);
+    const seenA = await (await getLocalDb(uid)).get(STORE, 'm1');
     await (await getLocalDb(uid)).delete(STORE, 'm1');
-    mA.scheduleStoreDelete(STORE, 'm1');
+    mA.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(seenA));
     await mA.flushPending();
     expect(cloudLive().has('m1')).toBe(false);
     activateDevice(B);
     await fastPull(uid, true, false);
     expect((await localMemories(uid)).has('m1')).toBe(false);
+  });
+
+  // SYS-5 (часть 1): удаление несёт версию, которую устройство видело. A правит
+  // запись, B её удаляет, не увидев правки: правка A остаётся в облаке, удаление B ей
+  // уступает, и B забирает правку обратно (заявка на перечитку — голова облака не
+  // изменилась). Мутации: слепое удаление → облако теряет правку A; без заявки → B
+  // запись не возвращает.
+  it('SYS-5: удаление уступает правке, которую устройство не видело', async () => {
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    const mB = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('факт');
+    activateDevice(A);
+    await (await getLocalDb(uid)).put(STORE, { ...(await (await getLocalDb(uid)).get(STORE, 'm1'))!, text: 'уточнённый факт', updatedAt: 1_002 });
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    const seenB = await (await getLocalDb(uid)).get(STORE, 'm1');
+    await (await getLocalDb(uid)).delete(STORE, 'm1');
+    mB.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(seenB));
+    await mB.flushPending();
+    expect(cloudLive().get('m1')).toBe('уточнённый факт');
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('уточнённый факт');
+  });
+
+  // Заявка на перечитку нужна, когда забор уже прошёл мимо чужой версии: B держал свою
+  // неотправленную правку (T-8: она не проигрывает), курсор и голова ушли вперёд. После
+  // уступившего удаления голова облака та же — без заявки B запись не вернёт никогда.
+  it('SYS-5: уступившее удаление возвращает запись, мимо которой забор уже прошёл', async () => {
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    const mB = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    // B правит, не отправляя.
+    await (await getLocalDb(uid)).put(STORE, { ...(await (await getLocalDb(uid)).get(STORE, 'm1'))!, text: 'правка B', updatedAt: 1_002 });
+    mB.scheduleStoreSync(STORE, 'm1');
+    activateDevice(A);
+    await (await getLocalDb(uid)).put(STORE, { ...(await (await getLocalDb(uid)).get(STORE, 'm1'))!, text: 'правка A', updatedAt: 1_003 });
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false); // своя правка не проигрывает; курсор и голова — вперёд
+    expect((await localMemories(uid)).get('m1')).toBe('правка B');
+    const seenB = await (await getLocalDb(uid)).get(STORE, 'm1');
+    await (await getLocalDb(uid)).delete(STORE, 'm1');
+    mB.scheduleStoreDelete(STORE, 'm1', cloudBaseOf(seenB));
+    await mB.flushPending();
+    expect(cloudLive().get('m1')).toBe('правка A');
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).get('m1')).toBe('правка A');
   });
 
   it.each(SEEDS)('случайный сценарий, seed %i', async (seed) => {
@@ -144,6 +221,9 @@ describe('SYS-2: быстрая полоса на двух устройства�
       const seen = localStorage.getItem(`sync_head_seen_${uid}`);
       const head = JSON.stringify(runner.interceptor.postgres.syncHead(uid));
       if (seen !== head) return;
+      // SYS-5: удаление уступило чужой версии и попросило перечитать — устройство знает,
+      // что голова не полна; заявка исполняется следующим чистым забором (IC это держит).
+      if (peekPullRewind(uid) !== null) return;
       const local = await localMemories(uid);
       const pendingUp = getPendingUpsertKeySet(uid) ?? new Set<string>();
       const pendingDel = getPendingStoreDeleteKeys(uid) ?? new Set<string>();
@@ -177,8 +257,9 @@ describe('SYS-2: быстрая полоса на двух устройства�
           const existing = [...(await localMemories(uid)).keys()];
           if (existing.length === 0) continue;
           const id = pick(existing);
+          const seen = await (await getLocalDb(uid)).get(STORE, id);
           await (await getLocalDb(uid)).delete(STORE, id);
-          tab.mgr.scheduleStoreDelete(STORE, id);
+          tab.mgr.scheduleStoreDelete(STORE, id, cloudBaseOf(seen));
           deletedBy.set(id, new Set([...(deletedBy.get(id) ?? []), A, B].filter(d => d !== tab.dev)));
           log.push(`${tab.name} delete ${id}`);
         } else if (x < 0.55) {
