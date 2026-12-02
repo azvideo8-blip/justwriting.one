@@ -235,7 +235,9 @@ export function AIChatComposer(props: AIChatComposerProps) {
             </div>
           )}
           {((onLookWider && pendingAttachments.length === 0) || onAskHypotheses) && !isLoading && (
-            <div className="mb-2 flex flex-wrap gap-1.5">
+            // MR-2: на телефоне с открытой клавиатурой (окно ниже 480 px) ряд уступает место
+            // полю: 44-пиксельные чипы (MR-11) выталкивали поле под нижнюю навигацию.
+            <div className={`mb-2 flex flex-wrap gap-1.5${isMobile ? ' [@media(max-height:480px)]:hidden' : ''}`}>
               {onLookWider && pendingAttachments.length === 0 && (
                 <button type="button" onClick={onLookWider} className={chipClass}>
                   {t('ai_note_look_wider')}
