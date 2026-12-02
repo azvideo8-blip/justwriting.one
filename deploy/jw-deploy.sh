@@ -34,6 +34,24 @@ stage_from() {
   chmod 0755 "$STAGE"
 }
 
+# Аудит 02.12 (M-3): `--safe-links` проверяет текст каждой ссылки, а цепочка
+# «безопасных» ссылок (`x -> .`, `y -> x/..`) выводит за дерево, и root потом пишет
+# через неё (`cp` в `.prev`). Ссылка в копии выкатки после разрешения всей цепочки
+# обязана оставаться внутри копии; в бандле клиента ссылок нет вовсе. Копия лежит
+# в /root — deploy её уже не подменит.
+check_links() {
+  local dir allow_links=$2 l t
+  dir=$(readlink -f -- "$1") || die "нет каталога выкатки"
+  while IFS= read -r -d '' l; do
+    [ "$allow_links" = yes ] || die "ссылки в выкатке клиента запрещены: ${l#"$dir"/}"
+    t=$(readlink -f -- "$l") || die "ссылка не разрешается: ${l#"$dir"/}"
+    case "$t" in "$dir"/*) ;; *) die "ссылка ведёт наружу: ${l#"$dir"/}" ;; esac
+  done < <(find "$dir" -type l -print0)
+}
+
+# Тесты подключают функции без запуска подкоманды (deploy/tests/jwDeployLinks.m3.test.ts).
+if [ "${JW_DEPLOY_LIB:-}" = 1 ]; then return 0 2>/dev/null || exit 0; fi
+
 # Только обычные файлы и каталоги, без setuid и записи для чужих (биты x
 # остаются: .bin в node_modules); ссылки
 # копируются как ссылки и не выводят за пределы дерева (--safe-links).
@@ -42,16 +60,18 @@ copy_tree() { rsync -rlpt --safe-links --no-specials --no-devices --chmod=ug-s,g
 case "${1:-}" in
   client-publish)
     stage_from "${2:-}" dist
-    if [ -f "$WEB/index.html" ]; then cp "$WEB/index.html" "$WEB/index.html.prev"; fi
-    if [ -f "$WEB/sw.js" ]; then cp "$WEB/sw.js" "$WEB/sw.js.prev"; fi
+    check_links "$STAGE" no
+    # Назначение — не через ссылку, даже если она уже лежит в $WEB.
+    if [ -f "$WEB/index.html" ]; then cp --remove-destination "$WEB/index.html" "$WEB/index.html.prev"; fi
+    if [ -f "$WEB/sw.js" ]; then cp --remove-destination "$WEB/sw.js" "$WEB/sw.js.prev"; fi
     # Без --delete: открытая до выкатки страница догружает куски старого бандла.
     copy_tree "$STAGE"/ "$WEB"/
     chown -R www-data:www-data "$WEB"
     ;;
   client-rollback)
-    if [ -f "$WEB/index.html.prev" ]; then cp "$WEB/index.html.prev" "$WEB/index.html"; fi
-    if [ -f "$WEB/sw.js.prev" ]; then cp "$WEB/sw.js.prev" "$WEB/sw.js"; fi
-    chown www-data:www-data "$WEB/index.html" "$WEB/sw.js" 2>/dev/null || true
+    if [ -f "$WEB/index.html.prev" ] && [ ! -L "$WEB/index.html.prev" ]; then cp --remove-destination "$WEB/index.html.prev" "$WEB/index.html"; fi
+    if [ -f "$WEB/sw.js.prev" ] && [ ! -L "$WEB/sw.js.prev" ]; then cp --remove-destination "$WEB/sw.js.prev" "$WEB/sw.js"; fi
+    chown -h www-data:www-data "$WEB/index.html" "$WEB/sw.js" 2>/dev/null || true
     echo "откат клиента выполнен: восстановлены index.html.prev и sw.js.prev"
     ;;
   client-cleanup)
@@ -66,6 +86,7 @@ case "${1:-}" in
     # В каталоге: server.mjs и stage/{package.json,package-lock.json,node_modules},
     # собранные `npm ci` от имени deploy (не root).
     stage_from "${2:-}" api
+    check_links "$STAGE" yes
     d=$STAGE
     for f in server.mjs stage/package.json stage/package-lock.json; do
       [ -f "$d/$f" ] && [ ! -L "$d/$f" ] || die "нет файла: $f"
