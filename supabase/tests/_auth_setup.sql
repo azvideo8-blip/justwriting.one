@@ -49,3 +49,6 @@ END $$;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+-- M1 (пентест 02.12): как на Supabase — anon получает все права на каждую новую
+-- таблицу. Без этой строки проверка «у anon нет прав» в CI была вакуумной.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon;

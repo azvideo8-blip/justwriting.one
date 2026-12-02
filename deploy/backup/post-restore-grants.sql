@@ -63,3 +63,11 @@ select to_regprocedure('public.sync_head()') is not null as has_sync_head \gset
 revoke all on function public.sync_head() from public, anon;
 grant execute on function public.sync_head() to authenticated;
 \endif
+
+-- 0050 (пентест 02.12, M1): у anon нет прав на таблицы public. Свежий образ
+-- Supabase выдаёт их по умолчанию — восстановление без этих строк вернуло бы
+-- анониму все 13 таблиц. Стоит последним: снимает и то, что выдали строки выше.
+revoke all on all tables in schema public from anon;
+revoke all on all sequences in schema public from anon;
+alter default privileges for role postgres in schema public revoke all on tables from anon;
+alter default privileges for role postgres in schema public revoke all on sequences from anon;
