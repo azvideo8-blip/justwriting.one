@@ -319,7 +319,10 @@ export function AIChatComposer(props: AIChatComposerProps) {
               ref={inputRef}
               value={inputText}
               onChange={e => setInputText(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
+              // UX-3: на экранной клавиатуре Shift+Enter нет — на телефоне Enter даёт
+              // перенос, отправка только кнопкой (случайный «Ввод» тратил запрос).
+              enterKeyHint="enter"
+              onKeyDown={e => { if (!isMobile && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
               placeholder={outOfQuota ? quotaNoticeText : t('ai_write_placeholder')}
               disabled={isLoading || outOfQuota}
               rows={1}

@@ -26,7 +26,7 @@ for (const [w, h] of [[390, 844], [360, 640]] as const) {
 
       const text = `СА4-${Date.now().toString(36)}`;
       await composer.fill(text);
-      await composer.press('Enter');
+      await page.getByRole('button', { name: /Отправить/ }).click(); // UX-3: Enter — перенос
       await expect(page.getByText(text).first()).toBeVisible({ timeout: 40_000 });
       await page.waitForTimeout(3000);
 

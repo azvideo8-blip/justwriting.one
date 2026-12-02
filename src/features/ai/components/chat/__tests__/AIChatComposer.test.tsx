@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { AIChatComposer, type AIChatComposerProps } from '../AIChatComposer';
 import { renderWithProviders } from '../../../../../test/utils/render';
 
@@ -151,5 +151,29 @@ describe('AIChatComposer — приложенная заметка без воп
     renderWithProviders(<AIChatComposer {...defaultProps} onLookWider={onLookWider} />);
     screen.getByRole('button', { name: /Посмотреть в других записях|Look in other entries/ }).click();
     expect(onLookWider).toHaveBeenCalledTimes(1);
+  });
+});
+
+// UX-3: Enter на телефоне — перенос строки, на компьютере — отправка; Shift+Enter не отправляет нигде.
+// Мутация: убрать `!isMobile &&` из onKeyDown → первый тест красный.
+describe('AIChatComposer Enter (UX-3)', () => {
+  const pressEnter = (shiftKey = false) => {
+    const box = screen.getByRole('textbox');
+    // fireEvent возвращает false, когда обработчик сделал preventDefault.
+    return fireEvent.keyDown(box, { key: 'Enter', shiftKey });
+  };
+  it('телефон: Enter не отправляет и не гасит перенос', () => {
+    const onSend = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} isMobile onSend={onSend} />);
+    expect(pressEnter()).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+  it('компьютер: Enter отправляет, Shift+Enter — нет', () => {
+    const onSend = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} onSend={onSend} />);
+    expect(pressEnter(true)).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(pressEnter()).toBe(false);
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 });

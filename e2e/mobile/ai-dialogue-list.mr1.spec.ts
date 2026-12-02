@@ -24,7 +24,7 @@ test.describe('MR-1: лист диалогов на телефоне', () => {
     const composer = page.locator('textarea').last();
     await composer.waitFor({ state: 'visible', timeout: 30_000 });
     await composer.fill(text);
-    await composer.press('Enter');
+    await page.getByRole('button', { name: /Отправить/ }).click(); // UX-3: Enter — перенос
     await expect(page.getByText(text).first()).toBeVisible({ timeout: 40_000 });
     // Диалог пишется в базу не синхронно с ответом: без паузы перезагрузка
     // иногда успевает раньше записи.
