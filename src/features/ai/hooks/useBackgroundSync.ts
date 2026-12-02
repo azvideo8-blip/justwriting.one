@@ -52,7 +52,7 @@ async function retryLocalPurges(uid: string): Promise<void> {
  * видимой вкладке. `notes: false` — на возврате во вкладку заметки забирает
  * свой вход (AppProviders, SYNC-CURSOR-2), второй забор не нужен.
  */
-async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promise<void> {
+export async function fastPull(uid: string, notes: boolean, countHolds: boolean): Promise<void> {
   // 0049: голова не сдвинулась с прошлого чистого прохода — забирать нечего,
   // один запрос вместо пяти. Нет ответа — забираем как раньше.
   const headKey = `sync_head_seen_${uid}`;

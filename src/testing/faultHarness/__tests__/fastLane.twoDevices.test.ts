@@ -1,0 +1,247 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import 'fake-indexeddb/auto';
+import { LifecycleRunner } from '../lifecycleRunner';
+import { Device, forgetDevice, activateDevice } from '../harnessDevice';
+import { getLocalDb, AIChatMemory } from '../../../core/storage/localDb';
+import {
+  LocalStoreSyncManager,
+  getPendingUpsertKeySet,
+  getPendingStoreDeleteKeys,
+  getDeadStoreUpserts,
+  _resetReportedForTests,
+} from '../../../core/services/LocalStoreSyncService';
+import { fastPull } from '../../../features/ai/hooks/useBackgroundSync';
+
+/**
+ * SYS-2 (02.12): стенд двух устройств на быструю полосу 0.11.32–0.11.33.
+ *
+ * Устройство A — две вкладки (общие IndexedDB и localStorage, своя очередь выгрузки
+ * у каждой — как в браузере), устройство B — одна. Забор — боевая `fastPull`: голова
+ * изменений `sync_head` (0049), курсор ИИ-данных и запомненная голова в localStorage
+ * устройства, общие для его вкладок. «Тычок» — забор на вкладке другого устройства
+ * сразу после выгрузки; часть тычков теряется (опрос их подхватит). Обрывы сети —
+ * сбой `network_pre` стенда: целиком (устройство вне сети) и посреди забора (голова
+ * прочитана, записи — нет).
+ *
+ * Инварианты:
+ * - IH (голова): если запомненная устройством голова равна текущей голове облака,
+ *   каждая живая облачная запись есть на устройстве (или ждёт там своей выгрузки /
+ *   удаления) — ни одна строка не застряла под запомненной головой;
+ * - IC (сходимость): после затишья у каждого устройства те же записи, что в облаке.
+ */
+
+const STORE = 'aiChatMemory';
+const STEPS = Number(process.env.FAST_LANE_STEPS ?? 60);
+const SEEDS = Array.from({ length: Number(process.env.FAST_LANE_SEEDS ?? 200) }, (_, i) => i + 1);
+
+type Tab = { name: string; dev: Device; mgr: LocalStoreSyncManager };
+
+function rng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+function memory(id: string, text: string, at: number): AIChatMemory {
+  return { id, kind: 'fact', text, sourceDialogueId: 'stand', createdAt: at, updatedAt: at };
+}
+
+async function localMemories(uid: string): Promise<Map<string, string>> {
+  const db = await getLocalDb(uid);
+  const out = new Map<string, string>();
+  for (const m of (await db.getAll(STORE)) as AIChatMemory[]) out.set(m.id, m.text);
+  return out;
+}
+
+describe('SYS-2: быстрая полоса на двух устройствах и двух вкладках', () => {
+  const runner = new LifecycleRunner();
+
+  afterEach(() => {
+    runner.teardown();
+    forgetDevice();
+    vi.restoreAllMocks();
+  });
+
+  function cloudLive(): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const r of runner.interceptor.postgres.getRows('local_store_records')) {
+      if (r.store !== STORE || r.deleted === true || String(r.key).includes('#')) continue;
+      try {
+        out.set(String(r.key), String((JSON.parse(String((r.payload as { data?: unknown })?.data ?? '')) as { text?: unknown }).text ?? ''));
+      } catch { /* битый ряд стенду не нужен */ }
+    }
+    return out;
+  }
+
+  // SYS-5 (находка SYS-2, старое поведение): удаление записи памяти стирает облачную
+  // строку без надгробия, забор по курсору отсутствие не видит — на другом устройстве
+  // удалённый факт живёт и уходит ИИ дальше. Тест помечен `fails`: починка удаления
+  // сделает его красным — тогда снять `fails` и допуск `deletedBy` в сверке IC ниже.
+  it.fails('SYS-5: удалённая на A запись памяти исчезает и на B', async () => {
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const mA = new LocalStoreSyncManager();
+    await (await getLocalDb(uid)).put(STORE, memory('m1', 'факт', 1_001));
+    mA.scheduleStoreSync(STORE, 'm1');
+    await mA.flushPending();
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).has('m1')).toBe(true);
+    activateDevice(A);
+    await (await getLocalDb(uid)).delete(STORE, 'm1');
+    mA.scheduleStoreDelete(STORE, 'm1');
+    await mA.flushPending();
+    expect(cloudLive().has('m1')).toBe(false);
+    activateDevice(B);
+    await fastPull(uid, true, false);
+    expect((await localMemories(uid)).has('m1')).toBe(false);
+  });
+
+  it.each(SEEDS)('случайный сценарий, seed %i', async (seed) => {
+    const r = rng(seed);
+    const pick = <T,>(xs: T[]): T => xs[Math.floor(r() * xs.length)]!;
+    const A = new Device('A');
+    const B = new Device('B');
+    activateDevice(A);
+    await runner.setup();
+    _resetReportedForTests();
+    const uid = runner.userId;
+    runner.interceptor.syncHeadUserId = uid;
+    for (const dev of [A, B]) dev.storage.set('auto_sync_enabled', 'true');
+    const tabs: Tab[] = [
+      { name: 'A1', dev: A, mgr: new LocalStoreSyncManager() },
+      { name: 'A2', dev: A, mgr: new LocalStoreSyncManager() },
+      { name: 'B1', dev: B, mgr: new LocalStoreSyncManager() },
+    ];
+    const offline = new Map<Device, boolean>([[A, false], [B, false]]);
+    const switchTo = (tab: Tab) => {
+      activateDevice(tab.dev);
+      const off = offline.get(tab.dev)!;
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => !off });
+      if (off) { runner.interceptor.setStep('device_b_edit'); runner.interceptor.armFault('network_pre', 'device_b_edit'); }
+      else { runner.interceptor.clearArmedFault(); runner.interceptor.setStep('initial_write'); }
+    };
+    const log: string[] = [];
+    // Как в приложении: номер записи — uuid, удалённый номер заново не создаётся.
+    // Правка — существующей записи (на этом устройстве), создание — с новым номером.
+    let n = 0;
+    let nextId = 0;
+    // ключ → устройства, которые об удалении могут не узнать (все, кроме удалившего)
+    const deletedBy = new Map<string, Set<Device>>();
+
+    // IH: запомненная голова == голова облака → каждая живая облачная запись здесь
+    // (или ждёт выгрузки/удаления этого устройства).
+    const checkHead = async (tab: Tab) => {
+      if (offline.get(tab.dev)) return;
+      const seen = localStorage.getItem(`sync_head_seen_${uid}`);
+      const head = JSON.stringify(runner.interceptor.postgres.syncHead(uid));
+      if (seen !== head) return;
+      const local = await localMemories(uid);
+      const pendingUp = getPendingUpsertKeySet(uid) ?? new Set<string>();
+      const pendingDel = getPendingStoreDeleteKeys(uid) ?? new Set<string>();
+      for (const [key] of cloudLive()) {
+        const k = `${STORE}:${key}`;
+        expect(local.has(key) || pendingUp.has(k) || pendingDel.has(k),
+          `IH: ${tab.name} запомнил голову облака, но записи ${key} нет\n${log.join('\n')}`).toBe(true);
+      }
+    };
+
+    // Забор на вкладке; midFail — обрыв посреди: голова прочитана, записи — нет.
+    // Такой забор не чистый, голову запоминать нельзя.
+    const pullOn = async (tab: Tab, countHolds: boolean, midFail: boolean) => {
+      if (midFail) { runner.interceptor.setStep('device_b_edit'); runner.interceptor.armFault('network_pre', 'device_b_edit', 'local_store_records'); }
+      try { await fastPull(uid, true, countHolds); } finally { if (midFail) switchTo(tab); }
+    };
+
+    for (let step = 0; step < STEPS; step++) {
+      const tab = pick(tabs);
+      switchTo(tab);
+      const x = r();
+      try {
+        if (x < 0.30) {
+          const existing = [...(await localMemories(uid)).keys()];
+          const id = existing.length > 0 && r() < 0.5 ? pick(existing) : `m${++nextId}`;
+          const text = `${tab.name}-${seed}-${++n}`;
+          await (await getLocalDb(uid)).put(STORE, memory(id, text, 1_000 + n));
+          tab.mgr.scheduleStoreSync(STORE, id);
+          log.push(`${tab.name} write ${id}=${text}`);
+        } else if (x < 0.38) {
+          const existing = [...(await localMemories(uid)).keys()];
+          if (existing.length === 0) continue;
+          const id = pick(existing);
+          await (await getLocalDb(uid)).delete(STORE, id);
+          tab.mgr.scheduleStoreDelete(STORE, id);
+          deletedBy.set(id, new Set([...(deletedBy.get(id) ?? []), A, B].filter(d => d !== tab.dev)));
+          log.push(`${tab.name} delete ${id}`);
+        } else if (x < 0.55) {
+          await tab.mgr.flushPending();
+          log.push(`${tab.name}${offline.get(tab.dev) ? '(off)' : ''} flush`);
+        } else if (x < 0.75) {
+          const midFail = !offline.get(tab.dev) && r() < 0.25;
+          await pullOn(tab, r() < 0.3, midFail);
+          log.push(`${tab.name}${offline.get(tab.dev) ? '(off)' : ''} tick${midFail ? ' (обрыв посреди)' : ''}`);
+          await checkHead(tab);
+        } else if (x < 0.90) {
+          await tab.mgr.flushPending();
+          const other = pick(tabs.filter(t => t.dev !== tab.dev));
+          if (r() < 0.7) {
+            switchTo(other);
+            const midFail = !offline.get(other.dev) && r() < 0.5;
+            await pullOn(other, false, midFail);
+            log.push(`${tab.name} flush → poke ${other.name}${midFail ? ' (обрыв посреди)' : ''}`);
+            await checkHead(other);
+          } else {
+            log.push(`${tab.name} flush → poke lost`);
+          }
+        } else {
+          offline.set(tab.dev, !offline.get(tab.dev));
+          log.push(`${tab.dev.name} ${offline.get(tab.dev) ? 'goes offline' : 'back online'}`);
+        }
+      } catch (e) {
+        // Нарушение инварианта — падение прогона, а не «вкладка бросила ошибку».
+        if ((e as Error).name === 'AssertionError') throw e;
+        log.push(`${tab.name} threw: ${(e as Error).message}`);
+      }
+    }
+
+    // Затишье: сеть у всех, каждая вкладка досылает своё, каждое устройство забирает.
+    offline.set(A, false);
+    offline.set(B, false);
+    for (let round = 0; round < 3; round++) {
+      for (const tab of tabs) { switchTo(tab); await tab.mgr.flushPending(); }
+      for (const tab of [tabs[0]!, tabs[2]!]) {
+        switchTo(tab);
+        await fastPull(uid, true, true);
+        await checkHead(tab);
+      }
+    }
+    const cloud = cloudLive();
+    for (const tab of [tabs[0]!, tabs[2]!]) {
+      switchTo(tab);
+      const local = await localMemories(uid);
+      // SYS-5 (тест выше): об удалении на другом устройстве это устройство не узнаёт.
+      // Лишняя запись допустима, только если её удалили на другом устройстве.
+      const extra = [...local.keys()].filter(k => !cloud.has(k) && !deletedBy.get(k)?.has(tab.dev));
+      // S0-1 (так задумано): правка, наткнувшаяся на чужую правку той же записи, не
+      // перетирает её и остаётся своей копией — но только честно неотправленной
+      // (ждёт выгрузки или в списке «не отправлено»). Иное расхождение значения — баг.
+      const unsent = new Set([
+        ...(getPendingUpsertKeySet(uid) ?? []),
+        ...getDeadStoreUpserts(uid).map(d => `${d.store}:${d.key}`),
+      ]);
+      const view = Object.fromEntries([...local]
+        .filter(([k]) => cloud.has(k) || extra.includes(k))
+        .map(([k, v]) => [k, cloud.has(k) && v !== cloud.get(k) && unsent.has(`${STORE}:${k}`) ? cloud.get(k)! : v]));
+      expect(view, `IC: ${tab.dev.name} разошёлся с облаком\n${log.join('\n')}`)
+        .toEqual(Object.fromEntries(cloud));
+    }
+  }, 60_000);
+});

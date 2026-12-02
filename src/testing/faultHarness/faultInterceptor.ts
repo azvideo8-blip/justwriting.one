@@ -497,6 +497,8 @@ export class FaultInterceptor {
     }
   }
 
+  /** SYS-2: чей отпечаток отдаёт `sync_head` (на проде — auth.uid()). */
+  public syncHeadUserId = 'user_test_123';
   /** RP-3: ответ стенда на `feature_enabled` — по умолчанию включено. */
   public featureFlagsOn = true;
   /** S2-8: ответ по имени флага поверх `featureFlagsOn`. */
@@ -514,6 +516,17 @@ export class FaultInterceptor {
           return Promise.resolve({ data: this.featureFlagOverrides.get(flag) ?? this.featureFlagsOn, error: null });
         }
         if (fnName === 'sync_push') return this.syncPushRpc(_args);
+        // SYS-2 (02.12): голова изменений 0049 — со сбоями сети, как остальные вызовы.
+        if (fnName === 'sync_head') {
+          // Сбой, нацеленный на таблицу, голову не задевает: так стенд роняет забор
+          // посреди прохода, когда голова уже прочитана.
+          const headFault = this.armedFault?.table ? null : this.shouldTriggerFault();
+          if (headFault === 'network_pre') {
+            this.fireFault();
+            return Promise.reject(new TypeError('Failed to fetch'));
+          }
+          return Promise.resolve({ data: this.postgres.syncHead(this.syncHeadUserId), error: null });
+        }
         const fault = this.shouldTriggerFault();
         if (fault === 'network_pre') {
           this.fireFault();
