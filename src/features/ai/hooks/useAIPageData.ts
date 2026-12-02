@@ -636,7 +636,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     });
   }, [activeDialogue]);
 
-  useChatFollow(messagesEndRef, displayMessages.length, displayMessages[displayMessages.length - 1]?.role, streamingMessage, activeDialogueId);
+  const { away: chatAway, jumpToEnd: jumpChatToEnd } = useChatFollow(messagesEndRef, displayMessages.length, displayMessages[displayMessages.length - 1]?.role, streamingMessage, activeDialogueId);
 
   useEffect(() => {
     const { key, lastAssistant, fresh } = followUpKey(displayMessages);
@@ -700,6 +700,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     stop,
     pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
     lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses,
+    chatAway, jumpChatToEnd,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
     crisisActive, dismissCrisis,

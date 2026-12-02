@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
-import { Trash2, Paperclip, AlertTriangle, Sparkles } from 'lucide-react';
+import { Trash2, Paperclip, AlertTriangle, Sparkles, ChevronDown } from 'lucide-react';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import type { ArchiveSession } from '../../../../shared/types/common';
 import { Button } from '../../../../shared/components/Button';
@@ -61,6 +61,9 @@ export interface AIChatMessagesProps {
   starters: string[];
   /** UX-6: «Собеседник видит N из M заметок» — ссылка в архив на неразобранные (нет — без ссылки). */
   onOpenUnanalysed?: (() => void) | undefined;
+  /** UX-10: кнопка «вниз» — человек ушёл от низа ленты. */
+  showJumpDown?: boolean | undefined;
+  onJumpDown?: (() => void) | undefined;
   /** Ход шёл по другим записям — под ответом та же строка про разобранные заметки. */
   lastTurnScope?: 'note' | 'wide' | null | undefined;
   activeDialogueId: string | null;
@@ -324,6 +327,8 @@ export function AIChatMessages(props: AIChatMessagesProps) {
     starters,
     onOpenUnanalysed,
     lastTurnScope,
+    showJumpDown,
+    onJumpDown,
     activeDialogueId,
     activePersonaName,
     activePersonaNameInstrumental,
@@ -520,7 +525,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
               const { question, notes } = parseAttachedNotes(msg.content, t('common_untitled'));
 
               return (
-                <div key={i} className="flex flex-col items-end gap-1.5">
+                <div key={i} data-chat-user className="flex flex-col items-end gap-1.5">
                   <div className="max-w-[78%] flex flex-col items-end gap-1.5">
                     {notes.map((note, ni) => (
                       note.body
@@ -543,7 +548,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
 
             if (isAttachment) {
               return (
-                <div key={i} className="flex flex-col items-end gap-1.5">
+                <div key={i} data-chat-user className="flex flex-col items-end gap-1.5">
                   <div className="max-w-[78%] flex flex-col items-end gap-1.5">
                     {isAttachedSummary
                       ? <AttachedSummaryCard content={msg.content} />
@@ -555,7 +560,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
             }
 
             return (
-              <div key={i} className="flex flex-col items-end gap-1.5">
+              <div key={i} data-chat-user className="flex flex-col items-end gap-1.5">
                 <div className="max-w-[78%] px-4 py-3 rounded-2xl rounded-br-md bg-gradient-to-b from-brand-primary/25 to-brand-primary/15 border border-brand-primary/30 text-text-main text-[14.5px] leading-relaxed">
                   {msg.content}
                 </div>
@@ -633,6 +638,21 @@ export function AIChatMessages(props: AIChatMessagesProps) {
             <AICoverageLine refreshKey={displayMessages.length} onOpenUnanalysed={onOpenUnanalysed} />
           )}
           <div ref={messagesEndRef} />
+          {/* UX-10: нулевой высоты и липкий к низу видимой области: кнопка не занимает места в ленте. */}
+          {showJumpDown && onJumpDown && (
+            <div className="sticky bottom-3 z-10 h-0 flex justify-center pointer-events-none">
+              <button
+                type="button"
+                onClick={onJumpDown}
+                aria-label={t('ai_scroll_down_aria')}
+                data-testid="ai-jump-down"
+                className={cn('pointer-events-auto -translate-y-full inline-flex items-center gap-1.5 rounded-full bg-surface-card border border-border-subtle px-3 text-xs text-text-main/80 shadow-md hover:border-brand-soft/40', isMobile ? 'min-h-11' : 'py-1.5')}
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+                {t('ai_scroll_down')}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>

@@ -56,7 +56,7 @@ export function AIPage() {
     messagesEndRef, fileInputRef, attachMenuRef,
     isLoading, cooldownLeft, streamingMessage, streamingReasoning, error, consentRequired, clearError,
     stop, pendingAttachments, pendingUnanalysed, analysingAttached, handleAnalyzeAttached, removePendingAttachment, handlePasteAsNote,
-    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses,
+    lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider, handleAskHypotheses, chatAway, jumpChatToEnd,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
     handleSaveInsight, saveInsightBusy, insightsButtonVisible, insightCrisisIndexes,
     crisisActive, dismissCrisis,
@@ -184,6 +184,8 @@ export function AIPage() {
           onOpenSettings={() => { void navigate('/settings#security'); }}
           onOpenUnanalysed={() => { void navigate('/archive?filter=unanalysed'); }}
           lastTurnScope={lastTurnScope}
+          showJumpDown={chatAway}
+          onJumpDown={jumpChatToEnd}
           convPersonaId={convPersonaId}
           convPersonaName={convPersonaName}
           dialogueDocumentId={activeDialogue?.documentId ?? undefined}

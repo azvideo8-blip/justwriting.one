@@ -211,6 +211,9 @@ export const aiTranslations: Translations = {
   ai_coverage_line_few: { ru: 'Собеседник видит {n} из {count} заметок', en: 'The assistant can see {n} of {count} notes' },
   ai_coverage_line_many: { ru: 'Собеседник видит {n} из {count} заметок', en: 'The assistant can see {n} of {count} notes' },
   ai_coverage_show_unanalysed: { ru: 'Показать неразобранные', en: 'Show unanalysed' },
+  // UX-10: кнопка «вниз» в ленте, когда человек ушёл от низа.
+  ai_scroll_down: { ru: 'Вниз', en: 'Down' },
+  ai_scroll_down_aria: { ru: 'К концу разговора', en: 'Jump to the end of the conversation' },
   ai_answer_ready: { ru: 'Ответ получен', en: 'Answer received' },
   ai_thinking_status: { ru: '{name} {activity}… {seconds}с', en: '{name} {activity}… {seconds}s' },
   ai_composer_crisis_title: {
