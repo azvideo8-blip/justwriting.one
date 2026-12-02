@@ -177,3 +177,25 @@ describe('AIChatComposer Enter (UX-3)', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 });
+
+// UX-4: поле живёт, пока собеседник отвечает; пауза — на кнопке, а не ошибкой.
+// Мутации: вернуть `isLoading ||` в disabled поля → первый красный; убрать
+// `|| cooldownLeft > 0` из disabled кнопки → третий красный.
+describe('AIChatComposer: поле и пауза (UX-4)', () => {
+  it('во время ответа поле не выключено, вместо «Отправить» — «Стоп»', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} isLoading />);
+    expect(screen.getByRole('textbox')).not.toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Отправить$|^Send$/ })).toBeNull();
+  });
+  it('без квоты поле выключено', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} dailyLimitRemaining={0} />);
+    expect(screen.getByRole('textbox')).toBeDisabled();
+  });
+  it('в паузе кнопка отправки выключена и считает секунды', () => {
+    renderWithProviders(<AIChatComposer {...defaultProps} cooldownLeft={7} />);
+    const btn = screen.getByTestId('ai-send-cooldown').closest('button')!;
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveTextContent(/7\s*(с|s)/);
+    expect(btn).toHaveAccessibleName(/7/);
+  });
+});

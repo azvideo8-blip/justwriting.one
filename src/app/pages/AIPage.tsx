@@ -51,7 +51,7 @@ export function AIPage() {
     detailPersona, setDetailPersona,
     attachMenuOpen, setAttachMenuOpen,
     messagesEndRef, fileInputRef, attachMenuRef,
-    isLoading, streamingMessage, streamingReasoning, error, consentRequired, clearError,
+    isLoading, cooldownLeft, streamingMessage, streamingReasoning, error, consentRequired, clearError,
     stop, pendingAttachments, pendingUnanalysed, removePendingAttachment, handlePasteAsNote,
     lastTurnScope, handleAnalyzeNote, handleRelateNote, handleLookWider,
     handleSuggestion, handleFeedback, handleRegenerate, handleSwitchVariant,
@@ -105,6 +105,16 @@ export function AIPage() {
   const [dialoguesOpen, setDialoguesOpen] = useState(false);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // UX-4: на компьютере фокус в поле при входе, новом разговоре и конце ответа. На
+  // телефоне — нет: автофокус поднимает клавиатуру (SA-11). Не отбираем фокус у другого
+  // поля ввода (переименование, поиск по диалогам).
+  useEffect(() => {
+    if (isMobile || isLoading) return;
+    const a = document.activeElement;
+    const typing = a instanceof HTMLElement && a !== inputRef.current
+      && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (!typing) inputRef.current?.focus();
+  }, [isMobile, isLoading, activeDialogueId]);
 
   const navigate = useNavigate();
   const [previewSession, setPreviewSession] = useState<ArchiveSession | null>(null);
@@ -208,6 +218,7 @@ export function AIPage() {
           setInputText={setInputText}
           inputRef={inputRef}
           isLoading={isLoading}
+          cooldownLeft={cooldownLeft}
           onStop={() => stop()}
           onSend={() => { void handleSendMessage(); }}
           pendingAttachments={pendingAttachments}

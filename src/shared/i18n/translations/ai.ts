@@ -69,6 +69,11 @@ export const aiTranslations: Translations = {
   ai_quota_today: { ru: 'Осталось сегодня', en: 'Left today' },
   ai_quota_reasoning: { ru: 'рассуждения', en: 'reasoning' },
   ai_quota_reset_in: { ru: 'сброс через {hours} ч', en: 'resets in {hours} h' },
+  // UX-4: пауза между запросами — на кнопке отправки, не красной плашкой.
+  ai_send_cooldown: { ru: '{sec} с', en: '{sec} s' },
+  ai_send_cooldown_label: { ru: 'Отправить через {sec} с', en: 'Send in {sec} s' },
+  ai_error_cooldown: { ru: 'Слишком частые запросы. Подождите {sec} сек. перед следующей отправкой.', en: 'Too many requests. Wait {sec} s before sending again.' },
+  ai_error_inflight: { ru: 'Слишком частые запросы. Подождите немного перед следующей отправкой.', en: 'Too many requests. Wait a moment before sending again.' },
   ai_quota_unavailable: { ru: 'данные о лимите недоступны', en: 'limit data unavailable' },
   // MF-7: строка под композером на телефоне.
   ai_quota_left_one: { ru: 'Остался {count} запрос', en: '{count} request left' },

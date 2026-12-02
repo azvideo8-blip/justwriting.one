@@ -19,6 +19,8 @@ export interface AIChatComposerProps {
   setInputText: (v: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   isLoading: boolean;
+  /** UX-4: секунд до конца паузы между запросами; на кнопке отправки вместо «Отправить». */
+  cooldownLeft?: number;
   onStop: () => void;
   onSend: () => void;
   /** MR-2: на телефоне композер стоит над панелью навигации и едет за клавиатурой. */
@@ -87,6 +89,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
     setInputText,
     inputRef,
     isLoading,
+    cooldownLeft = 0,
     onStop,
     onSend,
     isMobile,
@@ -324,7 +327,9 @@ export function AIChatComposer(props: AIChatComposerProps) {
               enterKeyHint="enter"
               onKeyDown={e => { if (!isMobile && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
               placeholder={outOfQuota ? quotaNoticeText : t('ai_write_placeholder')}
-              disabled={isLoading || outOfQuota}
+              // UX-4: поле живёт, пока собеседник отвечает; от двойной отправки
+              // стережёт sendingRef, а кнопка в это время — «Стоп».
+              disabled={outOfQuota}
               rows={1}
               className="flex-1 min-w-0 bg-transparent py-1.5 text-base text-text-main placeholder:text-text-main/40 outline-none disabled:opacity-40 resize-none overflow-y-auto max-h-40"
             />
@@ -344,15 +349,21 @@ export function AIChatComposer(props: AIChatComposerProps) {
             ) : (
               <Button
                 onClick={onSend}
-                disabled={(!inputText.trim() && pendingAttachments.length === 0) || outOfQuota}
-                aria-label={t('ai_send')}
+                disabled={(!inputText.trim() && pendingAttachments.length === 0) || outOfQuota || cooldownLeft > 0}
+                aria-label={cooldownLeft > 0 ? t('ai_send_cooldown_label', { sec: String(cooldownLeft) }) : t('ai_send')}
                 className={cn(
                   "flex items-center gap-2 rounded-xl shrink-0 bg-gradient-to-b from-brand-soft to-brand-primary text-surface-base text-[13.5px] font-semibold shadow-[0_4px_16px_rgba(125,79,209,0.35)] disabled:opacity-40 disabled:shadow-none transition-[color,background-color,box-shadow,opacity] duration-200",
                   isMobile ? "w-11 h-11 justify-center px-0" : "px-3 py-2.5 md:px-4"
                 )}
               >
-                <span className="hidden md:inline">{t('ai_send')}</span>
-                <ArrowRight size={14} />
+                {cooldownLeft > 0 ? (
+                  <span className="tabular-nums" data-testid="ai-send-cooldown">{t('ai_send_cooldown', { sec: String(cooldownLeft) })}</span>
+                ) : (
+                  <>
+                    <span className="hidden md:inline">{t('ai_send')}</span>
+                    <ArrowRight size={14} />
+                  </>
+                )}
               </Button>
             )}
           </div>

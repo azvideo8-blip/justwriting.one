@@ -99,6 +99,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   const {
     dialogue,
     isLoading,
+    cooldownLeft,
     streamingMessage,
     streamingReasoning,
     error,
@@ -393,6 +394,12 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
   const handleSendMessage = useCallback(async (overrideText?: string, opts?: { forceWide?: boolean; question?: string }) => {
     const text = (overrideText ?? inputText).trim();
     if ((!text && pendingAttachments.length === 0) || isLoading) return;
+    // UX-4: пауза показана на кнопке; тап по подсказке в паузу кладёт её в поле, а не
+    // спорит красной ошибкой.
+    if (cooldownLeft > 0) {
+      if (overrideText !== undefined) setInputText(overrideText);
+      return;
+    }
 
     if (looksLikeNoteSearch(text) || opts?.forceWide) {
       await checkIndexingConsentOrProceed(async () => {
@@ -401,7 +408,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     } else {
       await executeSendMessage(text, overrideText, opts);
     }
-  }, [inputText, pendingAttachments, isLoading, executeSendMessage, checkIndexingConsentOrProceed]);
+  }, [inputText, pendingAttachments, isLoading, cooldownLeft, setInputText, executeSendMessage, checkIndexingConsentOrProceed]);
 
   const handleTriggerForcedSearch = useCallback(async (query: string) => {
     await checkIndexingConsentOrProceed(async () => {
@@ -638,7 +645,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     attachMenuOpen, setAttachMenuOpen,
     messagesEndRef, fileInputRef, attachMenuRef,
     dialogue,
-    isLoading,
+    isLoading, cooldownLeft,
     streamingMessage,
     streamingReasoning,
     error,
