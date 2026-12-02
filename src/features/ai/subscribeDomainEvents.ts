@@ -82,6 +82,12 @@ export function initAiDomainEvents(): () => void {
         await reattachOrphanedAnalysis();
         break;
       }
+      // UX-9: выход и смена аккаунта — недописанные реплики и вложения стираются.
+      case 'account.reset': {
+        const { useChatDraftStore } = await import('./store/useChatDraftStore');
+        useChatDraftStore.getState().clearAll();
+        break;
+      }
       case 'ai.indexPending': {
         const { indexPending } = await import('./utils/embeddingIndexer');
         await indexPending();

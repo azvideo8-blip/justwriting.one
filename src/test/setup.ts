@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
+import { useChatDraftStore } from '../features/ai/store/useChatDraftStore';
 
 if (!process.env.VITE_SUPABASE_URL) {
   process.env.VITE_SUPABASE_URL = 'https://mock.supabase.co';
@@ -68,3 +69,7 @@ if (typeof performance !== 'undefined') {
 // (ось «сейф выключен» стенда постулатов), поэтому здесь запрет выключен;
 // его проверяет src/core/crypto/__tests__/vaultRequiredForAccounts.test.ts.
 (globalThis as { __jwVaultOptionalForTests?: boolean }).__jwVaultOptionalForTests = true;
+
+// UX-9: черновик чата живёт в памяти модуля и между тестами одного файла переезжал бы
+// из теста в тест (текст предыдущего «возвращался» в поле следующего).
+afterEach(() => { useChatDraftStore.getState().clearAll(); });

@@ -35,6 +35,8 @@ import { noteMetaFor } from '../utils/noteMeta';
 import { followUpKey } from '../utils/followUpKey';
 import { useChatFollow } from './useChatFollow';
 import { useSaveInsight } from './useSaveInsight';
+import { useChatDraftSync } from './useChatDraftSync';
+import { chatDraftKey, useChatDraftStore } from '../store/useChatDraftStore';
 
 type ResponseLength = 'short' | 'standard' | 'detailed';
 
@@ -148,7 +150,12 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     useAiLimitStore.getState().setAdmin(isAdmin);
   }, [isAdmin]);
 
+  // UX-9: недописанное переживает уход со страницы и переход между разговорами.
+  useChatDraftSync({ dialogueId: activeDialogueId, inputText, setInputText, pendingAttachments, setPendingAttachments });
+
   const handleNewDialogue = useCallback(() => {
+    // «Новый разговор» — чистый лист: черновик нового стираем, черновик покидаемого остаётся за ним.
+    useChatDraftStore.getState().setDraft(chatDraftKey(getCurrentUser()?.uid, null), { text: '', attachments: [] });
     setActiveDialogueId(null);
     setInputText('');
     setPendingAttachments([]);
@@ -343,7 +350,12 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string) {
     }
 
     if (id) {
-      if (!activeDialogueId) setActiveDialogueId(id);
+      if (!activeDialogueId) {
+        // UX-9: набранное, пока шёл ответ, едет под id созданного разговора, а не теряется.
+        const uid = getCurrentUser()?.uid;
+        useChatDraftStore.getState().moveDraft(chatDraftKey(uid, null), chatDraftKey(uid, id));
+        setActiveDialogueId(id);
+      }
       await loadDialogues();
     } else {
       if (overrideText === undefined) setInputText(text);
