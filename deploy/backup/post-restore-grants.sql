@@ -64,6 +64,9 @@ revoke all on function public.sync_head() from public, anon;
 grant execute on function public.sync_head() to authenticated;
 \endif
 
+-- 0051 (аудит 02.12, C-1): представление админки — только чтение для вошедших.
+revoke insert, update, delete, truncate, references, trigger on public.admin_users_view from authenticated;
+
 -- 0050 (пентест 02.12, M1): у anon нет прав на таблицы public. Свежий образ
 -- Supabase выдаёт их по умолчанию — восстановление без этих строк вернуло бы
 -- анониму все 13 таблиц. Стоит последним: снимает и то, что выдали строки выше.

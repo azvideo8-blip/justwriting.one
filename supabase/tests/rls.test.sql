@@ -1859,6 +1859,24 @@ BEGIN
 END $$;
 
 -- ============================================================
+-- C-1 (аудит безопасности 02.12, 0051): представление работает с правами
+-- владельца и обходит RLS — у `authenticated` на представлениях public только
+-- SELECT. Без 0051 красный: _auth_setup.sql выдаёт права по умолчанию, как Supabase.
+-- ============================================================
+DO $$
+DECLARE leaked text;
+BEGIN
+  SELECT string_agg(c.relname || ':' || p, ', ' ORDER BY c.relname, p) INTO leaked
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p
+   WHERE n.nspname = 'public' AND c.relkind IN ('v', 'm')
+     AND has_table_privilege('authenticated', c.oid, p);
+  IF leaked IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL: C-1: authenticated may write through views: %', leaked;
+  END IF;
+END $$;
+
+-- ============================================================
 -- B-6 (launch-audit 2026-10-21): anon не читает и не пишет клиентские
 -- таблицы. До этого роль anon не проверялась вовсе: политики написаны
 -- под authenticated, а на стенде Supabase anon получает табличные гранты
