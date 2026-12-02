@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDiscussNote } from '../hooks/useDiscussNote';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, ArrowRight, Download, ChevronDown, Sparkles, ChevronUp, Loader2, Paperclip, Copy, Lock, AlertCircle, Maximize2, Minimize2 } from 'lucide-react';
+import { X, ArrowRight, Download, ChevronDown, Sparkles, ChevronUp, Loader2, Paperclip, Copy, Lock, AlertCircle, Maximize2, Minimize2, MessageCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { Label } from '../../../types';
 import { ArchiveSession } from '../types';
@@ -82,6 +83,7 @@ export function DocumentPreview({
   const { t, tp, language } = useLanguage();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const discuss = useDiscussNote(session);
   const sittingCount = session?.sittings && session.sittings.length > 0 ? session.sittings.length : null;
   const [fetchedVersions, setFetchedVersions] = useState<{ id: string; count: number | null } | null>(null);
   // Сравнение через `?.` совпадало бы и когда обеих величин нет: `null?.id` и
@@ -828,6 +830,18 @@ export function DocumentPreview({
               <p className="text-xs text-accent-danger px-1">{analyzeError}</p>
             )}
           </div>
+        )}
+        {/* UX-5: из «Заметок» — в разговор об этой записи одним шагом; в чате
+            (onAttach) для этого есть «приложить» внизу. */}
+        {discuss && !onAttach && (
+          <Button
+            onClick={discuss}
+            data-testid="note-discuss-ai"
+            className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-surface-card text-text-main/70 border border-border-subtle hover:bg-surface-elevated transition-colors"
+          >
+            <MessageCircle size={12} aria-hidden="true" />
+            <span>{t('ai_note_discuss')}</span>
+          </Button>
         )}
       </div>
 

@@ -52,6 +52,7 @@ export const aiTranslations: Translations = {
   ai_note_what_to_do: { ru: 'Что сделать с заметкой «{title}» от {date}?', en: 'What should I do with «{title}» from {date}?' },
   ai_note_what_to_do_plain: { ru: 'Что сделать с приложенным?', en: 'What should I do with the attachment?' },
   ai_note_do_analyze: { ru: 'Разобрать', en: 'Analyze' },
+  ai_note_discuss: { ru: 'Обсудить с ИИ', en: 'Discuss with AI' },
   ai_note_do_relate: { ru: 'Связать с другими записями', en: 'Relate to other entries' },
   ai_note_look_wider: { ru: 'Посмотреть в других записях', en: 'Look in other entries' },
   ai_write_placeholder: { ru: 'Написать…', en: 'Write…' },
