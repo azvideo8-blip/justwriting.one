@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { RefObject } from 'react';
 import { screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderWithProviders } from '../../../test/utils/render';
@@ -41,7 +42,7 @@ vi.mock('../../../features/ai/hooks/useAIPageData', () => ({
 vi.mock('../../../features/ai/components/chat/AIChatSidebar', () => ({ AIChatSidebar: () => null }));
 vi.mock('../../../features/ai/components/chat/AIChatHeader', () => ({ AIChatHeader: () => null }));
 vi.mock('../../../features/ai/components/chat/AIChatComposer', () => ({
-  AIChatComposer: ({ inputRef }: { inputRef: React.RefObject<HTMLTextAreaElement | null> }) => <textarea ref={inputRef} aria-label="поле" />,
+  AIChatComposer: ({ inputRef }: { inputRef: RefObject<HTMLTextAreaElement | null> }) => <textarea ref={inputRef} aria-label="поле" />,
 }));
 vi.mock('../../../features/ai/components/DocumentPickerModal', () => ({ DocumentPickerModal: () => null }));
 vi.mock('../../../features/ai/components/CreatePersonaModal', () => ({ CreatePersonaModal: () => null }));

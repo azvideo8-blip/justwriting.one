@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import 'fake-indexeddb/auto';
 import { useAIChat } from '../useAIChat';
-import { getLocalDb, type AIDialogue } from '../../../../core/storage/localDb';
+import { getLocalDb } from '../../../../core/storage/localDb';
 import * as transport from '../../utils/aiChatTransport';
 import { useAiLimitStore } from '../../store/useAiLimitStore';
 
