@@ -263,6 +263,14 @@ export class InMemoryPostgres {
     const s = this.stamp();
     row.stamped_at = s;
     row.updated_at = s;
+    // Аудит 03.12-3 (Н-1, тот же класс): вторая половина 0037 — голове разговора сервер
+    // переписывает `payload.updatedAt` своим временем; на этом стоят спор копий и CAS.
+    const key = String(row.key);
+    const payload = row.payload as Record<string, unknown> | null;
+    if (row.store === 'aiDialogues' && !key.includes('#') && !key.includes('@')
+      && payload !== null && typeof payload === 'object' && typeof payload.updatedAt === 'number') {
+      row.payload = { ...payload, updatedAt: Math.floor(Date.parse(s)) };
+    }
     // 0052: живая запись с этим ключом — отметка удаления больше не правда.
     if (row.deleted !== true) this.clearStoreDeletion(row);
   }
@@ -639,9 +647,22 @@ export class InMemoryPostgres {
     return null;
   }
 
+  /**
+   * Аудит 03.12-3 Н-1: `payload->>updatedAt` — поле JSON текстом, как в Postgres. Без
+   * этого любая условная запись головы разговора на стенде проигрывала (`S-34`), и
+   * удаление разговора стендом не проверялось вовсе.
+   */
+  private columnValue(row: PostgresRow, column: string): unknown {
+    const m = /^(\w+)->>(\w+)$/.exec(column);
+    if (!m) return row[column];
+    const obj = row[m[1]!];
+    const v = obj !== null && typeof obj === 'object' ? (obj as Record<string, unknown>)[m[2]!] : undefined;
+    return v === undefined || v === null ? null : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  }
+
   public matchesFilters(row: PostgresRow, filters: QueryFilter[]): boolean {
     for (const f of filters) {
-      const val = row[f.column];
+      const val = this.columnValue(row, f.column);
       switch (f.type) {
         case 'eq':
           if (val !== f.value) return false;
