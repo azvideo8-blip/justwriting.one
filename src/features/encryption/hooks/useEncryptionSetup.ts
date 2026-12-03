@@ -135,6 +135,15 @@ export function useEncryptionSetup(): {
     setLoading(false);
   }, [user, profile, refreshProfile]);
 
+  // Аудит 03.12 обл. 4 (подозрение 3): офлайн-старт — мету сейфа не прочитать, режим
+  // 'none', а «запомнить устройство» не пробовался; повторной проверки при возврате
+  // сети не было, и сейф оставался запертым без окна. Сеть вернулась — проверяем снова.
+  useEffect(() => {
+    const onOnline = () => { if (!isVaultUnlocked()) void check(); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [check]);
+
   useEffect(() => {
     const uid = user?.uid ?? null;
     if (uid !== prevUidRef.current || profile !== prevProfileRef.current) {
