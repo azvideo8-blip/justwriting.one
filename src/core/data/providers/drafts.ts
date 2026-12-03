@@ -84,8 +84,13 @@ export async function executeMigrationBatch(ops: {
       const { error } = await getSupabase().from('versions').upsert(payload, { onConflict: 'document_uuid,version' });
       if (error != null) throw error;
     } else if (op.type === 'draft' && op.draftId) {
+      // Правило 5 Н-1 (черновик, 03.12): только поверх ещё не запечатанного черновика.
+      // Набранное за время прохода draftWriter пишет уже шифротекстом — снимок начала
+      // прохода его не затирает; удалённый за это время черновик не воскресает.
       const payload = toDb(DRAFT_FIELDS, { ...op.data, userId: op.userId });
-      const { error } = await getSupabase().from('drafts').upsert(payload);
+      delete payload.user_id;
+      const { error } = await getSupabase().from('drafts').update(payload)
+        .eq('user_id', op.userId).not('_encrypted', 'is', true);
       if (error != null) throw error;
     } else if (op.type === 'document' && op.documentId) {
       // Аудит 03.12 правило 5 Н-1: перешифровка пишет только то, что шифрует, и только

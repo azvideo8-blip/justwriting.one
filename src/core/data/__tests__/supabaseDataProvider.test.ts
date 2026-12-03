@@ -402,10 +402,16 @@ describe('SupabaseDataProvider', () => {
     // остаётся в облаке, а миграция отчитывается «готово».
     it.each([
       ['version', { type: 'version' as const, userId: 'u1', documentId: 'd1', versionId: 'v1', data: {} }],
-      ['draft', { type: 'draft' as const, userId: 'u1', draftId: 'dr1', data: {} }],
     ])('пробрасывает ошибку upsert для %s', async (_name, op) => {
       mockQueryBuilder.upsert.mockResolvedValue({ data: null, error: { message: 'RLS denied' } });
       await expect(SupabaseDataProvider.executeMigrationBatch([op])).rejects.toMatchObject({ message: 'RLS denied' });
+    });
+
+    it('пробрасывает ошибку update для draft (условие «не запечатан»)', async () => {
+      mockQueryBuilder.not.mockResolvedValueOnce({ data: null, error: { message: 'RLS denied' } });
+      await expect(SupabaseDataProvider.executeMigrationBatch([
+        { type: 'draft', userId: 'u1', draftId: 'dr1', data: {} },
+      ])).rejects.toMatchObject({ message: 'RLS denied' });
     });
 
     it('пробрасывает ошибку update для document', async () => {

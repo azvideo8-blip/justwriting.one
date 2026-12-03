@@ -91,3 +91,43 @@ describe('r5a: encryption migration vs edits made during the pass', () => {
     }
   });
 });
+
+// Правило 5 Н-1, черновик (владелец 03.12 — «сделай»): набранное за время прохода
+// draftWriter пишет уже шифротекстом; снимок начала прохода его не затирает.
+// Мутация: вернуть upsert черновика в executeMigrationBatch — красный.
+describe('r5a: черновик, набранный за время прохода', () => {
+  let ic: FaultInterceptor;
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    ic = new FaultInterceptor();
+    ic.installMocks();
+    vi.spyOn(authModule, 'getCurrentUser').mockReturnValue({ uid, email: 'a@example.test' } as never);
+    setProfileLoaded(uid, true);
+    setSessionKey(await generateDataKey());
+    setEncryptionEnabled(uid, true);
+    localStorage.clear();
+    ic.postgres.setRows('documents', []);
+    ic.postgres.setRows('versions', []);
+    ic.postgres.setRows('drafts', [{ user_id: uid, title: 't', content: 'MARKER_R5A_DRAFT_OLD', _encrypted: false }]);
+  });
+  afterEach(() => { ic.uninstallMocks(); clearSessionKey(); setEncryptionEnabled(uid, false); setProfileLoaded(uid, false); });
+
+  it('новый текст черновика не затирается старым снимком', async () => {
+    const { encryptContent, getSessionKey } = await import('../encrypt');
+    let typed = false;
+    ic.onRequest = async (table, op) => {
+      // onRequest харнеса — после операции: снимок черновика уже прочитан, человек печатает.
+      if (typed || table !== 'drafts' || op !== 'select') return;
+      typed = true;
+      const rows = ic.postgres.getRows('drafts');
+      rows[0]!.content = await encryptContent('MARKER_R5A_DRAFT_NEW', getSessionKey()!);
+      rows[0]!._encrypted = true;
+      ic.postgres.setRows('drafts', rows);
+    };
+    await encryptAllExistingNotes(uid);
+    expect(typed).toBe(true);
+    const row = ic.postgres.getRows('drafts')[0]!;
+    const dec = await maybeDecrypt({ content: row.content, _encrypted: row._encrypted }, ['content'], []);
+    expect(dec.content).toBe('MARKER_R5A_DRAFT_NEW');
+  });
+});

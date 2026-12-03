@@ -1080,17 +1080,18 @@
       {
         "table": "drafts",
         "chain": [
-          "upsert([{\"title\":\"d\",\"user_id\":\"u1\"}])"
+          "update([{\"title\":\"d\"}])"
         ],
         "payload": {
-          "title": "d",
-          "user_id": "u1"
+          "title": "d"
         }
       },
       {
         "table": "drafts",
         "chain": [
-          "upsert([{\"title\":\"d\",\"user_id\":\"u1\"}])",
+          "update([{\"title\":\"d\"}])",
+          "eq([\"user_id\",\"u1\"])",
+          "not([\"_encrypted\",\"is\",true])",
           "<await>"
         ]
       },
