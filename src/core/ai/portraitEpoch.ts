@@ -15,7 +15,11 @@ export function getPortraitEpoch(): number {
 }
 
 /** EC-12 (Г-3): ключ отметки «портрет собран на этом устройстве» — один для писателя
- *  (AIProfileService) и читателя (noteDerivativePurge). */
+ *  (markPortraitBuiltHere) и читателя (noteDerivativePurge). */
 export function portraitBuiltHereKey(uid: string | null | undefined): string {
   return uid ? `ai_user_portrait_built_${uid}` : 'ai_user_portrait_built_guest';
+}
+
+export function markPortraitBuiltHere(uid: string | null | undefined, builtAt: number): void {
+  try { localStorage.setItem(portraitBuiltHereKey(uid), String(builtAt)); } catch { /* намеренно: без отметки уборка просто удалит портрет */ }
 }

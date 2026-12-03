@@ -1,5 +1,5 @@
 import { getLocalDb } from '../../../core/storage/localDb';
-import { getPortraitEpoch, portraitBuiltHereKey } from '../../../core/ai/portraitEpoch';
+import { getPortraitEpoch, markPortraitBuiltHere } from '../../../core/ai/portraitEpoch';
 import { cloudSyncEnabled } from '../../../core/sync/cloudSyncEnabled';
 import { SYSTEM_TASK_PROMPTS, portraitPromptsVersion } from '../../../shared/ai/systemTaskPrompts';
 import { AIService } from './AIService';
@@ -117,7 +117,7 @@ export const AIProfileService = {
       saved = true;
       // EC-12 (Г-3): «собран здесь» — уборка после скрытия сверяет по ней, а не часы
       // устройства-автора с часами этого устройства.
-      try { localStorage.setItem(portraitBuiltHereKey(getCurrentUser()?.uid), String(builtAt)); } catch { /* намеренно: без отметки уборка просто удалит портрет */ }
+      markPortraitBuiltHere(getCurrentUser()?.uid, builtAt);
       LocalStoreSyncService.scheduleStoreSync('aiPortrait', 'singleton');
     } catch (e) {
       reportError(e, { action: 'ai_portrait_save_local' });
