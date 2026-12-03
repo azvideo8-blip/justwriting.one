@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { differenceInCalendarDays, format } from 'date-fns';
 import { useLanguage } from '../../shared/i18n';
 import { UserProfile } from '../../types';
@@ -51,6 +51,13 @@ function MobileStatusCard({ uid }: { uid: string | null }) {
   const entries = useActivityLogStore(st => st.entries);
   const setPanelOpen = useActivityLogStore(st => st.setPanelOpen);
   const unlocked = useEncryptionStore(st => st.isVaultUnlocked);
+  // Аудит 03.12 обл. 8 Н-3: «заперт» с точкой — только у включённого сейфа. Гость и
+  // аккаунт без сейфа видели предупреждение первой строкой. Тот же разбор, что у
+  // ConnectionStatusBanner: флаг лениво поднимается из localStorage.
+  const vaultEnabled = useEncryptionStore(st => (uid ? st.encryptionEnabled[uid] : false));
+  useEffect(() => {
+    if (uid) useEncryptionStore.getState().getEncryptionEnabled(uid);
+  }, [uid]);
   // R7F-006: тот же факт, что и плашка в настройках, — строкой в статусе профиля.
   const vaultStale = useVaultPasswordOutOfSync(uid);
   const { isAdmin } = useAdminStatus();
@@ -66,7 +73,9 @@ function MobileStatusCard({ uid }: { uid: string | null }) {
   const rows: { label: string; value: string; dot?: boolean; danger?: boolean; onTap: () => void; href?: never }[] = [
     { label: t('sync_indicator_label'), value: syncText, dot: syncStatus.status !== 'synced' && syncStatus.status !== 'sync_off', onTap: () => void navigate('/settings#sync') },
     { label: t('activity_log_aria'), value: activityText, dot: errorCount + warnCount > 0, danger: errorCount > 0, onTap: () => setPanelOpen(true) },
-    { label: t('me_status_vault'), value: t(unlocked ? (vaultStale ? 'me_status_vault_stale' : 'me_status_vault_open') : 'me_status_vault_locked'), dot: !unlocked || vaultStale, onTap: () => void navigate('/settings#security') },
+    vaultEnabled === true
+      ? { label: t('me_status_vault'), value: t(unlocked ? (vaultStale ? 'me_status_vault_stale' : 'me_status_vault_open') : 'me_status_vault_locked'), dot: !unlocked || vaultStale, onTap: () => void navigate('/settings#security') }
+      : { label: t('me_status_vault'), value: vaultEnabled === false ? t('me_status_vault_off') : '', dot: false, onTap: () => void navigate('/settings#security') },
   ];
   // TR-6: знакомство можно пройти ещё раз — с любого аккаунта и гостю.
   rows.push({ label: t('tour_open'), value: '', dot: false, onTap: startTour });

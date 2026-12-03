@@ -26,7 +26,8 @@ vi.mock('../../../shared/activity/useActivityLogStore', () => ({
   useActivityLogStore: (cb: (s: { entries: unknown[]; setPanelOpen: (v: boolean) => void }) => unknown) => cb({ entries: [], setPanelOpen: vi.fn() }),
 }));
 vi.mock('../../../core/crypto/useEncryptionStore', () => ({
-  useEncryptionStore: (cb: (s: { isVaultUnlocked: boolean }) => unknown) => cb({ isVaultUnlocked: true }),
+  // Сейф включён (аудит 03.12 обл. 8 Н-3: строка «заперт» — только у включённого).
+  useEncryptionStore: Object.assign((cb: (s: Record<string, unknown>) => unknown) => cb({ isVaultUnlocked: true, encryptionEnabled: new Proxy({}, { get: () => true }) }), { getState: () => ({ getEncryptionEnabled: () => true }) }),
 }));
 vi.mock('../../../features/auth/hooks/useAdminStatus', () => ({ useAdminStatus: () => ({ isAdmin: false }) }));
 vi.mock('../../../shared/hooks/useLayoutMode', () => ({ useLayoutMode: () => ({ layoutMode: 'mobile', setLayoutMode: vi.fn() }) }));
