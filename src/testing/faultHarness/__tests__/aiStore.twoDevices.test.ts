@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { LifecycleRunner } from '../lifecycleRunner';
 import { Device, activeDevice, forgetDevice, activateDevice } from '../harnessDevice';
@@ -205,7 +205,13 @@ describe('SF2-4: ИИ-данные на стенде двух устройств
     return runner.userId;
   }
 
+  // Пакет 0.11.37: таймер выгрузки не срабатывает сам — стенд переключает устройство
+  // глобально, и таймер одного устройства выгружал бы по данным другого (сид 18
+  // fastLane на CI). Мутация: DEBOUNCE_DELAY_MS = 1 без этой строки — 3 красных.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+
   afterEach(() => {
+    vi.useRealTimers();
     runner.teardown();
     runnerRef = null;
     managers.clear();

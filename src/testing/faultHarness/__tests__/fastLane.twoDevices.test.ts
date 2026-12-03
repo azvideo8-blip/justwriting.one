@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { LifecycleRunner } from '../lifecycleRunner';
 import { Device, forgetDevice, activateDevice } from '../harnessDevice';
@@ -62,7 +62,16 @@ async function localMemories(uid: string): Promise<Map<string, string>> {
 describe('SYS-2: быстрая полоса на двух устройствах и двух вкладках', () => {
   const runner = new LifecycleRunner();
 
+  // Пакет 0.11.37 (сид 18 на CI): стенд переключает устройство глобально
+  // (activateDevice), а таймер выгрузки (1,5 с) срабатывал на медленной машине, когда
+  // активно уже другое устройство, — очередь A уезжала по данным B. В приложении так
+  // не бывает. Таймеры стоят; одновременность выгрузки и забора на одном устройстве —
+  // явным шагом в случайном сценарии. Мутация: убрать строку — при DEBOUNCE_DELAY_MS = 1
+  // краснеет почти каждый сид.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+
   afterEach(() => {
+    vi.useRealTimers();
     runner.teardown();
     forgetDevice();
     vi.restoreAllMocks();
@@ -325,8 +334,13 @@ describe('SYS-2: быстрая полоса на двух устройства�
           log.push(`${tab.name}${offline.get(tab.dev) ? '(off)' : ''} flush`);
         } else if (x < 0.75) {
           const midFail = !offline.get(tab.dev) && r() < 0.25;
-          await pullOn(tab, r() < 0.3, midFail);
-          log.push(`${tab.name}${offline.get(tab.dev) ? '(off)' : ''} tick${midFail ? ' (обрыв посреди)' : ''}`);
+          const countHolds = r() < 0.3;
+          // Таймер выгрузки этой вкладки сработал посреди забора (то, что стенд раньше
+          // ловил случайно и не на том устройстве).
+          const withFlush = r() < 0.3;
+          if (withFlush) await Promise.all([tab.mgr.flushPending(), pullOn(tab, countHolds, midFail)]);
+          else await pullOn(tab, countHolds, midFail);
+          log.push(`${tab.name}${offline.get(tab.dev) ? '(off)' : ''} tick${withFlush ? ' + flush' : ''}${midFail ? ' (обрыв посреди)' : ''}`);
           await checkHead(tab);
         } else if (x < 0.90) {
           await tab.mgr.flushPending();
