@@ -10,7 +10,9 @@ import { spawnSync } from 'node:child_process';
 import { parse } from 'yaml';
 
 type Step = { id?: string; if?: string; run?: string };
-const wf = parse(readFileSync('.github/workflows/deploy.yml', 'utf8')) as { jobs: Record<string, { steps: Step[] }> };
+const wf = parse(readFileSync('.github/workflows/deploy.yml', 'utf8')) as { jobs: Record<string, { env?: Record<string, string>; steps: Step[] }> };
+// Дейлик 03.12 Н-5: адрес сервера — в env джобы; шаг под `set -u` их требует.
+const jobEnv = Object.fromEntries(Object.values(wf.jobs).flatMap(j => Object.keys(j.env ?? {})).map(k => [k, 'x']));
 const gate = Object.values(wf.jobs).flatMap(j => j.steps).find(s => s.id === 'migrations_gate');
 const files = readdirSync('supabase/migrations').filter(f => /^\d.*\.sql$/.test(f)).sort();
 
@@ -20,7 +22,7 @@ function runGate(sshBody: string): { code: number; out: string } {
   writeFileSync(ssh, `#!/bin/bash\n${sshBody}\n`);
   chmodSync(ssh, 0o755);
   const script = gate!.run!.replace(/\$\{\{\s*secrets\.[A-Z_]+\s*\}\}/g, 'x');
-  const r = spawnSync('bash', ['-c', script], { env: { ...process.env, DEPLOY_SSH: ssh }, encoding: 'utf8' });
+  const r = spawnSync('bash', ['-c', script], { env: { ...process.env, ...jobEnv, DEPLOY_SSH: ssh }, encoding: 'utf8' });
   return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
 }
 

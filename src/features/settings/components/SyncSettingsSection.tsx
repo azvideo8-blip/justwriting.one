@@ -23,7 +23,7 @@ interface SyncSettingsSectionProps {
   onSyncDerivedData?: (userId: string) => Promise<{
     summaries: { synced: number; orphaned?: number };
     embeddings: { synced: number; orphaned?: number };
-    stores: { synced: number };
+    stores: { synced: number; yielded?: number };
     totalSynced: number;
     totalFailed: number;
     skippedLocked: boolean;
@@ -242,6 +242,9 @@ export function SyncSettingsSection({ userId, onSyncDerivedData, renderRestoreMo
         }),
         'success'
       );
+      if ((res.stores.yielded ?? 0) > 0) {
+        showToast(t('settings_sync_derived_yielded', { yielded: String(res.stores.yielded ?? 0) }), 'info');
+      }
       const orphaned = (res.summaries.orphaned ?? 0) + (res.embeddings.orphaned ?? 0);
       if (orphaned) {
         showToast(

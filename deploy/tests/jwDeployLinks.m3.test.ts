@@ -15,7 +15,8 @@ function check(dir: string, allow: 'yes' | 'no'): { code: number; err: string } 
   return { code: r.status ?? -1, err: r.stderr };
 }
 
-describe('M-3: ссылки в выкатке', () => {
+// Дейлик 03.12 Н-3: jw-deploy исполняется на Linux; на Windows symlink без прав — EPERM.
+describe.skipIf(process.platform === 'win32')('M-3: ссылки в выкатке (на Windows не исполняется)', () => {
   it('бандл клиента со ссылкой — отказ', () => {
     const d = mkdtempSync(join(tmpdir(), 'jw-m3-'));
     writeFileSync(join(d, 'index.html'), 'x');

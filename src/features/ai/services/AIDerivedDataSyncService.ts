@@ -34,7 +34,7 @@ export interface DerivedSyncResult {
   /** `orphaned` — разборы, за которыми не стоит заметки: отправлять нечего. */
   summaries: { synced: number; failed: number; orphaned: number };
   embeddings: { synced: number; failed: number; orphaned: number };
-  stores: { synced: number; failed: number; skippedOversized: number };
+  stores: { synced: number; failed: number; skippedOversized: number; yielded: number };
   totalSynced: number;
   totalFailed: number;
   skippedLocked: boolean;
@@ -218,7 +218,7 @@ export const AIDerivedDataSyncService = {
     const result: DerivedSyncResult = {
       summaries: { synced: 0, failed: 0, orphaned: 0 },
       embeddings: { synced: 0, failed: 0, orphaned: 0 },
-      stores: { synced: 0, failed: 0, skippedOversized: 0 },
+      stores: { synced: 0, failed: 0, skippedOversized: 0, yielded: 0 },
       totalSynced: 0,
       totalFailed: 0,
       skippedLocked: false,
@@ -269,6 +269,7 @@ export const AIDerivedDataSyncService = {
     result.stores.synced = storesRes.synced;
     result.stores.failed = storesRes.failed;
     result.stores.skippedOversized = storesRes.skippedOversized;
+    result.stores.yielded = storesRes.yielded;
     if (storesRes.skippedLocked) {
       result.skippedLocked = true;
       return finish();

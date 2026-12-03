@@ -7,10 +7,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 type Step = { name?: string; run?: string };
-const UNTRUSTED = /\$\{\{\s*github\.(ref|head_ref|event\.|base_ref)/;
+// Дейлик 03.12 Н-5: и секреты — подстановка в текст ломала скрипт на `"`/`$` (L-10).
+const UNTRUSTED = /\$\{\{\s*(github\.(ref|head_ref|event\.|base_ref)|secrets\.)/;
 
 describe('L-9: поля события не подставляются в текст run', () => {
-  it('ни в одном run воркфлоу нет ${{ github.ref/head_ref/event.* }}', () => {
+  it('ни в одном run воркфлоу нет ${{ github.ref/head_ref/event.* }} и ${{ secrets.* }}', () => {
     const hits: string[] = [];
     for (const f of readdirSync('.github/workflows').filter(n => /\.ya?ml$/.test(n))) {
       const wf = parse(readFileSync(`.github/workflows/${f}`, 'utf8')) as { jobs?: Record<string, { steps?: Step[] }> };

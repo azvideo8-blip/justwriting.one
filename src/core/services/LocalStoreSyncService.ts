@@ -964,6 +964,30 @@ async function readCloudScalar(
   };
 }
 
+/**
+ * Дейлик 03.12 Н-2: запись целиком — строка `key` или её страницы. У страничной
+ * записи базовой строки нет (S0-1), и «строки нет» ≠ «записи нет»: удаление с
+ * хэш-базой стирало бы чужую правку вслепую. Нечитаемые страницы — ошибка.
+ */
+async function readCloudRecord(
+  uid: string,
+  store: SupportedLocalStoreName,
+  key: string,
+): Promise<{ json: string; stampedAt: number | null } | null> {
+  const scalar = await readCloudScalar(uid, store, key);
+  if (scalar !== null || !DataProvider.getLocalStoreRecordPages) return scalar;
+  const pages = await DataProvider.getLocalStoreRecordPages(uid, store, key);
+  if (pages.length === 0) return null;
+  const version = selectCloudVersion(pages.map(r => ({
+    key: r.key, payload: r.payload as Record<string, unknown>, checksum: r.checksum, stamped_at: r.stamped_at,
+  })), false);
+  if (version?.kind !== 'pages') throw new Error(`SYS-5: ${store}/${key} cloud pages unreadable`);
+  let json = '';
+  for (const page of version.pages) json += await readDialogueText(page.payload, 'cloud page');
+  const stamp = pages.reduce((m, r) => Math.max(m, r.stamped_at ?? 0), 0);
+  return { json, stampedAt: stamp > 0 ? stamp : null };
+}
+
 /** То же для полей head'а и сегмента: открытый текст под сейфом читается, всё
  *  остальное — ошибка. Пустого «не прочитали, значит строки нет» здесь нет. */
 async function decryptFields(payload: Record<string, unknown>, fields: readonly string[]): Promise<Record<string, unknown>> {
@@ -1832,7 +1856,7 @@ export class LocalStoreSyncManager {
     }, delayMs);
   }
 
-  public async flushPending(forceManual = false): Promise<{ synced: number; failed: number; skippedLocked: boolean; skippedOversized: number }> {
+  public async flushPending(forceManual = false): Promise<{ synced: number; failed: number; skippedLocked: boolean; skippedOversized: number; yielded: number }> {
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -1843,7 +1867,7 @@ export class LocalStoreSyncManager {
       this.retryOversizedRecords();
     }
 
-    const result = { synced: 0, failed: 0, skippedLocked: false, skippedOversized: 0 };
+    const result = { synced: 0, failed: 0, skippedLocked: false, skippedOversized: 0, yielded: 0 };
     const uid = getCurrentUser()?.uid;
     if (!uid) return result;
 
@@ -1948,15 +1972,19 @@ export class LocalStoreSyncManager {
         try {
           if (item.isDelete) {
             const base = item.base;
+            // Дейлик 03.12 Н-4: уступившее удаление — не «выгружено»: человек должен
+            // узнать, что запись вернётся с правкой другого устройства.
+            let yielded = false;
             if (item.store !== 'aiDialogues' && typeof base === 'object') {
               // SYS-5: запись без серверной отметки — сверка по содержимому облака.
-              const cloud = await readCloudScalar(uid, item.store, item.key);
+              const cloud = await readCloudRecord(uid, item.store, item.key);
               if (cloud === null || contentHash(cloud.json) === base.hash) {
                 await DataProvider.deleteLocalStoreRecord(uid, item.store, item.key);
               } else {
                 reportError(new Error(`SYS-5: ${item.store} record changed on another device — delete yields to it`),
                   { action: 'storeDelete_yield', store: item.store }, 'warning');
                 requestPullRewind(uid, cloud.stampedAt);
+                yielded = true;
               }
             } else if (item.store !== 'aiDialogues' && typeof base === 'number' && DataProvider.deleteLocalStoreRecordIfStamped) {
               // SYS-5: удаление версии, которую видели. Чужая новее — удаление уступает:
@@ -1967,6 +1995,7 @@ export class LocalStoreSyncManager {
                   { action: 'storeDelete_yield', store: item.store }, 'warning');
                 // Здешняя копия стёрта, облако не двинулось — без заявки забор её не вернёт.
                 requestPullRewind(uid, res.stampedAt);
+                yielded = true;
               }
             } else {
               if (item.store === 'aiDialogues') await this.tombstoneDialogueRow(uid, item.key);
@@ -1975,7 +2004,7 @@ export class LocalStoreSyncManager {
             forgetPersistedDelete(uid, item.store, item.key);
             removeOversizedRecord(uid, item.store, item.key);
             markerChanges.dropped.add(itemKey);
-            result.synced++;
+            if (yielded) result.yielded++; else result.synced++;
             continue;
           }
 
@@ -2175,8 +2204,8 @@ export class LocalStoreSyncManager {
     return result;
   }
 
-  public async syncAllLocalStores(userId: string): Promise<{ synced: number; failed: number; skippedLocked: boolean; skippedOversized: number }> {
-    const result = { synced: 0, failed: 0, skippedLocked: false, skippedOversized: 0 };
+  public async syncAllLocalStores(userId: string): Promise<{ synced: number; failed: number; skippedLocked: boolean; skippedOversized: number; yielded: number }> {
+    const result = { synced: 0, failed: 0, skippedLocked: false, skippedOversized: 0, yielded: 0 };
     if (!userId) return result;
     const currentUid = getCurrentUser()?.uid;
     if (!currentUid || currentUid !== userId) {

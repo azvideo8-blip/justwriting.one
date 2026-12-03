@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 /**
  * SYS-5 (0052): удаление ИИ-записи доходит до других устройств через журнал
@@ -18,7 +18,8 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) { if (name !== '__tests__' && name !== 'testing') walk(p, out); }
-    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
+    // Дейлик 03.12 Н-3: пути в прямых слэшах — на Windows join даёт обратные, и ворота краснели.
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p.split(sep).join('/'));
   }
   return out;
 }
