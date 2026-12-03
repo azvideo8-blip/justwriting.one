@@ -206,8 +206,11 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     }
   }, [clearWatchdogs]);
 
-  const startListening = useCallback(() => {
+  /** `keepSaid`: перезапуск той же записи (уступка микрофона волне) — сказанное
+   *  до перезапуска остаётся (аудит 03.12 обл. 7 Н-4). */
+  const startListening = useCallback((opts?: { keepSaid?: boolean }) => {
     if (!hasSupport || typeof window === 'undefined') return;
+    const keepSaid = opts?.keepSaid === true;
 
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
@@ -224,9 +227,9 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     sessionStartedAtRef.current = Date.now();
     restartsRef.current = 0;
 
-    finalsRef.current = [];
+    if (!keepSaid) finalsRef.current = [];
     interimRef.current = '';
-    indexOffsetRef.current = 0;
+    indexOffsetRef.current = keepSaid ? finalsRef.current.length : 0;
     wantStopRef.current = false;
     abortedRef.current = false;
     cancelledRef.current = false;
@@ -234,7 +237,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     resultsSinceRestartRef.current = 0;
     lastRestartAtRef.current = null;
     emptyRestartsRef.current = 0;
-    setLiveText('');
+    setLiveText(keepSaid ? finalsRef.current.filter(Boolean).join(' ') : '');
 
     const recognition = new SpeechRecognition();
 

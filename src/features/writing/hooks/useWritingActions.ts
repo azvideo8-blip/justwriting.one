@@ -29,6 +29,7 @@ import { isBlankTitle } from '../../../shared/utils/titleUtils';
 import { countWords } from '../../../shared/utils/countWords';
 import { getEncryptionEnabled } from '../../../core/crypto/cryptoHelpers';
 import { isVersionContentTooLarge } from '../../../core/services/VersionService';
+import { waitForDictationDelivery } from './useDictation';
 
 export type AnySessionReturn = GuestSessionReturn | CloudSessionReturn;
 
@@ -183,6 +184,8 @@ export function useWritingActions({ session, flow }: UseWritingActionsParams) {
     savingRef.current = true;
 
     try {
+      // Аудит 03.12 обл. 7 Н-1: сказанное доезжает до редактора до снимка текста.
+      await waitForDictationDelivery();
       useContentStore.getState().recalcStats();
       const contentState = useContentStore.getState();
       const timerState = useTimerStore.getState();
