@@ -495,7 +495,12 @@ async function reconcileOneLinked(
         // features: ядро не знает про ИИ, только про шину событий.
         const cloudTrashedAtMs = toDate((cloudDoc as { trashedAt?: unknown }).trashedAt)?.getTime() ?? null;
         const wasExcluded = Boolean(localDoc.excludedFromAI) || Boolean(localDoc.trashedAt);
-        const nowExcluded = Boolean(cloudDoc.excludedFromAI ?? localDoc.excludedFromAI) || Boolean(cloudTrashedAtMs);
+        // L-2 (решение владельца 03.12): облако скрытие только ставит. Снять его может
+        // лишь действие на этом устройстве: иначе строка, переписанная токеном или
+        // админом базы (`excluded_from_ai` — открытая колонка), вернула бы заметку ИИ.
+        // ponytail: снятое на другом устройстве здесь остаётся скрытым — снимается и тут.
+        const stickyExcluded = localDoc.excludedFromAI === true || cloudDoc.excludedFromAI === true;
+        const nowExcluded = stickyExcluded || Boolean(cloudTrashedAtMs);
 
         await LocalStorageService.updateDocument(localDoc.id, {
           title: cloudDoc.title ?? localDoc.title,
@@ -508,7 +513,7 @@ async function reconcileOneLinked(
           sessionsCount: cloudDoc.sessionsCount ?? localDoc.sessionsCount,
           lastSyncedCloudVersion: seenMaxVersion,
           lastSeenCloudUpdatedAt: cloudUpdatedAtIso,
-          excludedFromAI: cloudDoc.excludedFromAI ?? localDoc.excludedFromAI,
+          excludedFromAI: stickyExcluded,
           // R3-5: корзина на другом устройстве (и восстановление из неё) —
           // облако новее, значит его состояние корзины и есть последнее.
           trashedAt: cloudTrashedAtMs,
