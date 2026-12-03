@@ -714,12 +714,15 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
       const delta = (ev as { chunk?: { text?: string } }).chunk?.text ?? '';
       settlement.markUpstreamProduced(delta.length);
     },
-    onFinish: async ({ totalUsage }) => {
+    onFinish: async ({ totalUsage, response }) => {
       tokensOut = totalUsage?.outputTokens ?? tokensOut;
       await settlement.settle('done', {
         tokensIn: totalUsage?.inputTokens ?? 0,
         tokensOut,
-        model: activeModel,
+        // Аудит 03.12 обл. 5 Н-2: ход мог ответить запасной моделью (chatSlowFallback) —
+        // в учёт идёт та, что ответила. Наш slug, а не имя от поставщика: учёт по моделям
+        // группируется по slug. ponytail: узнаём по префиксу (поставщик дописывает версию).
+        model: activeModel !== SERVICE_MODEL && (response?.modelId ?? '').startsWith(SERVICE_MODEL) ? SERVICE_MODEL : activeModel,
       });
     },
     onError: async ({ error }) => {
