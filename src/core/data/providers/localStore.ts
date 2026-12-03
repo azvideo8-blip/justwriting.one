@@ -2,6 +2,7 @@ import { getSupabase } from '../../supabase/client';
 import { ProviderRecord, LocalStoreRecordRow, ConditionalScalarWrite } from '../types';
 import { likeGlob, likePrefix } from './fields';
 import { pageAll, ownRows, ownRow } from './pageAll';
+import { syncPush } from './syncPush';
 
 /**
  * Разбор серверной отметки `stamped_at` (миграция 0037):
@@ -408,6 +409,7 @@ export async function deleteLocalStorePagedRecords(userId: string, store: string
 
 
 export async function deleteLocalStoreRecordsByStore(userId: string, store: string): Promise<void> {
+  if (store === 'aiDialogues') await tombstoneAllDialogueHeads(userId);
   const { error } = await getSupabase()
     .from('local_store_records')
     .delete()
@@ -416,8 +418,38 @@ export async function deleteLocalStoreRecordsByStore(userId: string, store: stri
   if (error != null) throw error;
 }
 
+/**
+ * Аудит 03.12 правило 5 Н-2 (S-58): разговор удаляется только надгробием — иначе
+ * устройство, ещё державшее разговор, следующим ходом вставляло его в облако заново.
+ * Массовое удаление сначала гасит каждую голову `aiDialogues` (как единичное
+ * удаление), потом снимает остальные строки; надгробие клиенту не стирается (политика).
+ */
+async function tombstoneAllDialogueHeads(userId: string): Promise<void> {
+  const rows = await pageAll((from, to) => getSupabase()
+    .from('local_store_records')
+    .select('key, deleted')
+    .eq('user_id', userId)
+    .eq('store', 'aiDialogues')
+    .order('key', { ascending: true })
+    .range(from, to), LOCAL_STORE_PAGE_SIZE);
+  const heads = (rows as Array<{ key: string; deleted?: boolean | null }>)
+    .filter(r => r.deleted !== true && !r.key.includes('#') && !r.key.includes('@seg'))
+    .map(r => r.key);
+  for (const key of heads) {
+    let base: number | null = null;
+    for (let attempt = 0; ; attempt++) {
+      const [res] = await syncPush([{ table: 'local_store_records', op: 'delete', store: 'aiDialogues', key, base_rev: base }]);
+      if (res?.status === 'ok') break;
+      // Пустой ответ — «не знаем», а не «надгробие легло».
+      if (res?.status !== 'conflict' || !res.row || attempt >= 2) throw new Error(`S-58: dialogue ${key} tombstone: ${res?.status ?? 'no result'}`);
+      base = res.row.rev;
+    }
+  }
+}
+
 export async function deleteLocalStoreRecordsByStores(userId: string, stores: string[]): Promise<void> {
   if (stores.length === 0) return;
+  if (stores.includes('aiDialogues')) await tombstoneAllDialogueHeads(userId);
   const { error } = await getSupabase()
     .from('local_store_records')
     .delete()

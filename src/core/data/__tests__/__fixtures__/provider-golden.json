@@ -1276,6 +1276,24 @@
       {
         "table": "local_store_records",
         "chain": [
+          "select([\"key, deleted\"])"
+        ],
+        "payload": "key, deleted"
+      },
+      {
+        "table": "local_store_records",
+        "chain": [
+          "select([\"key, deleted\"])",
+          "eq([\"user_id\",\"u1\"])",
+          "eq([\"store\",\"aiDialogues\"])",
+          "order([\"key\",{\"ascending\":true}])",
+          "range([0,49])",
+          "<await>"
+        ]
+      },
+      {
+        "table": "local_store_records",
+        "chain": [
           "delete([])",
           "eq([\"user_id\",\"u1\"])",
           "eq([\"store\",\"aiDialogues\"])",
