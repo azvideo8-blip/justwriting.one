@@ -18,7 +18,7 @@ vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }
 
 import { generateDataKey, encryptContent } from '../../../../core/crypto/encrypt';
 import { useEncryptionStore } from '../../../../core/crypto/useEncryptionStore';
-import { saveDeviceKey } from '../../../../core/crypto/keyVaultCache';
+import { saveDeviceKey, clearDeviceKey } from '../../../../core/crypto/keyVaultCache';
 import { useEncryptionSetup } from '../useEncryptionSetup';
 
 afterEach(() => { useEncryptionStore.getState().lockVault(); });
@@ -34,6 +34,21 @@ describe('офлайн-старт с запомненным ключом', () =>
     net.online = true;
     act(() => { window.dispatchEvent(new Event('online')); });
     await waitFor(() => expect(useEncryptionStore.getState().isVaultUnlocked).toBe(true));
+    hook.unmount();
+  });
+
+  // Ревью 0.11.36: мигание сети без прошлого отказа не открывает заново закрытое окно.
+  // Мутация: повторять проверку на каждом online — красный.
+  it('КОНТРОЛЬ: проверка прошла, окно закрыто — online его не открывает', async () => {
+    net.online = true;
+    await clearDeviceKey(auth.user.uid);
+    const hook = renderHook(() => useEncryptionSetup());
+    await waitFor(() => expect(hook.result.current.mode).toBe('unlock'));
+    act(() => { hook.result.current.dismiss(); });
+    expect(hook.result.current.mode).toBe('none');
+    act(() => { window.dispatchEvent(new Event('online')); });
+    await new Promise(r => setTimeout(r, 50));
+    expect(hook.result.current.mode).toBe('none');
     hook.unmount();
   });
 });

@@ -1,6 +1,6 @@
 import { getLocalDb } from '../storage/localDb';
 import { localMonthKey } from '../utils/dateUtils';
-import { invalidatePortrait } from '../ai/portraitEpoch';
+import { invalidatePortrait, portraitBuiltHereKey } from '../ai/portraitEpoch';
 import { LocalStoreSyncService } from './LocalStoreSyncService';
 import { writeFacetStore } from './facetLock';
 import { reportError } from '../../shared/errors/reportError';
@@ -145,7 +145,7 @@ export async function purgeNoteDerivatives(
   let builtHere: number | null = null;
   try {
     const uidForMark = ownerId ?? getCurrentUser()?.uid;
-    const raw = uidForMark ? localStorage.getItem(`ai_user_portrait_built_${uidForMark}`) : null;
+    const raw = uidForMark ? localStorage.getItem(portraitBuiltHereKey(uidForMark)) : null;
     builtHere = raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : null;
   } catch { builtHere = null; }
   const regenerated = since !== undefined && othersClean && builtHere !== null

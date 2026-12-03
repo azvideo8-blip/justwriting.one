@@ -1,5 +1,5 @@
 import { getLocalDb } from '../../../core/storage/localDb';
-import { getPortraitEpoch } from '../../../core/ai/portraitEpoch';
+import { getPortraitEpoch, portraitBuiltHereKey } from '../../../core/ai/portraitEpoch';
 import { cloudSyncEnabled } from '../../../core/sync/cloudSyncEnabled';
 import { SYSTEM_TASK_PROMPTS, portraitPromptsVersion } from '../../../shared/ai/systemTaskPrompts';
 import { AIService } from './AIService';
@@ -35,10 +35,6 @@ const PORTRAIT_INPUT_MAX = 40_000;
  * человек, вошедший в этом браузере, получал чужой портрет в подсказку на
  * каждом ходу чата.
  */
-export function portraitBuiltHereKey(uid: string | null | undefined): string {
-  return uid ? `ai_user_portrait_built_${uid}` : 'ai_user_portrait_built_guest';
-}
-
 export function portraitCacheKey(uid: string | null | undefined): string {
   return uid ? `ai_user_portrait_${uid}` : 'ai_user_portrait_guest';
 }

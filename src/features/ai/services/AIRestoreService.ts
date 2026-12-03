@@ -591,10 +591,13 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // проигрывает (как T-8 у записей); журнал правок не читается — «не знаем»,
     // копию не трогаем и курсор держим.
     // R35-2 (хвост аудита 02.12): одна функция для обоих чтений журнала.
-    const applyDeletion = async (d: (typeof deletions)[number]): Promise<void> => {
+    // `countStamp`: отметка двигает курсор. У второго чтения — нет (ревью 0.11.36): оно
+    // видит отметки, вставшие уже после чтения записей, и курсор за ними перепрыгнул бы
+    // записи, которых проход не видел. Повторное применение в следующем проходе безвредно.
+    const applyDeletion = async (d: (typeof deletions)[number], countStamp = true): Promise<void> => {
         if (d.store === 'aiDialogues' || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)
           || !(db.objectStoreNames as unknown as { contains(s: string): boolean }).contains(d.store)) {
-          appliedStamps.push(d.stamped_at);
+          if (countStamp) appliedStamps.push(d.stamped_at);
           return;
         }
         // Ревью 0.11.35: журнал правок — заново на каждую запись, как в цикле записей:
@@ -620,7 +623,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
             return;
           }
         }
-      appliedStamps.push(d.stamped_at);
+      if (countStamp) appliedStamps.push(d.stamped_at);
     };
     for (const d of deletions) await applyDeletion(d);
 
@@ -925,7 +928,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     if (DataProvider.getLocalStoreDeletionsSince) {
       const seen = new Set(deletions.map(d => `${d.store}:${d.key}:${d.stamped_at}`));
       for (const d of await DataProvider.getLocalStoreDeletionsSince(userId, sinceMs)) {
-        if (!seen.has(`${d.store}:${d.key}:${d.stamped_at}`)) await applyDeletion(d);
+        if (!seen.has(`${d.store}:${d.key}:${d.stamped_at}`)) await applyDeletion(d, false);
       }
     }
 

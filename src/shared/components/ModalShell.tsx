@@ -193,7 +193,13 @@ export function ModalShell({
         aria-labelledby={labelId}
         onClick={e => e.stopPropagation()}
         {...ANIMATION[variant]}
-        {...(variant === 'sheet' && keyboard.up ? { style: { marginBottom: `${keyboard.overlay}px` } } : {})}
+        // Ревью 0.11.36: поднятый лист ещё и ниже на высоту клавиатуры — иначе высокий
+        // лист (окно «Завершить» на весь экран) уходил верхом за экран без прокрутки.
+        {...(variant === 'sheet' && keyboard.up ? { style: {
+          marginBottom: `${keyboard.overlay}px`,
+          maxHeight: `calc(100dvh - ${keyboard.overlay}px)`,
+          ...(fullHeight ? { height: `calc(100dvh - ${keyboard.overlay}px)` } : {}),
+        } } : {})}
         data-sheet-swipe={swipeable ? '' : undefined}
         {...(swipeable ? {
           drag: 'y' as const,

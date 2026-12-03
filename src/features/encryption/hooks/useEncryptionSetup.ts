@@ -22,6 +22,7 @@ export function useEncryptionSetup(): {
   const [mode, setMode] = useState<EncryptionModalMode>('none');
   const [isLegacy, setIsLegacy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const metaReadFailedRef = useRef(false);
   const prevUidRef = useRef<string | null>(null);
   const prevProfileRef = useRef<unknown>(null);
   const isVaultUnlockedVal = useEncryptionStore(s => s.isVaultUnlocked);
@@ -130,6 +131,7 @@ export function useEncryptionSetup(): {
       // with no way to dismiss it. Migration must require a positive signal
       // that the new metadata is absent — never the absence of an answer.
       reportError(e, { action: 'encryptionSetup_metaReadFailed', userId: user.uid }, 'warning');
+      metaReadFailedRef.current = true;
       setMode('none');
     }
     setLoading(false);
@@ -139,7 +141,9 @@ export function useEncryptionSetup(): {
   // 'none', а «запомнить устройство» не пробовался; повторной проверки при возврате
   // сети не было, и сейф оставался запертым без окна. Сеть вернулась — проверяем снова.
   useEffect(() => {
-    const onOnline = () => { if (!isVaultUnlocked()) void check(); };
+    // Ревью 0.11.36: только после сетевого отказа проверки — иначе каждое мигание сети
+    // заново открывало окно разблокировки, которое человек закрыл.
+    const onOnline = () => { if (metaReadFailedRef.current && !isVaultUnlocked()) { metaReadFailedRef.current = false; void check(); } };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
   }, [check]);

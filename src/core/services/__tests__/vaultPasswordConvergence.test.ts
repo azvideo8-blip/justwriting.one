@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import 'fake-indexeddb/auto';
 import { saveEncryptionMeta, saltToBase64, generateSalt, VERIFICATION_PLAINTEXT } from '../EncryptionMetaService';
-import { unlockVault, lockVault, changePassword, WrongPasswordError } from '../EncryptionService';
+import { unlockVault, lockVault, changePassword, WrongPasswordError, VAULT_PASSWORD_CONVERGED_EVENT } from '../EncryptionService';
 import { updateUserPassword } from '../../auth';
 import { generateDataKey, deriveMasterKey, wrapDataKey, encryptContent } from '../../crypto/encrypt';
 import { DataProvider } from '../../data';
@@ -68,5 +68,19 @@ describe('vault password convergence after an e-mail reset (D-28)', () => {
     await expect(changePassword(USER, OLD, NEW)).rejects.toThrow('network');
     lockVault(USER);
     await expect(unlockVault(USER, OLD)).resolves.toBeUndefined();
+  });
+
+  // Ревью 03.12, Nit 4: пароли уже совпадали — сейф не перешифровывался, тоста
+  // «пароли сведены» нет. Мутация: в ветке равенства звать converged() — красный.
+  it('does not announce convergence when the passwords were already equal', async () => {
+    const heard = vi.fn();
+    window.addEventListener(VAULT_PASSWORD_CONVERGED_EVENT, heard);
+    try {
+      setPendingLoginPassword(USER, OLD);
+      await unlockVault(USER, OLD);
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(VAULT_PASSWORD_CONVERGED_EVENT, heard);
+    }
   });
 });

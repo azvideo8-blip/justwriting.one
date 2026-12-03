@@ -204,8 +204,12 @@ export async function unlockVault(userId: string, password: string): Promise<voi
   const loginPassword = takePendingLoginPassword(userId);
   // Аудит 03.12 обл. 4 (подозрения 1–2): флаг расхождения снимается здесь, когда пароли
   // действительно совпали, — для любого входа разблокировки (окно сейфа, замок на заметке).
-  const converged = () => {
+  const clearOutOfSync = () => {
     try { sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId)); } catch { /* только подсказка баннера */ }
+  };
+  // Событие «пароли сведены» (тост) — только когда сейф действительно перешифрован.
+  const converged = () => {
+    clearOutOfSync();
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
   };
   if (loginPassword && loginPassword !== password) {
@@ -220,7 +224,7 @@ export async function unlockVault(userId: string, password: string): Promise<voi
       reportError(e, { action: 'unlockVault_convergePassword', userId }, 'warning');
     }
   } else if (loginPassword && loginPassword === password) {
-    converged();
+    clearOutOfSync();
   }
 
   // C-1 (F-017): Re-wrap legacy vaults (unwrapped with < PBKDF2_ITERATIONS)

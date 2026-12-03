@@ -16,7 +16,7 @@ vi.mock('../../../../core/data', () => ({
   DataProvider: new Proxy(
     {
       // Первое чтение — пусто; отметка встаёт, пока читаются записи.
-      getLocalStoreDeletionsSince: async () => (++j.reads === 1 ? [] : [{ store: 'aiChatMemory', key: 'mem_gone', stamped_at: 2500 }]),
+      getLocalStoreDeletionsSince: async () => (++j.reads === 1 ? [] : [{ store: 'aiChatMemory', key: 'mem_gone', stamped_at: 3100 }]),
       getLocalStoreRecords: async () => [
         { store: 'aiChatMemory', key: 'mem_new', stamped_at: 3000, payload: { updatedAt: 3000, data: JSON.stringify({ id: 'mem_new', kind: 'fact', text: 'синтетика', createdAt: 3000, updatedAt: 3000 }) } },
       ],
@@ -53,7 +53,10 @@ beforeEach(async () => {
 describe('R35-2: отметка журнала между двумя запросами', () => {
   it('удалённая на другом устройстве запись убрана тем же проходом', async () => {
     const res = await restoreAIDataFromCloud(UID, { sinceMs: pullSince(1000) });
-    expect(res.maxUpdatedAt).toBeGreaterThanOrEqual(2500);
+    // Ревью 0.11.36: отметка второго чтения (3100, позже записей) курсор не двигает —
+    // иначе запись, изменённая между 3000 и 3100, осталась бы за курсором.
+    // Мутация: считать отметку второго чтения в курсор — красный.
+    expect(res.maxUpdatedAt).toBeLessThan(3100);
     expect(await (await getLocalDb(UID)).get('aiChatMemory', 'mem_gone')).toBeUndefined();
   });
 });

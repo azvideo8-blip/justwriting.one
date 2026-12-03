@@ -32,8 +32,10 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 const files = walk(join(process.cwd(), 'src')).map(p => ({ path: relative(process.cwd(), p).split(sep).join('/'), text: readFileSync(p, 'utf8') }));
-const callers = files.filter(f => CALL.test(f.text.replace(/\/\/[^\n]*/g, '')));
-CALL.lastIndex = 0;
+// Ревью 0.11.36: для .test() — своё выражение без /g (lastIndex переносился между
+// файлами, и новый вызывающий в следующем файле пропускался).
+const CALL_ONE = new RegExp(CALL.source);
+const callers = files.filter(f => CALL_ONE.test(f.text.replace(/\/\/[^\n]*/g, '')));
 
 describe('удаление со стиранием облака — после стража восстановления', () => {
   it('каждый, кто стирает локальную строку заметки, — в KNOWN', () => {

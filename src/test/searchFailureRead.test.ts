@@ -45,10 +45,10 @@ describe('каждый вызов searchNotesMulti читает failed', () => {
   it.each(sites)('%s', (_site, text, v) => {
     expect(text).toMatch(v ? new RegExp(`\\b${v}\\.failed\\b`) : /\.failed\b/);
   });
-  // EC-7 (исследование 03.12, W-3): и прямой searchNotes — читает embedFailed, кроме стенда.
-  it.each(plainSites.filter(([site]) => !BENCH.has(site.replace(/:\d+$/, ''))).length > 0
-    ? plainSites.filter(([site]) => !BENCH.has(site.replace(/:\d+$/, '')))
-    : [['нет вызовов', 'onRerankMeta'] as [string, string]])('searchNotes %s читает сбой вектора', (_site, text) => {
+  // EC-7 (исследование 03.12, W-3): и прямой searchNotes — читает сбой вектора, кроме стенда.
+  const nonBench = plainSites.filter(([site]) => !BENCH.has(site.replace(/:\d+$/, '')));
+  it('скан не слепой: прямой searchNotes вне стенда есть', () => expect(nonBench.length).toBeGreaterThan(0));
+  it.each(nonBench)('searchNotes %s читает сбой вектора', (_site, text) => {
     expect(text, 'вызов без onRerankMeta — сбой вектора не узнать').toMatch(/onRerankMeta/);
   });
 });
