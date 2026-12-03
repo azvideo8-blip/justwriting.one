@@ -1,6 +1,6 @@
 // functions/src/ai/extractChatMemory.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, sanitizeAiResponse, hasInjectionAttempt, isIrrealis } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, hasInjectionAttempt, isIrrealis, providerAiError } from './pure';
 import { groundedInUser, memoryKindFixed } from '../../src/shared/ai/memoryGrounding.js';
 import { generate } from './provider';
 import { safeErrorShape } from '../../src/shared/ai/errorShape.js';
@@ -147,10 +147,6 @@ export async function extractChatMemoryLogic(ctx: AiContext, uid: string, data: 
     // W-4: текст ошибки провайдера может цитировать вход, то есть текст
     // заметок человека — в журнал идёт форма ошибки, не сообщение.
     console.error('[AI memory] failed:', safeErrorShape(e));
-    const msg = String((e as { message?: string })?.message ?? e);
-    if (/spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
-      throw new AiError('resource-exhausted', 'AI service is temporarily unavailable (quota/spend limit). Try again later.');
-    }
-    throw new AiError('internal', 'Memory extraction failed.');
+    throw providerAiError(e, 'Memory extraction failed.');
   }
 }

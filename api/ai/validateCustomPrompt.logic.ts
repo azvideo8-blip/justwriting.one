@@ -1,6 +1,6 @@
 // functions/src/ai/validateCustomPrompt.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, sanitizeAiResponse, hasInjectionAttempt } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, hasInjectionAttempt, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { createCallReservation, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
@@ -71,9 +71,9 @@ export async function validateCustomPromptLogic(ctx: AiContext, uid: string, dat
     callRes.markProduced(text.length);
     await callRes.settle('done');
     ctx.recordUsage(uid, result.tokensIn, result.tokensOut, { model: result.model, fn: 'validate' }, reservation).catch(e => console.error('[AI validate] usage record failed:', safeErrorShape(e)));
-  } catch {
+  } catch (e) {
     await callRes.settle('failed');
-    throw new AiError('internal', 'AI validation failed.');
+    throw providerAiError(e, 'AI validation failed.');
   }
 
   try {

@@ -1,6 +1,6 @@
 // functions/src/ai/summarizeFacet.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, sanitizeAiResponse, hasInjectionAttempt } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, hasInjectionAttempt, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { chargeCall, parseCharge, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
@@ -115,10 +115,6 @@ export async function summarizeFacetLogic(ctx: AiContext, uid: string, data: unk
   } catch (e) {
     await callRes.settle('failed');
     console.error('[AI facet] failed:', safeErrorShape(e));
-    const msg = String((e as { message?: string })?.message ?? e);
-    if (/spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
-      throw new AiError('resource-exhausted', 'AI service is temporarily unavailable (quota/spend limit). Try again later.');
-    }
-    throw new AiError('internal', 'Facet summarization failed.');
+    throw providerAiError(e, 'Facet summarization failed.');
   }
 }

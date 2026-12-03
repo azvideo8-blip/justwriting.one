@@ -3,7 +3,7 @@
 // не вспоминать). Списывается из пула фоновых операций один раз, расход — одной
 // записью match_insight на оба вызова.
 import { z } from 'zod';
-import { sanitizeAiInput, hasInjectionAttempt } from './pure';
+import { sanitizeAiInput, hasInjectionAttempt, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { estimateInputTokens, chargeCall } from '../../src/shared/ai/aiPolicy.js';
@@ -83,6 +83,6 @@ export async function matchInsightLogic(ctx: AiContext, uid: string, data: unkno
     await callRes.settle('failed');
     if (e instanceof AiError) throw e;
     console.error('[AI matchInsight] failed:', safeErrorShape(e));
-    throw new AiError('internal', 'Insight match failed.');
+    throw providerAiError(e, 'Insight match failed.');
   }
 }

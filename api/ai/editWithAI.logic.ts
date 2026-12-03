@@ -1,6 +1,6 @@
 // functions/src/ai/editWithAI.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, sanitizeAiResponse, MAX_AI_CONTENT_LENGTH } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, MAX_AI_CONTENT_LENGTH, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { createCallReservation, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
@@ -54,7 +54,7 @@ async function callModel(
     return await generate({ system: systemInstruction, messages, maxTokens: 4096, abortMs: 110_000 });
   } catch (e) {
     console.error('[editWithAI] AI request failed:', safeErrorShape(e));
-    throw new AiError('internal', 'AI request failed.');
+    throw providerAiError(e, 'AI request failed.');
   }
 }
 

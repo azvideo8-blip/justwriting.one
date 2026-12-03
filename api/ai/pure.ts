@@ -6,6 +6,7 @@
 // src/shared/ai/ is tracked as AG-AIONE-1.
 
 import DOMPurify from 'isomorphic-dompurify';
+import { AiError } from '../../src/shared/ai/context.js';
 import { sanitizeAiInputShared, MAX_AI_CONTENT_LENGTH } from '../../src/shared/ai/buildChatPrompt.js';
 
 export { MAX_AI_CONTENT_LENGTH };
@@ -101,17 +102,35 @@ export function sanitizeAiResponse(response: string, options: SanitizeAiResponse
  */
 export function classifyProviderFailure(err: unknown): { code: 'unavailable' | 'internal'; reason: string } {
   const msg = err instanceof Error ? err.message : String(err ?? '');
-  if (/OpenRouter 5\d\d/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_ERROR' };
+  // Аудит 03.12-3 Н-4: отказ векторов пишется `OpenRouter embed <код>` (provider.ts).
+  if (/OpenRouter (?:embed )?5\d\d/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_ERROR' };
   if (/body read timeout|aborted|timeout|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed/i.test(msg)) {
     return { code: 'unavailable', reason: 'UPSTREAM_TIMEOUT' };
   }
   // Аудит 03.12 обл. 5: частота (429) и кончившиеся средства (402) у поставщика — не ошибка
   // нашего запроса: «попробуйте позже», как на потоковом пути, а не 500 «сбой сервиса».
-  if (/OpenRouter 429\b/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_RATE_LIMIT' };
-  if (/OpenRouter 402\b/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_QUOTA' };
-  if (/OpenRouter 4\d\d/i.test(msg)) return { code: 'internal', reason: 'BAD_REQUEST' };
+  if (/OpenRouter (?:embed )?429\b/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_RATE_LIMIT' };
+  if (/OpenRouter (?:embed )?402\b/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_QUOTA' };
+  if (/OpenRouter (?:embed )?4\d\d/i.test(msg)) return { code: 'internal', reason: 'BAD_REQUEST' };
   if (/OPENROUTER_API_KEY not set/i.test(msg)) return { code: 'internal', reason: 'MISCONFIGURED' };
   return { code: 'internal', reason: 'UNKNOWN' };
+}
+
+/**
+ * Аудит 03.12-3 Н-4: одна точка разбора отказа поставщика для всех обработчиков ИИ.
+ * Раньше `classifyProviderFailure` звал только чат, а разбор, векторы, грани и прочие
+ * превращали 429/402 поставщика в 500 «сбой сервиса». Своя AiError проходит как есть;
+ * старые сообщения о лимите расходов (без кода OpenRouter) — по-прежнему «исчерпано».
+ */
+export function providerAiError(e: unknown, fallback: string): AiError {
+  if (e instanceof AiError) return e;
+  const failure = classifyProviderFailure(e);
+  if (failure.code === 'unavailable') return new AiError('unavailable', failure.reason);
+  const msg = e instanceof Error ? e.message : String(e ?? '');
+  if (failure.reason === 'UNKNOWN' && /spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
+    return new AiError('resource-exhausted', 'AI service is temporarily unavailable (quota/spend limit). Try again later.');
+  }
+  return new AiError('internal', fallback);
 }
 
 // Одна общая дневная корзина: из неё платит и чат, и обновление профиля

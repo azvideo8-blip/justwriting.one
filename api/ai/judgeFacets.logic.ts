@@ -1,6 +1,6 @@
 // functions/src/ai/judgeFacets.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, sanitizeAiResponse } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { chargeCall, parseCharge, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
@@ -106,11 +106,9 @@ export async function judgeFacetsLogic(ctx: AiContext, uid: string, data: unknow
     return { verdicts };
   } catch (e) {
     await callRes.settle('failed');
-    const msg = String((e as { message?: string })?.message ?? e);
-    if (e instanceof AiError) throw e;
-    if (/spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
-      throw new AiError('resource-exhausted', 'AI service temporarily unavailable.');
-    }
+    // Н-4: отказ поставщика (частота, средства, лимит) — наверх; прочее — мягко.
+    const refusal = providerAiError(e, 'Facet judging failed.');
+    if (refusal.code !== 'internal' || e instanceof AiError) throw refusal;
     console.warn('[AI judge] soft failure (returning empty verdicts):', safeErrorShape(e));
     return { verdicts: [] };
   }
