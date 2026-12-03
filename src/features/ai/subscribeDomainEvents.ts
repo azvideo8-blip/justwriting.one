@@ -44,6 +44,9 @@ export function initAiDomainEvents(): () => void {
       // положенная в корзину, продолжала поставлять факты и цитаты в подсказки.
       case 'note.deleted':
       case 'note.trashed': {
+        // EC-12 (Г-2): идущий проход портрета сдаётся сразу, как при «скрыть» (H-1), —
+        // прежде эпоха поднималась только внутри уборки, после ленивых импортов.
+        invalidatePortrait();
         const [{ invalidateMiniSearchCache }, { AILexiconService }] = await Promise.all([
           import('./utils/noteRetriever'),
           import('./services/AILexiconService'),
