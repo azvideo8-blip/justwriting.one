@@ -347,7 +347,21 @@ async function _encryptAllExistingNotesInner(
           clean = Object.fromEntries(Object.entries(encrypted).filter(([, v]) => v !== undefined));
         }
         try {
-          await DataProvider.saveSummary(userId, canonicalId, clean);
+          // Правило 5 Н-1 (соседи, 03.12): строка под каноническим номером пишется, только
+          // если не менялась с прочтения. Строка со старым номером переезжает на канонический
+          // — её копии там ещё нет, upsert как прежде.
+          const stamp = s.documentId === canonicalId && typeof s.stampedAt === 'number' ? s.stampedAt : null;
+          if (stamp !== null && !(await DataProvider.sealSummaryIfStamped(userId, canonicalId, clean, stamp))) {
+            const now = await DataProvider.getSummary(userId, canonicalId);
+            if (now && !now._encrypted) throw new Error(`encryptMigration: summary ${canonicalId} changed during the pass, still open`);
+            // Изменилась уже запечатанной или удалена — шифровать нечего.
+            checkpoint.add(ck);
+            saveCheckpoint(userId, checkpoint);
+            progress.processed++;
+            report();
+            continue;
+          }
+          if (stamp === null) await DataProvider.saveSummary(userId, canonicalId, clean);
           checkpoint.add(ck);
           saveCheckpoint(userId, checkpoint);
           progress.encrypted++;
@@ -412,7 +426,21 @@ async function _encryptAllExistingNotesInner(
         );
         const clean = Object.fromEntries(Object.entries(encrypted).filter(([, v]) => v !== undefined));
         try {
-          await DataProvider.saveEmbedding(userId, canonicalId, clean);
+          // Правило 5 Н-1 (соседи, 03.12): строка под каноническим номером пишется, только
+          // если не менялась с прочтения. Строка со старым номером переезжает на канонический
+          // — её копии там ещё нет, upsert как прежде.
+          const stamp = emb.documentId === canonicalId && typeof emb.stampedAt === 'number' ? emb.stampedAt : null;
+          if (stamp !== null && !(await DataProvider.sealEmbeddingIfStamped(userId, canonicalId, clean, stamp))) {
+            const now = await DataProvider.getEmbedding(userId, canonicalId);
+            if (now && !now._encrypted) throw new Error(`encryptMigration: embedding ${canonicalId} changed during the pass, still open`);
+            // Изменилась уже запечатанной или удалена — шифровать нечего.
+            checkpoint.add(ck);
+            saveCheckpoint(userId, checkpoint);
+            progress.processed++;
+            report();
+            continue;
+          }
+          if (stamp === null) await DataProvider.saveEmbedding(userId, canonicalId, clean);
           checkpoint.add(ck);
           saveCheckpoint(userId, checkpoint);
           progress.encrypted++;

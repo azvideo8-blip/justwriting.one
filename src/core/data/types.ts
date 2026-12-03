@@ -102,6 +102,7 @@ export interface IDataProvider {
   // --- AI Summary Operations ---
   getSummary(userId: string, documentId: string): Promise<ProviderRecord | null>;
   saveSummary(userId: string, documentId: string, data: ProviderRecord): Promise<void>;
+  sealSummaryIfStamped(userId: string, documentId: string, data: ProviderRecord, stampedAt: number): Promise<boolean>;
   getUserSummaries(userId: string, sinceMs?: number): Promise<ProviderRecord[]>;
   countSummaries(userId: string): Promise<number>;
   deleteSummary(userId: string, documentId: string): Promise<void>;
@@ -111,6 +112,7 @@ export interface IDataProvider {
   // --- AI Embedding Operations ---
   getEmbedding(userId: string, documentId: string): Promise<ProviderRecord | null>;
   saveEmbedding(userId: string, documentId: string, data: ProviderRecord): Promise<void>;
+  sealEmbeddingIfStamped(userId: string, documentId: string, data: ProviderRecord, stampedAt: number): Promise<boolean>;
   deleteEmbedding(userId: string, documentId: string): Promise<void>;
   deleteAllEmbeddings(userId: string): Promise<void>;
   listEmbeddingDocumentIds(userId: string): Promise<string[]>;
