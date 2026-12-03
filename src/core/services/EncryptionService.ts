@@ -1,5 +1,6 @@
-import { takePendingLoginPassword, clearPendingLoginPassword } from '../crypto/pendingLoginPassword';
+import { takePendingLoginPassword, clearPendingLoginPassword, setPendingLoginPassword } from '../crypto/pendingLoginPassword';
 import { VAULT_PASSWORD_CONVERGED_EVENT } from '../crypto/vaultEvents';
+import { STORAGE_KEYS } from '../../shared/constants/storageKeys';
 import {
   deriveMasterKey,
   generateDataKey,
@@ -96,6 +97,15 @@ export class WrongRecoveryCodeError extends Error {
 }
 
 /** Сейф восстановлен кодом, но пароль входа не обновился (отказ auth-провайдера). */
+/** Аудит 03.12 обл. 4 Н-2: пароль входа уже новый, а сейф не перешифровался (сбой
+ *  сети). Сейф открывается прежним паролем и сведётся к новому при разблокировке (D-28). */
+export class VaultPasswordPendingError extends Error {
+  constructor() {
+    super('VAULT_PASSWORD_PENDING');
+    this.name = 'VaultPasswordPendingError';
+  }
+}
+
 export class LoginPasswordNotUpdatedError extends Error {
   constructor() {
     super('LOGIN_PASSWORD_NOT_UPDATED');
@@ -423,20 +433,22 @@ export function lockVault(_userId: string): void {
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
-  await rewrapVaultPassword(userId, currentPassword, newPassword);
-  clearPendingLoginPassword(userId);
-
-  if (getCurrentUser()) {
-    try {
-      await updateUserPassword(newPassword);
-    } catch (e) {
-      // Пароль входа не сменился — возвращаем сейф на прежний, иначе человек
-      // видит «готово», а вход и заметки остаются на разных паролях.
-      reportError(e, { action: 'changePassword_updateUserPassword', userId });
-      await rewrapVaultPassword(userId, newPassword, currentPassword);
-      throw e;
-    }
+  // Аудит 03.12 обл. 4 Н-2: вход — первым, сейф — вторым. Прежде сейф перешифровывался
+  // первым, и обрыв сети между шагами ронял и откат: вход старый, сейф новый, а
+  // человеку — «не удалось». Теперь: текущий пароль проверяется ключом сейфа до смены
+  // входа (опечатка не меняет вход); отказ смены входа — не менялось ничего; отказ
+  // сейфа после — расхождение «вход новый, сейф старый», которое сводит D-28.
+  const unwrapped = await unwrapVaultKey(userId, currentPassword);
+  if (getCurrentUser()) await updateUserPassword(newPassword);
+  try {
+    await saveRewrappedVault(userId, unwrapped, newPassword);
+  } catch (e) {
+    reportError(e, { action: 'changePassword_rewrapAfterLogin', userId });
+    setPendingLoginPassword(userId, newPassword);
+    try { sessionStorage.setItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId), '1'); } catch { /* только подсказка баннера */ }
+    throw new VaultPasswordPendingError();
   }
+  clearPendingLoginPassword(userId);
 }
 
 /**
@@ -444,6 +456,11 @@ export async function changePassword(userId: string, currentPassword: string, ne
  * не меняется, поэтому заметки перешифровывать не нужно.
  */
 async function rewrapVaultPassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  await saveRewrappedVault(userId, await unwrapVaultKey(userId, currentPassword), newPassword);
+}
+
+/** Ключ данных под текущим паролем; неверный пароль — WrongPasswordError. */
+async function unwrapVaultKey(userId: string, currentPassword: string): Promise<{ meta: NonNullable<Awaited<ReturnType<typeof getEncryptionMeta>>>; dataKey: CryptoKey }> {
   const meta = await getEncryptionMeta(userId);
   if (!meta) throw new Error('Encryption not configured');
 
@@ -466,6 +483,10 @@ async function rewrapVaultPassword(userId: string, currentPassword: string, newP
     if (!valid) throw new WrongPasswordError();
   }
 
+  return { meta, dataKey };
+}
+
+async function saveRewrappedVault(userId: string, { meta, dataKey }: Awaited<ReturnType<typeof unwrapVaultKey>>, newPassword: string): Promise<void> {
   const iterations = PBKDF2_ITERATIONS;
   const newSalt = generateSalt();
   const newMasterKey = await deriveMasterKey(newPassword, newSalt, iterations);

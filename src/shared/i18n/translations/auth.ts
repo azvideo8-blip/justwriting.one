@@ -9,6 +9,7 @@ export const authTranslations: Translations = {
   auth_error_invalid_credential: { ru: 'Неверный email или пароль.', en: 'Invalid email or password.' },
   auth_error_email_not_confirmed: { ru: 'Подтверди email по ссылке из письма и попробуй снова.', en: 'Confirm your email via the link we sent you and try again.' },
   auth_error_network: { ru: 'Ошибка сети при попытке входа. Проверь соединение и попробуй снова. Если включён VPN — попробуй без него.', en: 'Network error during sign-in. Check your connection and try again. If a VPN is on, try without it.' },
+  auth_password_changed_vault_pending: { ru: 'Пароль входа сменён, но сейф не успел перейти на новый пароль. Пока сейф открывается прежним — при следующей разблокировке он перейдёт на новый.', en: 'Your sign-in password was changed, but the vault did not switch to it yet. For now the vault opens with the old password — it will switch at the next unlock.' },
   auth_error_rate_limited: { ru: 'Слишком много попыток. Подожди минуту перед следующей попыткой.', en: 'Too many attempts. Please wait a minute before trying again.' },
   auth_error_invalid_email: { ru: 'Некорректный email.', en: 'Invalid email address.' },
   auth_subtitle: { ru: 'Минималистичное пространство для писателей.', en: 'A minimalist space for writers.' },

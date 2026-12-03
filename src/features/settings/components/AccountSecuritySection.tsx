@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Lock, Laptop } from 'lucide-react';
-import { EncryptionService, WrongPasswordError } from '../../../core/services/EncryptionService';
+import { EncryptionService, WrongPasswordError, VaultPasswordPendingError } from '../../../core/services/EncryptionService';
 import { AuthService } from '../../../app/AuthService';
 import { useLanguage } from '../../../shared/i18n';
 import { useToast } from '../../../shared/components/Toast';
@@ -59,6 +59,13 @@ export function AccountSecuritySection({ userId }: AccountSecuritySectionProps) 
       // GoTrue — это опечатка человека, а не ошибка: свой текст, без журнала.
       if (err instanceof WrongPasswordError) {
         setPasswordError(t('auth_error_wrong_password'));
+        return;
+      }
+      // Аудит 03.12 обл. 4 Н-2: вход уже сменён, сейф — при следующей разблокировке.
+      if (err instanceof VaultPasswordPendingError) {
+        setCurrentPassword('');
+        setNewPassword('');
+        setPasswordError(t('auth_password_changed_vault_pending'));
         return;
       }
       reportError(err, { action: 'changePassword', userId });
