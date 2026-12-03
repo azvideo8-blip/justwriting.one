@@ -590,19 +590,22 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // что это не догадка по пустому списку. Невыгруженная здешняя правка спор не
     // проигрывает (как T-8 у записей); журнал правок не читается — «не знаем»,
     // копию не трогаем и курсор держим.
-    if (deletions.length > 0) {
-      for (const d of deletions) {
+    // R35-2 (хвост аудита 02.12): одна функция для обоих чтений журнала.
+    // `countStamp`: отметка двигает курсор. У второго чтения — нет (ревью 0.11.36): оно
+    // видит отметки, вставшие уже после чтения записей, и курсор за ними перепрыгнул бы
+    // записи, которых проход не видел. Повторное применение в следующем проходе безвредно.
+    const applyDeletion = async (d: (typeof deletions)[number], countStamp = true): Promise<void> => {
         if (d.store === 'aiDialogues' || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)
           || !(db.objectStoreNames as unknown as { contains(s: string): boolean }).contains(d.store)) {
-          appliedStamps.push(d.stamped_at);
-          continue;
+          if (countStamp) appliedStamps.push(d.stamped_at);
+          return;
         }
         // Ревью 0.11.35: журнал правок — заново на каждую запись, как в цикле записей:
         // правка, вставшая в очередь посреди прохода, иначе стёрлась бы здесь.
         const pendingUp = getPendingUpsertKeySet(userId);
         if (pendingUp === null) {
           if (refusedMin === null || d.stamped_at < refusedMin) refusedMin = d.stamped_at;
-          continue;
+          return;
         }
         if (!pendingUp.has(`${d.store}:${d.key}`)) {
           try {
@@ -614,15 +617,15 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
             }
           } catch (err) {
             if (refusedMin === null || d.stamped_at < refusedMin) refusedMin = d.stamped_at;
-            if (isVaultLockedFailure(err)) { result.skippedLocked = true; continue; }
+            if (isVaultLockedFailure(err)) { result.skippedLocked = true; return; }
             result.failed++;
             reportError(err, { action: 'restoreAIData_apply_deletion', store: d.store });
-            continue;
+            return;
           }
         }
-        appliedStamps.push(d.stamped_at);
-      }
-    }
+      if (countStamp) appliedStamps.push(d.stamped_at);
+    };
+    for (const d of deletions) await applyDeletion(d);
 
     for (const rec of cloudRecords) {
       if (!SUPPORTED_LOCAL_STORES.includes(rec.store as SupportedLocalStoreName)) continue;
@@ -917,6 +920,16 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     } catch (e) {
       // Без счётчика — прежнее поведение: осиротевший head держит курсор.
       reportError(e, { action: 'restoreAIData_incompleteHolds', userId }, 'warning');
+    }
+
+    // R35-2: отметка, вставшая в журнал между его чтением и чтением записей, иначе
+    // уходила под курсор (записи, изменённые позже неё, двигают его дальше) — и ждала
+    // суточного полного прохода. Второе чтение после записей; уже применённые — пропуск.
+    if (DataProvider.getLocalStoreDeletionsSince) {
+      const seen = new Set(deletions.map(d => `${d.store}:${d.key}:${d.stamped_at}`));
+      for (const d of await DataProvider.getLocalStoreDeletionsSince(userId, sinceMs)) {
+        if (!seen.has(`${d.store}:${d.key}:${d.stamped_at}`)) await applyDeletion(d, false);
+      }
     }
 
     // D1-5: за отвергнутую строку курсор не идёт — иначе она не приедет, пока

@@ -5,6 +5,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useModalEscape } from '../hooks/useModalEscape';
 import { useLayoutMode } from '../hooks/useLayoutMode';
 import { usePanelHistory } from '../hooks/usePanelHistory';
+import { useKeyboardState } from '../hooks/useKeyboardState';
 
 // AUDIT-part2 3.1: единый примитив модалки. Хуки решают поведение
 // (Escape, фокус-трап), но не гарантируют разметку — role/aria-modal/
@@ -142,6 +143,9 @@ export function ModalShell({
   // Листы сейфа (z="critical": пароль) свайпом не закрываются — только явно.
   const swipeable = variant === 'sheet' && !fullHeight && z !== 'critical';
   const { layoutMode } = useLayoutMode();
+  // Аудит 03.12 обл. 8 (подозрение 1): лист прижат к низу и о клавиатуре iPhone не знал —
+  // кнопки под полем с autoFocus уходили под неё. Поднимаем лист на высоту клавиатуры.
+  const keyboard = useKeyboardState();
   useModalEscape(open && variant === 'modal', onClose);
   useFocusTrap(ref, open);
   const [handoff] = useState(() => open && variant === 'sheet' && !!document.querySelector('[role="dialog"]'));
@@ -189,6 +193,13 @@ export function ModalShell({
         aria-labelledby={labelId}
         onClick={e => e.stopPropagation()}
         {...ANIMATION[variant]}
+        // Ревью 0.11.36: поднятый лист ещё и ниже на высоту клавиатуры — иначе высокий
+        // лист (окно «Завершить» на весь экран) уходил верхом за экран без прокрутки.
+        {...(variant === 'sheet' && keyboard.up ? { style: {
+          marginBottom: `${keyboard.overlay}px`,
+          maxHeight: `calc(100dvh - ${keyboard.overlay}px)`,
+          ...(fullHeight ? { height: `calc(100dvh - ${keyboard.overlay}px)` } : {}),
+        } } : {})}
         data-sheet-swipe={swipeable ? '' : undefined}
         {...(swipeable ? {
           drag: 'y' as const,

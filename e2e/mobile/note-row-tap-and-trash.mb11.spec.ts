@@ -3,7 +3,7 @@
 // заметку» в листе действий. Таблица «ярлык → тост → что произошло» печатается в
 // вывод прогона: она идёт в отчёт.
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { shot, signInMobile, zenOff } from './harness';
+import { saveNoteMobile, shot, signInMobile, zenOff } from './harness';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
@@ -12,23 +12,7 @@ async function toasts(page: Page): Promise<string[]> {
   return texts.map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-2);
 }
 
-async function saveNote(page: Page, text: string, title: string): Promise<void> {
-    // MR-6 (направление A): редактор открыт сразу, «Начать» и лист режима не нужны.
-    await page.goto('/');
-  const editor = page.locator('textarea').first();
-  await editor.waitFor({ state: 'visible', timeout: 30_000 });
-  await editor.fill(text);
-  await page.locator('[data-write-toolbar]').getByRole('button', { name: /^Сохранить$/ }).click();
-  const finish = page.getByRole('dialog').first();
-  await expect(finish).toBeVisible({ timeout: 15_000 });
-  const titleInput = finish.getByLabel(/Название/).first();
-  if (await titleInput.isVisible().catch(() => false)) await titleInput.fill(title);
-  await finish.getByRole('button', { name: /^Сохранить$/ }).click();
-  // Барьер сохранения вместо фиксированной паузы (CI 0.9.39): окно завершения
-  // закрывается в onSuccess, то есть когда запись легла.
-  await expect(page.locator('[aria-labelledby="finish-modal-title"]'), 'окно завершения не закрылось — сохранение не дошло')
-    .toBeHidden({ timeout: 20_000 });
-}
+const saveNote = saveNoteMobile;
 
 /**
  * Предпросмотр заметки на телефоне. MP-1 заменил шит `.glass-panel` полноэкранной

@@ -1,5 +1,6 @@
-import { takePendingLoginPassword, clearPendingLoginPassword } from '../crypto/pendingLoginPassword';
+import { takePendingLoginPassword, clearPendingLoginPassword, setPendingLoginPassword } from '../crypto/pendingLoginPassword';
 import { VAULT_PASSWORD_CONVERGED_EVENT } from '../crypto/vaultEvents';
+import { STORAGE_KEYS } from '../../shared/constants/storageKeys';
 import {
   deriveMasterKey,
   generateDataKey,
@@ -92,6 +93,15 @@ export class WrongRecoveryCodeError extends Error {
   constructor() {
     super('WRONG_RECOVERY_CODE');
     this.name = 'WrongRecoveryCodeError';
+  }
+}
+
+/** Аудит 03.12 обл. 4 Н-2: пароль входа уже новый, а сейф не перешифровался (сбой
+ *  сети). Сейф открывается прежним паролем и сведётся к новому при разблокировке (D-28). */
+export class VaultPasswordPendingError extends Error {
+  constructor() {
+    super('VAULT_PASSWORD_PENDING');
+    this.name = 'VaultPasswordPendingError';
   }
 }
 
@@ -192,15 +202,29 @@ export async function unlockVault(userId: string, password: string): Promise<voi
   // почте) — перешифровываем сейф паролем входа, и пароли снова одинаковые.
   let passwordConverged = false;
   const loginPassword = takePendingLoginPassword(userId);
+  // Аудит 03.12 обл. 4 (подозрения 1–2): флаг расхождения снимается здесь, когда пароли
+  // действительно совпали, — для любого входа разблокировки (окно сейфа, замок на заметке).
+  const clearOutOfSync = () => {
+    try { sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId)); } catch { /* намеренно: только подсказка баннера */ }
+  };
+  // Событие «пароли сведены» (тост) — только когда сейф действительно перешифрован.
+  const converged = () => {
+    clearOutOfSync();
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
+  };
   if (loginPassword && loginPassword !== password) {
     try {
       await rewrapVaultPassword(userId, password, loginPassword);
       passwordConverged = true;
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
+      converged();
     } catch (e) {
-      // Сейф уже открыт — неудача сведения не повод его закрывать; попробуем при следующем входе.
+      // Сейф уже открыт — неудача сведения не повод его закрывать. Пароль входа возвращается:
+      // следующая разблокировка в этой вкладке попробует снова (прежде он сгорал).
+      setPendingLoginPassword(userId, loginPassword);
       reportError(e, { action: 'unlockVault_convergePassword', userId }, 'warning');
     }
+  } else if (loginPassword && loginPassword === password) {
+    clearOutOfSync();
   }
 
   // C-1 (F-017): Re-wrap legacy vaults (unwrapped with < PBKDF2_ITERATIONS)
@@ -423,20 +447,22 @@ export function lockVault(_userId: string): void {
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
-  await rewrapVaultPassword(userId, currentPassword, newPassword);
-  clearPendingLoginPassword(userId);
-
-  if (getCurrentUser()) {
-    try {
-      await updateUserPassword(newPassword);
-    } catch (e) {
-      // Пароль входа не сменился — возвращаем сейф на прежний, иначе человек
-      // видит «готово», а вход и заметки остаются на разных паролях.
-      reportError(e, { action: 'changePassword_updateUserPassword', userId });
-      await rewrapVaultPassword(userId, newPassword, currentPassword);
-      throw e;
-    }
+  // Аудит 03.12 обл. 4 Н-2: вход — первым, сейф — вторым. Прежде сейф перешифровывался
+  // первым, и обрыв сети между шагами ронял и откат: вход старый, сейф новый, а
+  // человеку — «не удалось». Теперь: текущий пароль проверяется ключом сейфа до смены
+  // входа (опечатка не меняет вход); отказ смены входа — не менялось ничего; отказ
+  // сейфа после — расхождение «вход новый, сейф старый», которое сводит D-28.
+  const unwrapped = await unwrapVaultKey(userId, currentPassword);
+  if (getCurrentUser()) await updateUserPassword(newPassword);
+  try {
+    await saveRewrappedVault(userId, unwrapped, newPassword);
+  } catch (e) {
+    reportError(e, { action: 'changePassword_rewrapAfterLogin', userId });
+    setPendingLoginPassword(userId, newPassword);
+    try { sessionStorage.setItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId), '1'); } catch { /* только подсказка баннера */ }
+    throw new VaultPasswordPendingError();
   }
+  clearPendingLoginPassword(userId);
 }
 
 /**
@@ -444,6 +470,11 @@ export async function changePassword(userId: string, currentPassword: string, ne
  * не меняется, поэтому заметки перешифровывать не нужно.
  */
 async function rewrapVaultPassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  await saveRewrappedVault(userId, await unwrapVaultKey(userId, currentPassword), newPassword);
+}
+
+/** Ключ данных под текущим паролем; неверный пароль — WrongPasswordError. */
+async function unwrapVaultKey(userId: string, currentPassword: string): Promise<{ meta: NonNullable<Awaited<ReturnType<typeof getEncryptionMeta>>>; dataKey: CryptoKey }> {
   const meta = await getEncryptionMeta(userId);
   if (!meta) throw new Error('Encryption not configured');
 
@@ -466,6 +497,10 @@ async function rewrapVaultPassword(userId: string, currentPassword: string, newP
     if (!valid) throw new WrongPasswordError();
   }
 
+  return { meta, dataKey };
+}
+
+async function saveRewrappedVault(userId: string, { meta, dataKey }: Awaited<ReturnType<typeof unwrapVaultKey>>, newPassword: string): Promise<void> {
   const iterations = PBKDF2_ITERATIONS;
   const newSalt = generateSalt();
   const newMasterKey = await deriveMasterKey(newPassword, newSalt, iterations);

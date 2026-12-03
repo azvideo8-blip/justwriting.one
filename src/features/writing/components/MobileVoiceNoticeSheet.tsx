@@ -9,6 +9,8 @@ export interface VoiceNotice {
   vault: boolean;
   /** Сколько запросов останется, если запись пойдёт через ИИ; null — не пойдёт. */
   remaining: number | null;
+  /** Диктовка в чате ИИ: пунктуации нет, текст уходит к ИИ только по «Отправить». */
+  chat?: boolean | undefined;
 }
 
 export function MobileVoiceNoticeSheet({ open = true, notice, onCancel, onRecord }: {
@@ -26,11 +28,11 @@ export function MobileVoiceNoticeSheet({ open = true, notice, onCancel, onRecord
       <div className="px-6 pt-6 pb-4 space-y-4" data-voice-notice>
         <SheetTitle id="voice-notice-title">{t('voice_confirm_title')}</SheetTitle>
         {notice.vault ? (
-          <p className="text-sm text-text-main/80 leading-relaxed">{t('voice_confirm_vault_desc')}</p>
+          <p className="text-sm text-text-main/80 leading-relaxed">{t(notice.chat ? 'voice_confirm_vault_desc_chat' : 'voice_confirm_vault_desc')}</p>
         ) : (
           <ul className="space-y-2 text-sm text-text-main/80 leading-relaxed">
             <li>{t('voice_sheet_where_audio')}</li>
-            <li>{t('voice_sheet_where_text')}</li>
+            <li>{t(notice.chat ? 'voice_sheet_where_text_chat' : 'voice_sheet_where_text')}</li>
           </ul>
         )}
         {/* N-1 (решение владельца 2026-10-18): лист говорит про офлайн до нажатия

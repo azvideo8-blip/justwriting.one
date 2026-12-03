@@ -1,7 +1,7 @@
-import { useEffect, type RefObject, type ChangeEvent } from 'react';
+import { useEffect, type RefObject, type ChangeEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 // File — вернуть вместе с пунктом «Загрузить файл» ниже.
-import { Paperclip, Plus, ArrowRight, Square, X } from 'lucide-react';
+import { Paperclip, Plus, ArrowRight, Square, X, CornerDownLeft } from 'lucide-react';
 import { Button } from '../../../../shared/components/Button';
 import { IconButton } from '../../../../shared/components/IconButton';
 import { useLanguage } from '../../../../shared/i18n';
@@ -30,6 +30,8 @@ export interface AIChatComposerProps {
   attachedUnanalysed?: boolean | undefined;
   /** UX-7: чип «Какие тут могут быть версии?» — только характерам с гипотезой и не в кризисном ходе. */
   onAskHypotheses?: (() => void) | undefined;
+  /** Владелец 03.12: вопрос, углубляющий последний ответ, — полупрозрачно в пустой строке; Tab вставляет. */
+  ghostSuggestion?: string | null | undefined;
   /** UX-1: «Разобрать сейчас» в подсказке про неразобранную заметку; идёт разбор — кнопка занята. */
   onAnalyzeAttached?: (() => void) | undefined;
   analysingAttached?: boolean | undefined;
@@ -56,6 +58,8 @@ export interface AIChatComposerProps {
   maxInputChars: number;
   crisisActive: boolean;
   dismissCrisis: () => void;
+  /** Владелец 03.12: микрофон диктовки (собирает app-слой — ai не импортирует writing). */
+  micSlot?: ReactNode;
 }
 
 // The server keys the daily quota by UTC date (postgresAiContext.ts `today()`),
@@ -103,6 +107,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
     onAnalyzeAttached,
     analysingAttached,
     onAskHypotheses,
+    ghostSuggestion,
     removePendingAttachment,
     onPasteAsNote,
     onAnalyzeNote,
@@ -123,6 +128,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
     maxInputChars,
     crisisActive,
     dismissCrisis,
+    micSlot,
   } = props;
   const { t, tp, language } = useLanguage();
   const keyboard = useKeyboardState();
@@ -155,6 +161,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
   // SA-2: число, за которое сервер не ручается, не имеет права запирать доступ —
   // авторитет остаётся на сервере, он сам ответит 429.
   const outOfQuota = !quotaUnknown && (reasoning ? reasoningRem <= 0 : dailyLimitRemaining <= 0);
+  const ghost = ghostSuggestion && !inputText && !isLoading && !outOfQuota ? ghostSuggestion : null;
   const isReasoningOnly = reasoning && reasoningRem <= 0 && dailyLimitRemaining > 0;
   const quotaNoticeText = isReasoningOnly
     ? t('ai_quota_reasoning_exhausted')
@@ -358,14 +365,31 @@ export function AIChatComposer(props: AIChatComposerProps) {
               // UX-3: на экранной клавиатуре Shift+Enter нет — на телефоне Enter даёт
               // перенос, отправка только кнопкой (случайный «Ввод» тратил запрос).
               enterKeyHint="enter"
-              onKeyDown={e => { if (!isMobile && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
-              placeholder={outOfQuota ? quotaNoticeText : t('ai_write_placeholder')}
+              onKeyDown={e => {
+                if (ghost && e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); setInputText(ghost); return; }
+                if (!isMobile && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); }
+              }}
+              placeholder={outOfQuota ? quotaNoticeText : ghost ?? t('ai_write_placeholder')}
+              aria-description={ghost ? t('ai_ghost_hint') : undefined}
+              data-testid="ai-composer-input"
               // UX-4: поле живёт, пока собеседник отвечает; от двойной отправки
               // стережёт sendingRef, а кнопка в это время — «Стоп».
               disabled={outOfQuota}
               rows={1}
               className="flex-1 min-w-0 bg-transparent py-1.5 text-base text-text-main placeholder:text-text-main/40 outline-none disabled:opacity-40 resize-none overflow-y-auto max-h-40"
             />
+            {ghost && (
+              isMobile ? (
+                // На телефоне Tab нет — вставка кнопкой в поле (цель 44 px).
+                <Button onClick={() => setInputText(ghost)} aria-label={t('ai_ghost_accept')} data-testid="ai-ghost-accept"
+                  className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-text-main/50 hover:text-text-main">
+                  <CornerDownLeft size={16} aria-hidden="true" />
+                </Button>
+              ) : (
+                <kbd aria-hidden="true" className="shrink-0 self-center px-1.5 py-0.5 rounded border border-border-subtle text-[10px] font-mono text-text-main/40">Tab</kbd>
+              )
+            )}
+            {micSlot}
             {isLoading ? (
               <Button
                 onClick={onStop}

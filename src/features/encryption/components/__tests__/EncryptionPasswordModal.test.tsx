@@ -39,6 +39,12 @@ const { unlockVault, WrongPasswordError } = vi.hoisted(() => {
   };
 });
 
+const rep = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/errors/reportError', async (orig) => ({
+  ...(await orig<typeof import('../../../../shared/errors/reportError')>()),
+  reportError: rep,
+}));
+
 vi.mock('../../../../core/services/EncryptionService', () => ({
   initializeEncryption: (...args: unknown[]) => initializeEncryption(...args),
   migrateNotesAfterSetup: (...args: unknown[]) => migrateNotesAfterSetup(...args),
@@ -70,33 +76,70 @@ describe('EncryptionPasswordModal, режим создания сейфа', () =
     fireEvent.click(screen.getByText('enc_setup_submit'));
   };
 
-  it('показывает код восстановления и не зовёт onDone, пока не отмечена галочка', async () => {
+  // Аудит 03.12 обл. 4 Н-1: окно из AppShell закрывалось своим успехом раньше, чем
+  // показывало код. Код уходит в общий путь показа (RecoveryCodeGate, как при входе).
+  const pendingCode = () => sessionStorage.getItem('pending_recovery_code_u1');
+
+  it('код восстановления уходит в RecoveryCodeGate, окно завершается', async () => {
+    sessionStorage.clear();
     const onDone = vi.fn();
+    const seen = vi.fn();
+    window.addEventListener('pending_recovery_code_updated', seen);
     render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={onDone} />);
 
     submitSetup();
 
-    await waitFor(() => {
-      expect(screen.getByText('ABCD-EFGH-IJKL-MNOP-QRST-UVWX')).toBeTruthy();
-    });
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(initializeEncryption).toHaveBeenCalledWith('u1', 'password123');
-    expect(onDone).not.toHaveBeenCalled();
-
-    // Кнопка «Продолжить» неактивна, пока человек не подтвердил, что сохранил код.
-    const continueBtn = screen.getByText('enc_recovery_code_continue_btn').closest('button');
-    expect(continueBtn?.disabled).toBe(true);
+    expect(pendingCode()).toBe('ABCD-EFGH-IJKL-MNOP-QRST-UVWX');
+    expect(seen).toHaveBeenCalled();
+    window.removeEventListener('pending_recovery_code_updated', seen);
   });
 
-  it('зовёт onDone только после подтверждения', async () => {
+  // Ревью 0.11.36: код уходит в общий путь показа до перешифровки (она идёт минутами).
+  // Мутация: перенести handOffRecoveryCode после migrateNotesAfterSetup — красный.
+  it('код уже отдан, пока перешифровка ещё идёт', async () => {
+    sessionStorage.clear();
+    let finish: (v: unknown) => void = () => {};
+    migrateNotesAfterSetup.mockImplementationOnce(() => new Promise(r => { finish = r; }));
+    render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={vi.fn()} />);
+    submitSetup();
+    await waitFor(() => expect(migrateNotesAfterSetup).toHaveBeenCalled());
+    expect(pendingCode()).toBe('ABCD-EFGH-IJKL-MNOP-QRST-UVWX');
+    await act(async () => { finish({ encrypted: 0, total: 0, errors: 0, success: true }); });
+  });
+
+  // Журнал 03.12: «сейф уже есть» (создан на другом устройстве) — ожидаемый отказ,
+  // в журнал предупреждением; прочий сбой — ошибкой. Мутация: уровень всегда
+  // 'error' → красный.
+  it('сейф уже есть — в журнал предупреждением, прочий сбой — ошибкой', async () => {
+    const { VaultAlreadyExistsError } = await import('../../../../core/services/EncryptionService');
+    initializeEncryption.mockRejectedValueOnce(new VaultAlreadyExistsError());
+    const { unmount } = render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={vi.fn()} />);
+    submitSetup();
+    expect(await screen.findByText('enc_setup_vault_exists')).toBeTruthy();
+    expect(rep).toHaveBeenLastCalledWith(expect.any(VaultAlreadyExistsError), expect.objectContaining({ action: 'initializeEncryption' }), 'warning');
+    unmount();
+    initializeEncryption.mockRejectedValueOnce(new Error('boom'));
+    render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={vi.fn()} />);
+    submitSetup();
+    expect(await screen.findByText('error_generic_action')).toBeTruthy();
+    expect(rep).toHaveBeenLastCalledWith(expect.any(Error), expect.objectContaining({ action: 'initializeEncryption' }), 'error');
+  });
+
+  it('sessionStorage недоступен — окно показывает код само и ждёт подтверждения', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceeded'); });
     const onDone = vi.fn();
     render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={onDone} />);
 
     submitSetup();
     await waitFor(() => expect(screen.getByText('ABCD-EFGH-IJKL-MNOP-QRST-UVWX')).toBeTruthy());
-
+    setItem.mockRestore();
+    expect(onDone).not.toHaveBeenCalled();
+    const continueBtn = screen.getByText('enc_recovery_code_continue_btn').closest('button');
+    expect(continueBtn?.disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByText('enc_recovery_code_continue_btn'));
-
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -138,7 +181,7 @@ describe('EncryptionPasswordModal, режим создания сейфа', () =
     });
 
     resolveInit({ recoveryCode: 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX' });
-    await waitFor(() => expect(screen.getByText('ABCD-EFGH-IJKL-MNOP-QRST-UVWX')).toBeTruthy());
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
 
     expect(initializeEncryption).toHaveBeenCalledTimes(1);
   });
@@ -161,8 +204,8 @@ describe('EncryptionPasswordModal, режим создания сейфа', () =
 
     await waitFor(() => expect(migrateNotesAfterSetup).toHaveBeenCalledWith('u1'));
     expect(mockShowToast).toHaveBeenCalledWith('settings_encrypt_partial', 'error');
-    // Код восстановления всё равно отображается: сейф включён
-    expect(await screen.findByText('ABCD-EFGH-IJKL-MNOP-QRST-UVWX')).toBeTruthy();
+    // Код восстановления всё равно выдан: сейф включён
+    await waitFor(() => expect(sessionStorage.getItem('pending_recovery_code_u1')).toBe('ABCD-EFGH-IJKL-MNOP-QRST-UVWX'));
   });
 
   it('обновляет профиль после настройки, чтобы раздел не показывал «Шифрование не настроено»', async () => {
@@ -224,7 +267,9 @@ describe('EncryptionPasswordModal, режим разблокировки (R-6)',
     });
   });
 
-  it('очищает флаг сбоя после успешной разблокировки', async () => {
+  // Аудит 03.12 обл. 4: флаг снимает unlockVault, когда пароли сошлись (тест —
+  // changePasswordOrder.a4n2). Окно его не трогает: прежде гасило баннер при разных паролях.
+  it('окно не снимает флаг расхождения само — решает unlockVault', async () => {
     localStorage.setItem('vault_auto_created_u1', '1');
     sessionStorage.setItem('vault_auto_unlock_failed_u1', '1');
     unlockVault.mockResolvedValueOnce(undefined);
@@ -243,7 +288,7 @@ describe('EncryptionPasswordModal, режим разблокировки (R-6)',
     await waitFor(() => {
       expect(onDone).toHaveBeenCalled();
     });
-    expect(sessionStorage.getItem('vault_auto_unlock_failed_u1')).toBeNull();
+    expect(sessionStorage.getItem('vault_auto_unlock_failed_u1')).toBe('1');
   });
 });
 

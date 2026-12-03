@@ -40,7 +40,7 @@ import {
   API_MSG_CAP,
   _streamUnavailableUntil
 } from '../utils/aiChatTransport';
-import { hiddenNoteIdsFromDocs, topicHidden } from '../utils/hiddenNoteIds';
+import { hiddenNoteIdsFromDocs, retryStillVisible, topicHidden } from '../utils/hiddenNoteIds';
 import { localDocIds } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI, isPastedAttachmentId, findNoteRow, noteHiddenFromAI } from '../utils/isExcludedFromAI';
 import { aiWrittenNoteIds, humanQuestions } from '../utils/aiAuthorship';
@@ -686,6 +686,10 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
         ...(injectedDocumentIds ?? []),
         ...apiMessages.filter(m => m.role === 'assistant').flatMap(m => extractCitationIds(m.content)).filter(id => !hiddenCiteIds.has(id)),
       ];
+      // EC-1: источники payload хода, видимые при сборке, — что сверяет повтор перед
+      // запасным вызовом: выдача, заметки из прошлых ответов в истории и тема (M-2).
+      const topicKey = currentDialogue.documentUuid ?? currentDialogue.documentId;
+      const turnSources = [...citeIds, ...(topicKey ? [topicKey] : [])].filter(id => !hiddenCiteIds.has(id));
 
       // LD-6 (ревью): контекст может расширить ход (согласие после широкого хода
       // с найденными записями). Правило заметки для сервера строится по
@@ -855,6 +859,11 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
               // посреди слова ответ выглядит целым.
               streamCut = true;
             } else {
+              // EC-1 (исследование 03.12, Ч-2): запасной вызов несёт контекст, собранный
+              // до потока; заметку могли скрыть или убрать, пока поток шёл и падал.
+              // Источник скрыт или база не прочиталась — запасного вызова нет, ход падает
+              // с ошибкой потока.
+              if (!(await retryStillVisible(turnSources, () => localDb.getAll('documents')))) throw e;
               // DY10-6: кризисный флаг — и в запасном пути, как в стриме и прямом callable.
               fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: effectiveReasoning, crisis, hypoStats, signal: controller.signal });
             }

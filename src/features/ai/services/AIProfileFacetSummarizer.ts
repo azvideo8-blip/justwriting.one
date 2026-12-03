@@ -6,6 +6,7 @@ import type { FacetBuildProgress } from './AIProfileFacetBuilder';
 import { AIBackgroundBudget } from './AIBackgroundBudget';
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
+import { retryStillVisible } from '../utils/hiddenNoteIds';
 import { reportError } from '../../../shared/errors/reportError';
 
 
@@ -15,18 +16,9 @@ const MAX_EXCERPTS = 14;
 const EXCERPT_CHARS = 2_000;
 const LLM_DELAY_MS = 200;
 
-/** Дейлик 03.12 Н-1: повтор упавшего вызова несёт выдержки, собранные до первого
- *  запроса. Заметку могли скрыть или убрать в корзину, пока он шёл, — тогда повтора
- *  нет, грань остаётся несвежей. Сбой чтения видимости — тоже без повтора. */
-async function retryStillVisible(noteIds: readonly string[], before: ReadonlySet<string>): Promise<boolean> {
-  try {
-    const now = await loadVisibleNoteKeys();
-    return noteIds.every(id => !before.has(id) || now.has(id));
-  } catch (e) {
-    reportError(e, { action: 'facet_summarize_visibility_recheck' });
-    return false;
-  }
-}
+/** Источники грани, которые были видимы при сборке выдержек, — их и сверяет повтор. */
+const loadDocs = async () => (await getLocalDb()).getAll('documents');
+const seenSources = (noteIds: readonly string[], visible: ReadonlySet<string>) => noteIds.filter(id => visible.has(id));
 
 export const AIProfileFacetSummarizer = {
   async resummarizeDirty(onProgress?: (p: FacetBuildProgress) => void, opts?: CallAiOptions): Promise<{ count: number; failed: number }> {
@@ -75,7 +67,7 @@ export const AIProfileFacetSummarizer = {
           let res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
           if (!res.ok || (!res.label && !res.summary)) {
             await new Promise(r => setTimeout(r, 300));
-            if (await retryStillVisible(f.noteIds, visibleKeys)) {
+            if (await retryStillVisible(seenSources(f.noteIds, visibleKeys), loadDocs)) {
               res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
             }
           }
@@ -151,7 +143,7 @@ export const AIProfileFacetSummarizer = {
           let res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
           if (!res.ok || (!res.label && !res.summary)) {
             await new Promise(r => setTimeout(r, 300));
-            if (await retryStillVisible(f.noteIds, visibleKeys)) {
+            if (await retryStillVisible(seenSources(f.noteIds, visibleKeys), loadDocs)) {
               res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
             }
           }

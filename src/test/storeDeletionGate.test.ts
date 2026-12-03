@@ -9,10 +9,16 @@ import { join, sep } from 'node:path';
  * удалений раньше записей (запись, созданная заново между запросами, стирает
  * свою отметку и приходит вторым запросом). Новый читатель записей — сюда же.
  */
-const READERS_ALLOWED = new Set([
-  'src/features/ai/services/AIRestoreService.ts', // забор — применяет журнал
-  'src/core/crypto/encryptMigration.ts', // перешифровка своих строк, не забор
-]);
+/** Файл → методы облачного чтения, которые ему можно (ревью 0.11.36: не весь файл —
+ *  новый забор `getLocalStoreRecords(` в файле со сверкой иначе прошёл бы). */
+const READERS_ALLOWED: Record<string, readonly string[]> = {
+  'src/features/ai/services/AIRestoreService.ts': ['getLocalStoreRecords', 'getLocalStoreRecord'], // забор — применяет журнал; одиночное — добор сегментов разговора по head
+  'src/core/crypto/encryptMigration.ts': ['getLocalStoreRecords', 'getLocalStoreRecord'], // перешифровка своих строк, не забор
+  // EC-7 (исследование 03.12, W-3): одиночные чтения и страницы — getLocalStoreRecord*.
+  'src/core/services/LocalStoreSyncService.ts': ['getLocalStoreRecord', 'getLocalStoreRecordPages', 'getLocalStoreRecordsByKeyPrefix', 'getLocalStoreRecordCounts'], // сверка перед своей записью/удалением (CAS), не забор
+  'src/features/ai/services/AIDerivedDataSyncService.ts': ['getLocalStoreRecordCounts'], // опись для «Синхронизировать данные ИИ»
+  'src/core/utils/streakFreeze.ts': ['getLocalStoreRecord'], // одна строка заморозок
+};
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -26,9 +32,15 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe('SYS-5: забор ИИ-записей применяет журнал удалений', () => {
   it('записи облака читают только известные входы', () => {
-    const readers = walk('src').filter(f => /\bgetLocalStoreRecords\(/.test(readFileSync(f, 'utf8'))
-      && !f.startsWith('src/core/data/'));
-    expect(readers.filter(f => !READERS_ALLOWED.has(f))).toEqual([]);
+    const bad: string[] = [];
+    for (const f of walk('src')) {
+      if (f.startsWith('src/core/data/')) continue;
+      const text = readFileSync(f, 'utf8');
+      for (const m of text.matchAll(/\b(getLocalStoreRecord\w*)\s*\(/g)) {
+        if (!(READERS_ALLOWED[f] ?? []).includes(m[1]!)) bad.push(`${f}: ${m[1]}`);
+      }
+    }
+    expect([...new Set(bad)]).toEqual([]);
   });
 
   it('restoreAIDataFromCloud читает журнал удалений раньше записей', () => {

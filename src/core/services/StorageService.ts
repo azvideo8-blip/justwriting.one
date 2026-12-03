@@ -134,7 +134,13 @@ type RemovalRefusal = { cloudSynced: boolean; derivativesOk: true; applied: fals
  * removalGateEntries.test.ts).
  */
 async function restoredElsewhereGate(userId: string, localId: string | undefined, targetCloudId: string | undefined, lookupFailed: boolean, fromTrash: boolean): Promise<RemovalRefusal | null> {
-  if (!targetCloudId || lookupFailed) return null;
+  // EC-4 (исследование 03.12, R5): связь с облаком не прочиталась — «нет ответа», не
+  // «облачной копии нет»: дальше локальная строка стиралась без задачи облаку.
+  if (lookupFailed) {
+    reportError(new Error('Removal refused: cloud link unreadable'), { action: 'deleteDocument_linkUnreadable', documentId: localId }, 'warning');
+    return { cloudSynced: false, derivativesOk: true, applied: false, cloudUnreadable: true };
+  }
+  if (!targetCloudId) return null;
   let trashSynced = fromTrash;
   if (!trashSynced && localId) {
     try {
@@ -231,7 +237,7 @@ export const StorageService = {
    * «останется облачная» значило бы «правки пропадут». Решение по свежему чтению
    * очереди и строки, а не по снимку архива; сбой чтения — исключение, не «можно».
    */
-  async removeLocalCopy(localDocumentId: string, userId?: string): Promise<{ removed: boolean; derivativesOk: boolean; refused?: 'local_ahead' | 'too_large' }> {
+  async removeLocalCopy(localDocumentId: string, userId?: string): Promise<{ removed: boolean; derivativesOk: boolean; refused?: 'local_ahead' | 'too_large' | 'last_copy' }> {
     // Ревью 0.11.31: проверка и удаление — под замком заметки, как у deleteDocument.
     // Идущая выгрузка (syncVersionToCloud) держит только замок, задачи в очереди нет;
     // занятый замок = «облако ещё не догнало», отказ, а не ожидание.
@@ -239,6 +245,10 @@ export const StorageService = {
       const db = await getLocalDb(userId);
       const doc = await db.get('documents', localDocumentId);
       if (doc?.isTooLargeForSync === true) return { removed: false, derivativesOk: true, refused: 'too_large' as const };
+      // EC-2 (исследование 03.12, Т-1): связь с облаком читается здесь, под замком, а не
+      // по списку экрана. Облачную копию убрали в другой вкладке или забор принёс
+      // надгробие, пока открыт диалог, — локальная копия последняя, стирать её нельзя.
+      if (!doc?.linkedCloudId) return { removed: false, derivativesOk: true, refused: 'last_copy' as const };
       const queue = await db.getAll('syncQueue');
       const queued = queue.some(t => t.documentId === localDocumentId && t.type !== 'delete' && !t.id.startsWith('lock_cloud_'));
       // Отставание без задачи (вкладка упала между сохранением и постановкой) — та же

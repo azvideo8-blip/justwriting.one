@@ -139,9 +139,10 @@ describe('useActivityLogStore (AG-BG-1)', () => {
 
     it('F-027: scrubs long quoted strings for double, single, and guillemet quotes', () => {
       const longText = 'Это очень длинный текст дневниковой записи';
-      expect(scrubMessage(`Error in "${longText}" during save`)).toBe('Error in "…" during save');
-      expect(scrubMessage(`Error in '${longText}' during save`)).toBe("Error in '…' during save");
-      expect(scrubMessage(`Error in «${longText}» during save`)).toBe('Error in «…» during save');
+      // Аудит 03.12 обл. 6 Н-1: та же резка, что у контекста (N1-2) — фрагмент вместе с кавычками.
+      expect(scrubMessage(`Error in "${longText}" during save`)).toBe('Error in … during save');
+      expect(scrubMessage(`Error in '${longText}' during save`)).toBe('Error in … during save');
+      expect(scrubMessage(`Error in «${longText}» during save`)).toBe('Error in … during save');
     });
   });
 });

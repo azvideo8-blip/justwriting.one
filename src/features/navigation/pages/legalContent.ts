@@ -23,10 +23,14 @@ export interface LegalDocument {
 
 const UPDATED_RU = '1 октября 2026';
 const UPDATED_EN = 'October 1, 2026';
+// Политика правлена отдельно (03.12: служебные запросы вслед за вопросом в диалоге);
+// согласие и условия — в прежней редакции.
+const POLICY_UPDATED_RU = '3 декабря 2026';
+const POLICY_UPDATED_EN = 'December 3, 2026';
 
 export const PRIVACY_POLICY: LegalDocument = {
   ru: {
-    updated: UPDATED_RU,
+    updated: POLICY_UPDATED_RU,
     sections: [
       {
         title: '1. Общие положения',
@@ -75,9 +79,9 @@ export const PRIVACY_POLICY: LegalDocument = {
           'Обработка ведётся смешанным способом: с использованием средств автоматизации и без них.',
           'Записи и учётные данные хранятся в базе данных на сервере на территории Российской Федерации (Москва). Сбор персональных данных граждан Российской Федерации осуществляется с использованием баз данных, находящихся на территории Российской Федерации.',
           'Содержимое записей, их заголовки, теги, метки, отметка настроения, а также производные данные — разборы записей, поисковые векторы, история диалогов и психологический портрет — передаются и хранятся в облачной копии в зашифрованном виде. Ключ шифрования вычисляется из пароля пользователя на его устройстве и Оператору не передаётся; технической возможности прочитать эти сведения у Оператора нет. В открытом виде хранятся только даты и продолжительность сессий письма, счётчики слов и служебные идентификаторы — они необходимы для упорядочивания записей и подсчёта статистики на стороне сервера.',
-          'Автоматической обработки содержимого не производится. Текст записи передаётся поставщику услуг искусственного интеллекта только по явному действию пользователя: при нажатии кнопки разбора у конкретной записи либо при отправке вопроса в диалоге.',
+          'Автоматической обработки содержимого не производится. Текст записи передаётся поставщику услуг искусственного интеллекта только по явному действию пользователя: при нажатии кнопки разбора у конкретной записи, при отправке вопроса в диалоге либо по окончании диктовки на главном экране (распознанный текст — для расстановки знаков препинания). Вслед за вопросом в диалоге могут выполняться служебные запросы к тем же сведениям, обслуживающие разговор: название и краткий итог разговора, подсказка следующего вопроса, сохранение памяти собеседника, отбор и сверка выводов. Без действия пользователя запросы к поставщику не направляются.',
           'Поставщик услуг искусственного интеллекта — RouterAI. По сведениям поставщика, содержимое запросов и ответов им не сохраняется и не используется для обучения моделей; сохраняются сведения, необходимые для расчёта стоимости. Вычисление ответа выполняет провайдер нейросетевой модели, который по умолчанию может находиться за пределами Российской Федерации, в том числе в государствах, не обеспечивающих адекватной защиты прав субъектов персональных данных. Такая передача является трансграничной. Оператор раскрывает это обстоятельство прямо и работает над его устранением.',
-          'При использовании функции голосового ввода (диктовки) аудиозапись передаётся в службу распознавания речи разработчика браузера или операционной системы (например, Google, Apple или Microsoft) для преобразования в текст. Серверы службы распознавания речи могут находиться за пределами Российской Федерации, и данная передача является трансграничной. Передаваемое аудио обрабатывается поставщиком браузера в открытом виде (вне контура сквозного шифрования сервиса).',
+          'При использовании функции голосового ввода (диктовки) аудиозапись передаётся в службу распознавания речи разработчика браузера или операционной системы (например, Google, Apple или Microsoft) для преобразования в текст. Серверы службы распознавания речи могут находиться за пределами Российской Федерации, и данная передача является трансграничной. Передаваемое аудио обрабатывается поставщиком браузера в открытом виде (вне контура сквозного шифрования сервиса). На главном экране распознанный текст по окончании диктовки направляется поставщику услуг искусственного интеллекта для расстановки знаков препинания; в диалоге с ИИ этого не происходит.',
           'Отправка служебных писем выполняется через почтового провайдера, серверы которого расположены на территории Российской Федерации.',
           'Иным лицам персональные данные не передаются, за исключением случаев, предусмотренных законодательством Российской Федерации.',
           'Меры защиты: доступ к серверу только по ключу, шифрование канала связи, разграничение доступа к данным на уровне базы данных, ограничение частоты обращений, регулярное резервное копирование, ведение журналов.',
@@ -111,7 +115,7 @@ export const PRIVACY_POLICY: LegalDocument = {
     ],
   },
   en: {
-    updated: UPDATED_EN,
+    updated: POLICY_UPDATED_EN,
     sections: [
       {
         title: '1. General',
@@ -160,9 +164,9 @@ export const PRIVACY_POLICY: LegalDocument = {
           'Processing is carried out both with and without automation.',
           'Notes and account data are stored in a database on a server located in the Russian Federation (Moscow). Personal data of citizens of the Russian Federation is collected using databases located in the Russian Federation.',
           'Note contents, their titles, tags, labels, the mood marker, and derived data — note analyses, search vectors, dialogue history and the psychological portrait — are transmitted and stored in the cloud copy in encrypted form. The encryption key is derived from the user’s password on their own device and is never sent to the Operator; the Operator has no technical means to read any of it. Stored in the clear are only the dates and durations of writing sessions, word counts and service identifiers — these are needed to order notes and compute statistics on the server side.',
-          'No automatic processing of content takes place. A note’s text is sent to the AI provider only on an explicit action by the user: pressing the analyse button on a particular note, or sending a question in dialogue.',
+          'No automatic processing of content takes place. A note’s text is sent to the AI provider only on an explicit action by the user: pressing the analyse button on a particular note, sending a question in dialogue, or finishing dictation on the main screen (the recognised text, to add punctuation). A question in dialogue may be followed by service requests over the same information that serve the conversation: the conversation’s title and short summary, a suggested next question, saving the companion’s memory, and selecting and matching insights. No requests are sent to the provider without an action by the user.',
           'The AI provider is RouterAI. According to the provider, request and response contents are not stored and are not used to train models; what is kept is the information needed for billing. The answer itself is computed by the model provider, which by default may be located outside the Russian Federation, including in states that do not provide adequate protection of data subjects’ rights. Such transfer is cross-border. The Operator discloses this plainly and is working to remove it.',
-          'When using voice dictation, audio is transmitted to the speech recognition service of the browser or operating system vendor (such as Google, Apple, or Microsoft) to convert speech to text. The servers of these speech recognition services may be located outside the Russian Federation, constituting a cross-border transfer. This audio data is processed by the browser vendor in the clear, outside the service’s end-to-end encryption envelope.',
+          'When using voice dictation, audio is transmitted to the speech recognition service of the browser or operating system vendor (such as Google, Apple, or Microsoft) to convert speech to text. The servers of these speech recognition services may be located outside the Russian Federation, constituting a cross-border transfer. This audio data is processed by the browser vendor in the clear, outside the service’s end-to-end encryption envelope. On the main screen, the recognised text is sent to the AI provider after dictation ends to add punctuation; this does not happen in the AI dialogue.',
           'Service emails are sent through a mail provider whose servers are located in the Russian Federation.',
           'Personal data is not passed to anyone else, except in cases provided for by the legislation of the Russian Federation.',
           'Protective measures: key-only server access, encrypted transport, row-level access separation in the database, request rate limits, regular backups, access logging.',

@@ -31,7 +31,7 @@ export function AICoverageLine({ refreshKey, onOpenUnanalysed, className }: {
       {missing && onOpenUnanalysed && (
         <>
           {' · '}
-          <button type="button" onClick={onOpenUnanalysed} className="underline hover:text-text-main/80" data-testid="ai-coverage-unanalysed">
+          <button type="button" onClick={onOpenUnanalysed} className="inline-flex min-h-11 md:min-h-0 items-center underline hover:text-text-main/80" data-testid="ai-coverage-unanalysed">
             {t('ai_coverage_show_unanalysed')}
           </button>
         </>

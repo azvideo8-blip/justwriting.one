@@ -222,3 +222,18 @@ describe('Н-1: восстановленная на другом устройс�
     spy.mockRestore();
   });
 });
+
+// EC-4 (исследование 03.12, R5): связь с облаком не прочиталась — это «нет ответа», не
+// «облачной копии нет». Прежде локальная строка стиралась без задачи облаку.
+// Мутация: вернуть `if (!targetCloudId || lookupFailed) return null` — красный.
+describe('EC-4: связь с облаком не прочиталась', () => {
+  it('удаление отказано, локальная строка на месте', async () => {
+    await seedLocal(true);
+    const { LocalStorageService } = await import('../LocalStorageService');
+    const spy = vi.spyOn(LocalStorageService, 'getDocument').mockRejectedValueOnce(new Error('idb read failed'));
+    const res = await StorageService.deleteDocument(U, LOCAL);
+    spy.mockRestore();
+    expect(res).toMatchObject({ applied: false, cloudUnreadable: true });
+    expect(await (await getLocalDb(U)).get('documents', LOCAL)).toBeDefined();
+  });
+});

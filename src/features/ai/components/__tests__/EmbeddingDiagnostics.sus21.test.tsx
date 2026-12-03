@@ -95,6 +95,18 @@ describe('PIN-1: выгрузка и индексация — отказ наз�
     expect(mocks.showToast.mock.calls.filter(c => c[1] === 'success')).toHaveLength(0);
   });
 
+  // Ревью 03.12 (L3): отметка 0054 не сверилась — проход не начат. Мутация: убрать
+  // ветку r.unknown → зелёное «всё уже синхронизировано» → красный.
+  it('отметка «данные ИИ стёрты» не прочиталась — ошибка, не «всё синхронизировано»', async () => {
+    const { AIEmbeddingService } = await import('../../services/AIEmbeddingService');
+    vi.mocked(AIEmbeddingService.syncPendingToCloud).mockResolvedValue({ synced: 0, pending: 0, failed: 0, waiting: 0, locked: false, unknown: true });
+    await renderWithCoverage();
+    fireEvent.click(await screen.findByText('В облако (2)'));
+
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('Ошибка синхронизации', 'error'));
+    expect(mocks.showToast.mock.calls.filter(c => c[1] === 'success')).toHaveLength(0);
+  });
+
   it('PIN-1: часть векторов не выгрузилась — warning, не успех', async () => {
     const { AIEmbeddingService } = await import('../../services/AIEmbeddingService');
     vi.mocked(AIEmbeddingService.syncPendingToCloud).mockResolvedValue({ synced: 1, pending: 0, failed: 2, waiting: 0, locked: false });

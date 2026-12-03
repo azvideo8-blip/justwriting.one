@@ -1,5 +1,6 @@
-import { isExcludedFromAI, type ExcludableDoc } from './isExcludedFromAI';
+import { isExcludedFromAI, isPastedAttachmentId, type ExcludableDoc } from './isExcludedFromAI';
 import { extractCitationIds } from '../services/chatContext/citations';
+import { reportError } from '../../../shared/errors/reportError';
 
 export interface CitableNoteDoc extends ExcludableDoc {
   id: string;
@@ -69,5 +70,27 @@ export async function citesHiddenNote(
     return ids.some(id => hidden.has(id));
   } catch {
     return true;
+  }
+}
+
+/**
+ * EC-1 (исследование 03.12, вариант 2; дейлик 03.12 Н-1): повтор вызова модели несёт
+ * payload, собранный до первой отправки. Повтор — только если ни один его источник
+ * не стал скрытым, удалённым или убранным в корзину с тех пор. Не прочиталось —
+ * повтора нет. Одна точка для всех повторов; `modelRetryGate` требует её перед каждым.
+ */
+export async function retryStillVisible(
+  sourceIds: readonly string[],
+  loadDocs: () => Promise<ReadonlyArray<CitableNoteDoc>>,
+): Promise<boolean> {
+  // Вставленный текст (`pasted-…`) — не заметка, строки у него нет (S-63).
+  const notes = sourceIds.filter(id => !isPastedAttachmentId(id));
+  if (notes.length === 0) return true;
+  try {
+    const hidden = hiddenNoteIdsFromDocs(await loadDocs());
+    return notes.every(id => !hidden.has(id));
+  } catch (e) {
+    reportError(e, { action: 'model_retry_visibility_recheck' });
+    return false;
   }
 }

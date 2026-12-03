@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 // D-5: белые цвета, вбитые мимо токенов. В светлых темах (`notion`) они не
 // видны: подсветка строки `hover:bg-white/5` не показывает наведение, белая
@@ -61,7 +61,9 @@ function collect(text: string, where: string): string[] {
 
 function flatWhiteFiles(): string[] {
   return tsxFiles(SRC)
-    .map(f => relative(root, f))
+    // EC-9 (исследование 03.12, W-5): список разрешённых — в прямых слэшах; на Windows
+    // relative даёт обратные, и ворота краснели (или «чинились» записью с обратными).
+    .map(f => relative(root, f).split(sep).join('/'))
     .filter(rel => readFileSync(join(root, rel), 'utf8').match(FLAT_WHITE) !== null);
 }
 

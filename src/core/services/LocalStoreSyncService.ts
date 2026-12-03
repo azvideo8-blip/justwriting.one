@@ -152,7 +152,9 @@ const CORRUPT_DELETES_BACKUP_PREFIX = 'ai_sync_pending_deletes.corrupt.';
  * содержимого; `'any'` — удалить любую версию (уборка производных удалённой/скрытой
  * заметки, «забыть всё»). Поля нет — запись журнала старого клиента: любая версия.
  */
-export type DeleteBase = number | { hash: string } | 'any';
+/** `{ stamp, hash }` — R35-1: отметка видимой версии и хэш её содержимого (конфликт по
+ *  отметке при том же содержимом — не чужая правка). `number` — журнал до R35-1. */
+export type DeleteBase = number | { hash: string; stamp?: number } | 'any';
 export interface PersistedDelete { uid: string; store: string; key: string; base?: DeleteBase }
 
 let hasReportedJournalUnknownThisPageLoad = false;
@@ -171,7 +173,8 @@ function isDeleteRow(v: unknown): v is PersistedDelete {
 
 function isDeleteBase(b: unknown): boolean {
   return b === undefined || b === 'any' || (typeof b === 'number' && Number.isFinite(b))
-    || (b !== null && typeof b === 'object' && typeof (b as { hash?: unknown }).hash === 'string');
+    || (b !== null && typeof b === 'object' && typeof (b as { hash?: unknown }).hash === 'string'
+      && ((b as { stamp?: unknown }).stamp === undefined || (typeof (b as { stamp?: unknown }).stamp === 'number' && Number.isFinite((b as { stamp: number }).stamp))));
 }
 
 /**
@@ -183,8 +186,8 @@ function isDeleteBase(b: unknown): boolean {
 export function cloudBaseOf(store: string, record: unknown): DeleteBase {
   if (!record || typeof record !== 'object') return { hash: '' };
   const v = (record as Record<string, unknown>)[CLOUD_STAMP_FIELD];
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  return { hash: contentHash(JSON.stringify(cloudFormOf(store, record))) };
+  const hash = contentHash(JSON.stringify(cloudFormOf(store, record)));
+  return typeof v === 'number' && Number.isFinite(v) ? { stamp: v, hash } : { hash };
 }
 
 /** Сырой текст своего журнала удалений — для починки битого JSON. */
@@ -306,7 +309,8 @@ function persistDelete(uid: string, store: string, key: string, base: DeleteBase
   if (list === null) return reportDeleteJournalUnknown('persistDelete_deleteJournalUnknown', uid);
   const same = list.find(d => d.uid === uid && d.store === store && d.key === key);
   // SYS-5: повторное удаление того же ключа — база последнего удаления.
-  if (same && same.base === base) return;
+  // Хэш-база — объект: сравнение по значению (подозрение дейлика 03.12).
+  if (same && JSON.stringify(same.base) === JSON.stringify(base)) return;
   const next = list.filter(d => d !== same);
   next.push({ uid, store, key, base });
   writePersistedDeletes(uid, next);
@@ -1975,7 +1979,11 @@ export class LocalStoreSyncManager {
             // Дейлик 03.12 Н-4: уступившее удаление — не «выгружено»: человек должен
             // узнать, что запись вернётся с правкой другого устройства.
             let yielded = false;
-            if (item.store !== 'aiDialogues' && typeof base === 'object') {
+            // R35-1: база с отметкой — условное удаление по ней; конфликт при том же
+            // содержимом (наша выгрузка дошла без ответа, чужой слепой upsert сдвинул только
+            // отметку) — не чужая правка, удаляем. Журнал до R35-1 несёт число — без сверки.
+            const stamped = typeof base === 'number' ? base : (typeof base === 'object' ? base.stamp : undefined);
+            if (item.store !== 'aiDialogues' && typeof base === 'object' && stamped === undefined) {
               // SYS-5: запись без серверной отметки — сверка по содержимому облака.
               const cloud = await readCloudRecord(uid, item.store, item.key);
               if (cloud === null || contentHash(cloud.json) === base.hash) {
@@ -1986,10 +1994,18 @@ export class LocalStoreSyncManager {
                 requestPullRewind(uid, cloud.stampedAt);
                 yielded = true;
               }
-            } else if (item.store !== 'aiDialogues' && typeof base === 'number' && DataProvider.deleteLocalStoreRecordIfStamped) {
+            } else if (item.store !== 'aiDialogues' && stamped !== undefined && DataProvider.deleteLocalStoreRecordIfStamped) {
               // SYS-5: удаление версии, которую видели. Чужая новее — удаление уступает:
               // её заберёт следующий забор (заявка на перечитку), правка не стёрта.
-              const res = await DataProvider.deleteLocalStoreRecordIfStamped(uid, item.store, item.key, base);
+              let res = await DataProvider.deleteLocalStoreRecordIfStamped(uid, item.store, item.key, stamped);
+              if (res.result === 'conflict' && typeof base === 'object') {
+                // Сверка содержимого — и снова условно, по отметке сверенной версии: между
+                // чтением и удалением запись могла смениться.
+                const cloud = await readCloudRecord(uid, item.store, item.key);
+                if (cloud !== null && cloud.stampedAt !== null && contentHash(cloud.json) === base.hash) {
+                  res = await DataProvider.deleteLocalStoreRecordIfStamped(uid, item.store, item.key, cloud.stampedAt);
+                }
+              }
               if (res.result === 'conflict') {
                 reportError(new Error(`SYS-5: ${item.store} record changed on another device — delete yields to it`),
                   { action: 'storeDelete_yield', store: item.store }, 'warning');

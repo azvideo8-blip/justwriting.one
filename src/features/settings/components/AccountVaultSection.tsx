@@ -17,6 +17,7 @@ import { RecoveryCodeDisplayModal } from '../../../shared/components/RecoveryCod
 import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { Button } from '../../../shared/components/Button';
 import { Input } from '../../../shared/components/Input';
+import { handOffRecoveryCode } from '../../auth/services/recoveryCodeHandoff';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 
 interface AccountVaultSectionProps {
@@ -102,6 +103,9 @@ export function AccountVaultSection({ userId }: AccountVaultSectionProps) {
 
     try {
       const { recoveryCode } = await EncryptionService.initializeEncryption(userId, vaultPassword);
+      // A36-7: код — в общий путь показа до перешифровки, как в окне сейфа: она идёт
+      // минутами, а закрытая или упавшая посреди неё вкладка теряла код навсегда.
+      const handedOff = handOffRecoveryCode(userId, recoveryCode);
       const mig = await EncryptionService.migrateNotesAfterSetup(userId);
       if (mig.errors > 0) {
         showToast(t('settings_encrypt_partial', { done: mig.encrypted, total: mig.total }), 'error');
@@ -115,9 +119,10 @@ export function AccountVaultSection({ userId }: AccountVaultSectionProps) {
       // Как и после создания кода восстановления: снапшот новое значение
       // encryption_meta может не прислать, и раздел останется в прежнем виде.
       await refreshProfile();
-      setNewGeneratedRecoveryCode(recoveryCode);
+      if (!handedOff) setNewGeneratedRecoveryCode(recoveryCode);
     } catch (err) {
-      reportError(err, { action: 'initializeEncryptionInSettings', userId });
+      // Журнал 03.12: сейф уже создан на другом устройстве — ожидаемый отказ, не сбой.
+      reportError(err, { action: 'initializeEncryptionInSettings', userId }, err instanceof EncryptionService.VaultAlreadyExistsError ? 'warning' : 'error');
       setVaultError(err instanceof EncryptionService.VaultAlreadyExistsError ? t('enc_setup_vault_exists') : t('error_generic_action'));
     } finally {
       setVaultBusy(false);

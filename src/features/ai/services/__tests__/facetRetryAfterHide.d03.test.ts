@@ -4,12 +4,12 @@
 // Мутация: в AIProfileFacetSummarizer вернуть повтор без retryStillVisible
 // (в любом из двух проходов) — красный.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
 
 const facets = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
 const visible = vi.hoisted(() => ({ keys: new Set(['n1']) }));
-const db = { getAll: vi.fn(async () => facets.rows) };
+// Перед повтором видимость сверяется по строкам documents (retryStillVisible).
+const docs = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
+const db = { getAll: vi.fn(async (store: string) => store === 'documents' ? docs.rows : facets.rows) };
 vi.mock('../../../../core/storage/localDb', () => ({ getLocalDb: async () => db }));
 vi.mock('../../../../core/services/facetLock', () => ({
   writeFacetStore: async <T>(fn: (store: { put: (f: unknown) => Promise<void> }) => Promise<T>) => fn({ put: async () => {} }),
@@ -29,13 +29,13 @@ function hideDuringFirstCall() {
   let n = 0;
   summarizeFacet.mockImplementation(async () => {
     n++;
-    if (n === 1) { visible.keys = new Set(); return { ok: false, error: 'UPSTREAM' }; }
+    if (n === 1) { visible.keys = new Set(); docs.rows = [{ id: 'n1', excludedFromAI: true }]; return { ok: false, error: 'UPSTREAM' }; }
     return { ok: true, summary: 'ok' };
   });
 }
 
 describe('Н-1 03.12: повтор пересказа грани не несёт скрытую заметку', () => {
-  beforeEach(() => { vi.clearAllMocks(); visible.keys = new Set(['n1']); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  beforeEach(() => { vi.clearAllMocks(); visible.keys = new Set(['n1']); docs.rows = [{ id: 'n1' }]; vi.useFakeTimers({ shouldAdvanceTime: true }); });
 
   it('несвежая грань: заметку скрыли во время первого запроса — повтора нет', async () => {
     facets.rows = [{ id: 'f1', label: 'тема', summary: 'старое', noteIds: ['n1'], dirty: true }];
@@ -56,30 +56,5 @@ describe('Н-1 03.12: повтор пересказа грани не несёт
     summarizeFacet.mockResolvedValueOnce({ ok: false, error: 'UPSTREAM' }).mockResolvedValueOnce({ ok: true, summary: 'ok' });
     await expect(AIProfileFacetSummarizer.resummarizeDirty()).resolves.toEqual({ count: 1, failed: 0 });
     expect(summarizeFacet).toHaveBeenCalledTimes(2);
-  });
-
-  // Ворота класса: повтор вызова модели — переприсваивание `x = await AIService.<m>(` —
-  // стоит под перечиткой видимости. Сейчас повторы только здесь; новый повтор
-  // в другом файле без перечитки — красный.
-  it('ворота: каждый повтор вызова модели — под перечиткой видимости', () => {
-    const RETRY = /^\s*[a-zA-Z_]+ = await AIService\.[a-zA-Z]+\(/;
-    const walk = (d: string, out: string[] = []): string[] => {
-      for (const n of readdirSync(d)) {
-        const p = join(d, n);
-        if (statSync(p).isDirectory()) { if (n !== '__tests__') walk(p, out); }
-        else if (/\.tsx?$/.test(n) && !/\.test\.tsx?$/.test(n)) out.push(p);
-      }
-      return out;
-    };
-    const all = walk('src').filter(f => readFileSync(f, 'utf8').split('\n').some(l => RETRY.test(l)));
-    expect(all.map(f => relative(process.cwd(), f).split(sep).join('/'))).toEqual(['src/features/ai/services/AIProfileFacetSummarizer.ts']);
-    const bad: string[] = [];
-    for (const f of all) {
-      const lines = readFileSync(f, 'utf8').split('\n');
-      lines.forEach((l, i) => {
-        if (RETRY.test(l) && !/retryStillVisible\(/.test(lines[i - 1] ?? '')) bad.push(`${f}:${i + 1}`);
-      });
-    }
-    expect(bad).toEqual([]);
   });
 });

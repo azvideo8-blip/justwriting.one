@@ -4,7 +4,8 @@ const { mockCallAi } = vi.hoisted(() => ({ mockCallAi: vi.fn() }));
 vi.mock('../../../../core/ai/callAi', () => ({
   callAi: mockCallAi,
 }));
-vi.mock('../../../../shared/errors/reportError', () => ({
+vi.mock('../../../../shared/errors/reportError', async (orig) => ({
+  ...(await orig<typeof import('../../../../shared/errors/reportError')>()),
   reportError: vi.fn(),
 }));
 
@@ -80,6 +81,17 @@ describe('AIService', () => {
       const res = await AIService.judgeFacets({ facets: [] });
       expect(res.ok).toBe(false);
       if (!res.ok) expect(res.error).toBe('NETWORK');
+    });
+
+    // Журнал 03.12: обрыв fetch при navigator.onLine=true шёл в SERVER_ERROR.
+    // Мутация: убрать ветку isNetworkFailure в mapAIError → красный.
+    it('fetch TypeError «Failed to fetch» / «Load failed» → NETWORK', async () => {
+      for (const m of ['Failed to fetch', 'Load failed']) {
+        mockCallAi.mockRejectedValueOnce(new TypeError(m));
+        const res = await AIService.judgeFacets({ facets: [] });
+        expect(res.ok).toBe(false);
+        if (!res.ok) expect(res.error).toBe('NETWORK');
+      }
     });
 
     it('internal with message "UNKNOWN" → SERVER_ERROR, not NETWORK', async () => {

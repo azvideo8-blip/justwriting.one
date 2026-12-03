@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.36 — 2026-12-03
+
+- **[RU]** В разговоре с ИИ появился микрофон: сказанное дописывается к набранному, отправляете вы сами.
+- **[EN]** The AI conversation now has a microphone: what you say is added to what you typed, and you send it yourself.
+- **[RU]** Под ответом собеседника — «копировать», «иначе», «сохранить вывод» и «⋯», а вопрос, углубляющий ответ, приходит подсказкой в строке ввода (Tab вставляет её); «Какие тут могут быть версии?» — только после первого ответа.
+- **[EN]** Under a companion’s answer: “copy”, “another way”, “save takeaway” and “⋯”, and a question that deepens the answer comes as a hint in the input line (Tab inserts it); “What could be behind this?” appears only after the first answer.
+- **[RU]** На телефоне теги и метки правятся удержанием фишки, а «История жизни» есть на экране «Я».
+- **[EN]** On a phone tags and labels are edited by holding the chip, and “Life story” is on the “Me” screen.
+- **[RU]** «Удалить все данные ИИ» доходит до других устройств: там тоже стираются разборы, векторы, портрет и память, и стёртое не возвращается в облако.
+- **[EN]** “Delete all AI data” now reaches your other devices: analyses, vectors, the portrait and memory are erased there too, and nothing erased comes back to the cloud.
+- **[RU]** Заметка, скрытая от ИИ на этом устройстве, не становится видимой из-за синхронизации — даже если скрыть её во время забора; корзина, выбранная здесь, тоже не снимается.
+- **[EN]** A note hidden from AI on this device no longer becomes visible because of sync — even if hidden during a pull; moving to trash here is not undone either.
+- **[RU]** «Зашифровать всё» не откатывает правки и черновики, сделанные за время прохода, и не возвращает стёртое; код восстановления показывается сразу при создании сейфа.
+- **[EN]** “Encrypt everything” no longer rolls back edits and drafts made during the pass or brings back erased data; the recovery code is shown right when the vault is created.
+- **[RU]** Листы и дзен на iPhone поднимаются над клавиатурой, системное «назад» закрывает дзен, а сказанное в диктовке не теряется при сохранении и уходе со страницы.
+- **[EN]** Sheets and zen mode on iPhone rise above the keyboard, the system “back” closes zen, and dictated words are no longer lost on save or when leaving the page.
+- **[RU]** Исправлены мелкие недоработки синхронизации, сейфа и журнала ошибок; в политике конфиденциальности перечислены все служебные запросы к ИИ.
+- **[EN]** Fixed minor issues in sync, the vault and the error log; the privacy policy now lists every service request to the AI.
+
 ## 0.11.35 — 2026-12-02
 
 - **[RU]** Факт памяти ИИ, обещание или собеседник, удалённые на одном устройстве, исчезают и на других; удаление не стирает правку, сделанную тем временем на другом устройстве.

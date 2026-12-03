@@ -21,7 +21,7 @@ const toPosix = (p: string) => p.split(sep).join('/');
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 /** Методы AIService, которые отправляют модели текст человека или его производные. `embed` — вектор, проверяется TH-3 у потребителей. */
-const MODEL_CALL = /\bAIService\.(?:process|summarize|summarizeFacet|chat|streamChat|extractChatMemory|judgeFacets|pickInsight|matchInsight|rerank|pickAnchors)\b\s*\(|\b(?:streamChat|callableChat)\s*\(|\bcallAi(?:<[^>]*>)?\(\s*['"](?:editWithAI|summarizeDocument|summarizeFacet|chatWithAI|extractChatMemory|judgeFacets|pickInsight|matchInsight|rerankNotes|pickAnchors)['"]/;
+const MODEL_CALL = /\bAIService\.(?:process|summarize|summarizeFacet|chat|streamChat|extractChatMemory|judgeFacets|pickInsight|matchInsight|rerank|pickAnchors)\b(?!\s*[:=])|\b(?:streamChat|callableChat)\s*\(|\bcallAi(?:<[^>]*>)?\(\s*['"](?:editWithAI|summarizeDocument|summarizeFacet|chatWithAI|extractChatMemory|judgeFacets|pickInsight|matchInsight|rerankNotes|pickAnchors)['"]/;
 
 const PRIMITIVES = new RegExp(String.raw`\b(?:${[
   'noteHiddenFromAI',
@@ -102,8 +102,8 @@ const CALLERS: Readonly<Record<string, Caller>> = {
     reason: 'кнопка «сохранить вывод»: реплики диалога, цитаты скрытых — hiddenNoteIdsFromDocs' },
   'src/features/ai/services/insightCapture.ts': { methods: ['AIService.pickInsight'],
     reason: 'сбор вывода из диалога: тема-заметка проверяется isExcludedFromAI' },
-  'src/features/ai/services/aiChatContext.ts': { methods: ['AIService.matchInsight'],
-    reason: 'сверка выводов в ходе: dialogueFacetVisible/hideExcludedNotes' },
+  'src/features/ai/services/aiChatContext.ts': { methods: ['AIService.matchInsight', 'AIService.pickAnchors'],
+    reason: 'сверка выводов в ходе: dialogueFacetVisible/hideExcludedNotes; pickAnchors передаётся ссылкой в buildHypothesisBlock (hypothesisTurn.ts), кандидаты там перечитываются перед вызовом' },
   'src/features/ai/services/AIChatMemoryService.ts': { methods: ['AIService.extractChatMemory'],
     reason: 'память из диалога: тема-заметка isExcludedFromAI, память — usableMemories' },
   'src/features/ai/services/AIProfileService.ts': { methods: ['AIService.chat'],
@@ -141,6 +141,37 @@ function loadSources(): SourceFile[] {
 // AIService.ts — сами обёртки над callAi: проверка у тех, кто их зовёт.
 }
 
+/**
+ * EC-5 (исследование 03.12, вариант 2): текст уходит поставщику и на векторы — `AIService.embed`.
+ * Каждый файл с ним — строкой здесь: чей текст и где проверена видимость. Новый — красный.
+ */
+const EMBEDDERS: Readonly<Record<string, string>> = {
+  'src/features/ai/utils/embeddingIndexer.ts': 'текст заметки: isExcludedFromAI и «разобрана» до вызова, перечитка перед вызовом и перед записью',
+  'src/features/ai/services/AICommitmentService.ts': 'обещания заметки: stillVisible в цикле перед вызовом',
+  'src/features/ai/services/aiChatContext.ts': 'запрос человека; тема разговора — после проверки видимости заметки-темы',
+  'src/features/ai/services/chatContext/embeddings.ts': 'реплика человека в ходе чата',
+  'src/features/ai/services/AIChatMemoryService.ts': 'текст памяти: память только из usableMemories',
+  'src/features/ai/services/AIDialogueService.ts': 'итог диалога — после проверки скрытых цитат и темы',
+  'src/features/ai/services/AIProfileFacetBuilder.ts': 'сиды доменов (текст приложения, не человека)',
+  'src/features/ai/utils/domainSeeds.ts': 'сиды доменов (текст приложения, не человека)',
+  'src/features/ai/utils/relatedNotes.ts': 'seed.text — оба входа передают docId (векторы с устройства, без вызова); выдача фильтруется isExcludedFromAI',
+  'src/features/ai/utils/retrieval/searchNotes.ts': 'запрос человека',
+  'src/features/ai/utils/retrieval/searchNotesMulti.ts': 'запросы человека',
+};
+
+/** EC-5: импорт точки выхода к модели не ради вызова модели — служебные эндпоинты и типы. */
+const SERVICE_IMPORTS: Readonly<Record<string, string>> = {
+  'src/features/ai/hooks/useDiagnosticsData.ts': 'callAi: getAIUsageStats, resetUserLimit — счётчики, без текста',
+  'src/features/ai/services/AIPersonaService.ts': 'callAi: validateCustomPrompt — текст персоны, не заметки',
+  'src/features/ai/services/AIProfileFacetService.ts': 'тип/константы AIService, вызова нет',
+  'src/features/ai/services/chatContext/types.ts': 'типы',
+  'src/features/ai/store/useAiLimitStore.ts': 'типы/лимиты, вызова нет',
+  'src/features/ai/utils/aiAuthorship.ts': 'типы, вызова нет',
+  'src/features/auth/services/AuthService.ts': 'callAi: deleteAccount — без текста',
+};
+
+const EXIT_IMPORT = /from\s+'[^']*\/(?:AIService|core\/ai\/callAi)'|import\(\s*'[^']*\/(?:AIService|core\/ai\/callAi)'\s*\)|\{[^}]*\b(?:streamChat|callableChat)\b[^}]*\}\s*from\s+'[^']*aiChatTransport'/;
+
 describe('HA-4/DA-5: каждый вызов модели — в CALLERS с путём данных', () => {
   const files = loadSources();
 
@@ -173,4 +204,21 @@ describe('HA-4/DA-5: каждый вызов модели — в CALLERS с пу
     expect(evaluateCallGate([{ path: 'src/x.ts', text: "await callAi('getAIUsageStats', {});" }], {})).toEqual([]);
     expect(evaluateCallGate([{ path: 'src/x.ts', text: '// AIService.process(text)\nconst a = 1;' }], {})).toEqual([]);
   });
+
+  // EC-5: ссылка на метод, алиас, деструктуризация, `AIService['x']` — всё начинается с
+  // импорта. Импортировал точку выхода к модели — впиши файл: вызов (CALLERS), вектор
+  // (EMBEDDERS) или служебный импорт с причиной. Мутация: убрать строку из SERVICE_IMPORTS — красный.
+  it('каждый, кто импортирует точку выхода к модели, — в одном из списков', () => {
+    const listed = new Set([...Object.keys(CALLERS), ...Object.keys(EMBEDDERS), ...Object.keys(SERVICE_IMPORTS)]);
+    const importers = files.filter(f => EXIT_IMPORT.test(stripComments(f.text))).map(f => f.path);
+    expect(importers.length).toBeGreaterThan(20);
+    expect(importers.filter(p => !listed.has(p)), 'импорт точки выхода к модели вне списков').toEqual([]);
+    expect(Object.keys(SERVICE_IMPORTS).filter(p => !importers.includes(p)), 'протухшая строка SERVICE_IMPORTS').toEqual([]);
+  });
+
+  it('векторы: каждый AIService.embed — в EMBEDDERS, протухших строк нет', () => {
+    const embedders = files.filter(f => /\bAIService\.embed\b/.test(stripComments(f.text))).map(f => f.path).sort();
+    expect(embedders).toEqual(Object.keys(EMBEDDERS).sort());
+  });
+
 });

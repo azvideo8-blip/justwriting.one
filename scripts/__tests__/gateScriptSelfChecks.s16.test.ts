@@ -75,7 +75,9 @@ function run(script: string): { rc: number, out: string } {
 
 const GUARD = 'if [[ "$NAME" =~ ^justwriting-[0-9]{8}-[0-9]{6}\\.dump$ ]]; then\n  echo ok\nfi\n';
 
-describe('S-16 (ii): audit-proofs 3.3 видит только незакомментированный guard', () => {
+// EC-9 (исследование 03.12, W-5): тест исполняет bash/symlink/chmod — на Windows без них
+// не исполняется (не глушится — идёт в CI ubuntu и на macOS).
+describe.skipIf(process.platform === 'win32')('S-16 (ii): audit-proofs 3.3 видит только незакомментированный guard', () => {
   it('живой guard — зелёно, hostile-имена отсеяны тем же regex', () => {
     writeFileSync(join(sb, 'deploy/backup/pull-backup.sh'), `#!/bin/bash\n${GUARD}`);
     const res = run(writeProofsScript('3.3'));
@@ -92,7 +94,7 @@ describe('S-16 (ii): audit-proofs 3.3 видит только незакомме
   });
 });
 
-describe('S-16 (iii): audit-proofs 3.7 не зелёная при пустом списке файлов', () => {
+describe.skipIf(process.platform === 'win32')('S-16 (iii): audit-proofs 3.7 не зелёная при пустом списке файлов', () => {
   it('иконка и og на месте — зелёно', () => {
     mkdirSync(join(sb, 'public/icons'), { recursive: true });
     writeFileSync(join(sb, 'public/icons/a.svg'), '<svg/>');
@@ -125,7 +127,7 @@ describe('S-16 (iii): audit-proofs 3.7 не зелёная при пустом �
   });
 });
 
-describe('S-16 (iv): sync-mutation-sweep падает на пустом списке, а не «всё зелёно»', () => {
+describe.skipIf(process.platform === 'win32')('S-16 (iv): sync-mutation-sweep падает на пустом списке, а не «всё зелёно»', () => {
   function writeSweep(list: string): string {
     mkdirSync(join(sb, 'scripts/mutations'), { recursive: true });
     mkdirSync(join(sb, 'docs'), { recursive: true });

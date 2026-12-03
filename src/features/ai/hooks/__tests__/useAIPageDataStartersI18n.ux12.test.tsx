@@ -104,13 +104,14 @@ vi.mock('../../../../shared/components/ConfirmDialog', () => ({
 import { useAIPageData } from '../useAIPageData';
 import { getLocalDb } from '../../../../core/storage/localDb';
 
-describe('UX-12: starters и followUps через i18n', () => {
+describe('UX-12: starters через i18n', () => {
   beforeEach(() => { vi.clearAllMocks(); pending.length = 0; prepareAttachment.mockResolvedValue(null); });
 
   it('по умолчанию — ключи i18n, не русский текст', () => {
     const { result } = renderHook(() => useAIPageData());
     expect(result.current.starters).toEqual(['ai_starter_day', 'ai_starter_deeper', 'ai_starter_vent']);
-    expect(result.current.followUps).toEqual(['ai_followup_more', 'ai_followup_what_to_do', 'ai_followup_angle']);
+    // Владелец 03.12: статичных подсказок нет — подсказка-вопрос только от модели.
+    expect(result.current.nextQuestion).toBeNull();
   });
 
   it('по темам разобранной заметки — тоже ключи (тема в параметре)', async () => {

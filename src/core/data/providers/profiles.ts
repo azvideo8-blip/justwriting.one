@@ -65,6 +65,18 @@ export async function replaceProfileLabels(userId: string, version: string, next
   return data?.length === 1;
 }
 
+/**
+ * 0054: отметка «данные ИИ стёрты» — время сервера. Ответ — та же строка, что
+ * `sync_head` отдаёт полем `wiped_at` (клиент сравнивает их как есть).
+ */
+export async function updateAiWipeMark(): Promise<string> {
+  const { data, error } = await getSupabase().rpc('mark_ai_wiped');
+  if (error != null) throw error;
+  const wipedAt = (data as { wiped_at?: unknown } | null)?.wiped_at;
+  if (typeof wipedAt !== 'string') throw new Error('mark_ai_wiped: пустой ответ');
+  return wipedAt;
+}
+
 const PROFILE_RETRY_MIN_MS = 5_000;
 const PROFILE_RETRY_MAX_MS = 60_000;
 

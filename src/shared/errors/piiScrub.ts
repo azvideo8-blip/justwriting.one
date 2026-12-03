@@ -58,7 +58,7 @@ export function redactMessage(message: string): string {
 // а если закрывающей нет — до конца.
 const QUOTED_TAIL = /(^|[^\p{L}\p{N}])['"«](?:[\s\S]*['"»](?=[^\p{L}\p{N}]|$)|[\s\S]*$)/gu;
 
-function cutQuotedFragments(input: string): string {
+export function cutQuotedFragments(input: string): string {
   return input.replace(QUOTED_TAIL, (_match, lead: string) => `${lead}…`);
 }
 

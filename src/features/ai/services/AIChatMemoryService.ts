@@ -12,7 +12,7 @@ import { withMessageIds } from '../../../core/storage/dialogueMerge';
 import { toApiContent, API_MSG_CAP, type AttachedParseOptions } from '../utils/aiChatTransport';
 import { extractCitationIds } from './chatContext/citations';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
-import { type CitableNoteDoc } from '../utils/hiddenNoteIds';
+import { type CitableNoteDoc, hiddenNoteIdsFromDocs, topicHidden } from '../utils/hiddenNoteIds';
 
 
 type MemoryKind = 'fact' | 'insight' | 'commitment' | 'preference';
@@ -78,6 +78,11 @@ export const AIChatMemoryService = {
       } catch {
         // non-fatal if dialogue lookup fails in test or detached mode
       }
+      // EC-11 (владелец 03.12): разговор о скрытой заметке — память не извлекается.
+      // Реплики человека о ней рассказывают о самой заметке; итог и выводы такого
+      // разговора уже не строятся (M-2), память была последним путём к модели.
+      // Тема — по общему uuid (случай #31); заметки нет — «скрыто» (S-51).
+      if (topicHidden(dialogue, hiddenNoteIdsFromDocs(docs)) || parseOpts?.topicHidden) return;
 
       // S-29: курсор — id последней извлечённой реплики, а не позиция. Позиция
       // ломалась, стоило слиянию вставить ход в середину: память либо молчала,

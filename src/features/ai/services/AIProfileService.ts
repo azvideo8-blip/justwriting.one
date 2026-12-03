@@ -1,5 +1,5 @@
 import { getLocalDb } from '../../../core/storage/localDb';
-import { getPortraitEpoch } from '../../../core/ai/portraitEpoch';
+import { getPortraitEpoch, markPortraitBuiltHere } from '../../../core/ai/portraitEpoch';
 import { cloudSyncEnabled } from '../../../core/sync/cloudSyncEnabled';
 import { SYSTEM_TASK_PROMPTS, portraitPromptsVersion } from '../../../shared/ai/systemTaskPrompts';
 import { AIService } from './AIService';
@@ -103,10 +103,11 @@ export const AIProfileService = {
       const db = await getLocalDb();
       const allSummaries = await db.getAll('aiSummaries');
       const generatedAtDelta = allSummaries.length;
+      const builtAt = Date.now();
       await db.put('aiPortrait', {
         id: 'singleton',
         portrait: portraitMarkdown,
-        updatedAt: Date.now(),
+        updatedAt: builtAt,
         generatedAtDelta,
         // PX-3: версия промптов, по которым собран портрет. Без неё нельзя
         // отличить портрет прежних правил от текущего — а перегенерация идёт
@@ -114,6 +115,9 @@ export const AIProfileService = {
         ...(opts.staleSections ? {} : { promptVersion: portraitPromptsVersion() }),
       });
       saved = true;
+      // EC-12 (Г-3): «собран здесь» — уборка после скрытия сверяет по ней, а не часы
+      // устройства-автора с часами этого устройства.
+      markPortraitBuiltHere(getCurrentUser()?.uid, builtAt);
       LocalStoreSyncService.scheduleStoreSync('aiPortrait', 'singleton');
     } catch (e) {
       reportError(e, { action: 'ai_portrait_save_local' });

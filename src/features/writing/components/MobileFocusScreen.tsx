@@ -7,12 +7,20 @@ import { useLanguage } from '../../../shared/i18n';
 import { formatTime } from '../../../core/utils/formatTime';
 import { getFontStack } from '../utils/fontStack';
 import { sessionClockSeconds } from '../utils/sessionModeLabels';
+import { usePanelHistory } from '../../../shared/hooks/usePanelHistory';
+import { useKeyboardState } from '../../../shared/hooks/useKeyboardState';
 
 interface MobileFocusScreenProps {
   onExit: () => void;
 }
 
 export function MobileFocusScreen({ onExit }: MobileFocusScreenProps) {
+  // Аудит 03.12 обл. 8 Н-4: системное «назад» закрывает дзен, как читалку и листы (MB-9),
+  // а не уводит со страницы письма.
+  usePanelHistory(true, onExit, true);
+  // Аудит 03.12 обл. 8 (подозрение 2): нижние строки и каретка — над клавиатурой iPhone,
+  // как на экране письма (MF-2).
+  const keyboard = useKeyboardState();
   const { t } = useLanguage();
   const content = useContentStore(s => s.content);
   const setContent = useContentStore(s => s.setContent);
@@ -119,7 +127,7 @@ export function MobileFocusScreen({ onExit }: MobileFocusScreenProps) {
         }}
         autoFocus
         className="flex-1 w-full py-[60px] px-7 pb-10 bg-transparent border-none outline-none resize-none text-text-main caret-[var(--brand-primary)] touch-pan-y"
-        style={textareaStyle}
+        style={keyboard.up ? { ...textareaStyle, paddingBottom: `${keyboard.overlay + 40}px` } : textareaStyle}
       />
 
       <AnimatePresence>

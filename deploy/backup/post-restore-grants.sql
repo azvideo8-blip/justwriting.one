@@ -75,6 +75,14 @@ grant select on public.local_store_deletions to authenticated;
 revoke all on function public.track_local_store_deletion() from public, anon, authenticated;
 \endif
 
+-- 0054: отметка «данные ИИ стёрты» — только вошедшим, свою строку. Дамп до 0054
+-- функции не содержит — свой страж \if.
+select to_regprocedure('public.mark_ai_wiped()') is not null as has_mark_ai_wiped \gset
+\if :has_mark_ai_wiped
+revoke all on function public.mark_ai_wiped() from public, anon;
+grant execute on function public.mark_ai_wiped() to authenticated;
+\endif
+
 -- 0050 (пентест 02.12, M1): у anon нет прав на таблицы public. Свежий образ
 -- Supabase выдаёт их по умолчанию — восстановление без этих строк вернуло бы
 -- анониму все 13 таблиц. Стоит последним: снимает и то, что выдали строки выше.

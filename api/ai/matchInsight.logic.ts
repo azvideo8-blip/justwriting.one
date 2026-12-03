@@ -33,7 +33,9 @@ export async function matchInsightLogic(ctx: AiContext, uid: string, data: unkno
   const userMessage = buildInsightMatchUserMessage(message, insights);
 
   const callRes = await chargeCall(ctx, uid, 'bulk', 'match_insight');
-  const inputEstimate = estimateInputTokens([userMessage]);
+  // Аудит 03.12 обл. 5: системный промпт тоже вход, и вызовов два (параллельно) —
+  // резерв котла их не считал и занижал потолок под нагрузкой.
+  const inputEstimate = estimateInputTokens([userMessage, INSIGHT_MATCH_SYSTEM_PROMPT]) * 2;
   const reservation = await ctx.tryReserveGlobalRequest(INSIGHT_MATCH_MAX_TOKENS * 2 + inputEstimate);
   if (reservation && 'error' in reservation) {
     await callRes.settle('failed');

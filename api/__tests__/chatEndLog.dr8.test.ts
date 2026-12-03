@@ -214,7 +214,7 @@ describe('DR-8: [chat-end] на потоковых ходах', () => {
 
   it('обычный ход: onError поставщика → finish=provider_error', async () => {
     streamTextMock.mockImplementation((opts: { onError?: (e: unknown) => void }) => {
-      opts.onError?.(new Error('upstream 502'));
+      opts.onError?.({ error: new Error('upstream 502') }); // SDK зовёт onError событием { error }
       return { pipeTextStreamToResponse: vi.fn() };
     });
     const res = new FakeRes();

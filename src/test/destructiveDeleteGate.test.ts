@@ -22,7 +22,21 @@ const DELETE_CALL = /\b(?:StorageService|LocalDocumentService|LocalStorageServic
 // удалений хранилищ ИИ; и сервер — SQL-удаление строк с данными человека в api/.
 const DELETE_MORE = /\.delete\(\s*['"](?:versions|drafts)['"]|objectStore\(\s*['"](?:versions|drafts)['"]\s*\)\.delete\s*\(|\bverStore\.delete\s*\(|\bdeleteAll[A-Z]\w*\s*\(|\bdeleteLocalStoreRecords?\w*\s*\(|\bdeleteVersionsBatch\s*\(|\bdeleteDraft\s*\(/;
 const DELETE_SQL = /delete\s+from\s+(?:(?:public|auth)\.)?(?:documents|versions|drafts|users|local_store_records|ai_summaries|ai_embeddings)\b/i;
-const isDeleter = (text: string) => { const t = stripComments(text); return DELETE_CALL.test(t) || DELETE_MORE.test(t) || DELETE_SQL.test(t); };
+// EC-6 (исследование 03.12, W-3): стирание через хранилище транзакции (`tx.store.delete`),
+// `.clear('documents')` и курсор. Хранилище транзакции узнаём по ближайшему выше
+// `const tx = ….transaction('<стор>'` (у массива — первый стор, он же `tx.store`).
+const NOTE_STORES = new Set(['documents', 'versions', 'drafts']);
+const DELETE_CLEAR = /\.clear\(\s*['"](?:documents|versions|drafts)['"]|\bcursor\.delete\s*\(/;
+export function txStoreDeletesNotes(text: string): boolean {
+  for (const m of text.matchAll(/\b(\w+)\.store\.delete\s*\(/g)) {
+    const before = text.slice(0, m.index);
+    const defs = [...before.matchAll(new RegExp(`\\b(?:const|let)\\s+${m[1]}\\s*=\\s*[\\w.]+\\.transaction\\(\\s*\\[?\\s*['"](\\w+)['"]`, 'g'))];
+    const store = defs.at(-1)?.[1];
+    if (store && NOTE_STORES.has(store)) return true;
+  }
+  return false;
+}
+const isDeleter = (text: string) => { const t = stripComments(text); return DELETE_CALL.test(t) || DELETE_MORE.test(t) || DELETE_SQL.test(t) || DELETE_CLEAR.test(t) || txStoreDeletesNotes(t); };
 
 interface SourceFile { path: string; text: string }
 
@@ -76,6 +90,8 @@ const DELETERS: Readonly<Record<string, string>> = {
     'облачные примитивы векторов (по заметке и «стереть все»); зовут уборка производных и «Стереть все данные ИИ»',
   'src/core/data/providers/summaries.ts':
     'облачные примитивы сводок (по заметке и «стереть все»); зовут уборка производных и «Стереть все данные ИИ»',
+  'src/core/services/ConflictResolver.ts':
+    'версии оригинала после форка (tx на versions): только те, что ушли в форк (seenByFork) и расходятся с облаком по содержимому (cloudFetched && forkCopied)',
   'src/core/data/providers/versions.ts':
     'облачный примитив пачки версий; зовёт LocalVersionService при сжатии истории',
   'src/core/data/providers/localStore.ts':
@@ -137,4 +153,16 @@ describe('ворота «разрушающее удаление»: каждый
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'const a = 1;' }], { 'src/x.ts': 'причина' })).toHaveLength(1);
     expect(evaluateDeleteGate([{ path: 'src/x.ts', text: '// StorageService.deleteDocument(uid, id)\nconst a = 1;' }], {})).toEqual([]);
   });
+
+  // EC-6: формы, которых прежний скан не видел. Мутация: убрать txStoreDeletesNotes или
+  // DELETE_CLEAR из isDeleter — красный.
+  it('самопроверка: tx.store.delete на версиях, clear(documents), курсор — находки; tx на очереди — нет', () => {
+    const versionsTx = "const tx = db.transaction('versions', 'readwrite');\nawait tx.store.delete(v.id);";
+    const queueTx = "const tx = db.transaction('syncQueue', 'readwrite');\nawait tx.store.delete(t.id);";
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: versionsTx }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: "await db.clear('documents');" }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: 'void cursor.delete();' }], {})).toHaveLength(1);
+    expect(evaluateDeleteGate([{ path: 'src/x.ts', text: queueTx }], {})).toEqual([]);
+  });
+
 });

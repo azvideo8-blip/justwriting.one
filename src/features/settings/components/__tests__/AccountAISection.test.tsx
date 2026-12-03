@@ -17,6 +17,7 @@ const {
   mockPut,
   mockConfirm,
   mockShowToast,
+  mockUpdateAiWipeMark,
 } = vi.hoisted(() => {
   const executionLog: string[] = [];
   return {
@@ -30,6 +31,7 @@ const {
     mockPut: vi.fn().mockResolvedValue(undefined),
     mockConfirm: vi.fn().mockResolvedValue(true),
     mockShowToast: vi.fn(),
+    mockUpdateAiWipeMark: vi.fn(),
   };
 });
 
@@ -39,6 +41,8 @@ vi.mock('../../../../core/data', () => ({
     deleteAllSummaries: (...args: unknown[]) => mockDeleteAllSummaries(...args),
     deleteLocalStoreRecordsByStores: (...args: unknown[]) => mockDeleteLocalStoreRecordsByStores(...args),
     updateProfile: (...args: unknown[]) => mockUpdateProfile(...args),
+    // 0054: отметка «данные ИИ стёрты» для других устройств.
+    updateAiWipeMark: (...args: unknown[]) => mockUpdateAiWipeMark(...args),
   },
 }));
 
@@ -107,6 +111,10 @@ describe('AccountAISection — «Удалить все данные ИИ» (WT-2
     mockClear.mockImplementation(async () => {
       executionLog.push('db.clear');
     });
+    mockUpdateAiWipeMark.mockImplementation(async () => {
+      executionLog.push('updateAiWipeMark');
+      return '2026-12-03T12:00:00.123456+00:00';
+    });
   });
 
   it('1. Order: calls server deletions before the first local IndexedDB clear', async () => {
@@ -135,6 +143,13 @@ describe('AccountAISection — «Удалить все данные ИИ» (WT-2
     expect(executionLog.indexOf('deleteAllSummaries')).toBeLessThan(firstClear);
     expect(executionLog.indexOf('deleteLocalStoreRecordsByStores')).toBeLessThan(firstClear);
     expect(executionLog.indexOf('updateProfile')).toBeLessThan(firstClear);
+    // 0054. Мутация: не ставить отметку или ставить её после удалений в облаке (ревью
+    // 03.12, M1: окно, в котором другое устройство выгружало стёртое обратно) → красный.
+    const mark = executionLog.indexOf('updateAiWipeMark');
+    expect(mark).toBeGreaterThan(-1);
+    expect(mark).toBeLessThan(executionLog.indexOf('deleteAllEmbeddings'));
+    expect(mark).toBeLessThan(firstClear);
+    expect(localStorage.getItem(`ai_wiped_seen_${userId}`)).toBe('2026-12-03T12:00:00.123456+00:00');
   });
 
   // Дейлик 30.11 (подозрение 5): сбой после первого удаления — часть стёрта; тост это
@@ -151,8 +166,25 @@ describe('AccountAISection — «Удалить все данные ИИ» (WT-2
     });
   });
 
+  // Аудит 03.12 (A36-2): обрыв местного стирания — отметка «увидено» не ставится,
+  // быстрая полоса достирает сама. Мутация: markAiWipeSeen до wipeLocalAiData → красный.
+  it('местное стирание оборвалось — отметка стирания не «увидена»', async () => {
+    localStorage.removeItem(`ai_wiped_seen_${userId}`);
+    mockClear.mockRejectedValueOnce(new Error('IDB aborted'));
+    renderWithProviders(<AccountAISection userId={userId} />);
+    fireEvent.click(screen.getByRole('button', { name: /Удалить все данные ИИ/i }));
+    await waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(
+        expect.stringMatching(/Часть данных ИИ уже удалена|settings_ai_data_clear_partial/),
+        'error'
+      );
+    });
+    expect(localStorage.getItem(`ai_wiped_seen_${userId}`)).toBeNull();
+  });
+
   it('2. Server failure is not success: server rejection aborts local clear and shows error toast', async () => {
-    mockDeleteAllEmbeddings.mockRejectedValueOnce(new Error('Server error: 503 Service Unavailable'));
+    // Первый шаг — отметка 0054: не поставилась — ничего не тронуто.
+    mockUpdateAiWipeMark.mockRejectedValueOnce(new Error('Server error: 503 Service Unavailable'));
 
     renderWithProviders(<AccountAISection userId={userId} />);
 
@@ -173,6 +205,7 @@ describe('AccountAISection — «Удалить все данные ИИ» (WT-2
     // Crucial: no local store should have been touched when server delete failed
     expect(mockClear).not.toHaveBeenCalled();
     expect(executionLog).not.toContain('db.clear');
+    expect(mockDeleteAllEmbeddings).not.toHaveBeenCalled();
   });
 
   it('3. Stores list: deleteLocalStoreRecordsByStores receives exact SUPPORTED_LOCAL_STORES', async () => {

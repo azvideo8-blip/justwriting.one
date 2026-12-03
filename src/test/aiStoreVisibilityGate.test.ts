@@ -46,6 +46,17 @@ function stripComments(src: string): string {
  */
 const READ_CALL = /\.(?:getAll|getAllKeys|getAllFromIndex|getFromIndex|get)\(\s*(['"])ai([A-Za-z]+)\1/g;
 
+/** EC-7: обёртки чтения ИИ-хранилищ — сервис → стор, который он отдаёт. */
+const WRAPPER_STORE: Record<string, string> = {
+  AISummaryService: 'aiSummaries',
+  AIEmbeddingService: 'aiEmbeddings',
+  AIChatMemoryService: 'aiChatMemory',
+  AICommitmentService: 'aiCommitments',
+  AITimelineService: 'aiTimeline',
+  AIProfileFacetService: 'aiProfileFacets',
+};
+const WRAPPER_READ = new RegExp(String.raw`\b(${Object.keys(WRAPPER_STORE).join('|')})\.(?:get\w*|list\w*)\s*\(`, 'g');
+
 const PRIMITIVES = new RegExp(
   String.raw`\b(?:${[
     'loadVisibleNoteKeys',
@@ -68,6 +79,10 @@ export function aiStoreReads(text: string): string[] {
   const clean = stripComments(text);
   const out = new Set<string>();
   for (const m of clean.matchAll(READ_CALL)) out.add(`ai${m[2]}`);
+  // EC-7 (исследование 03.12, W-3): хранилище транзакции и чтение через обёртку сервиса —
+  // те же данные. Обёртка — по имени сервиса: метод get*/list*/getAll*.
+  for (const m of clean.matchAll(/(?:objectStore|transaction)\(\s*\[?\s*(['"])ai([A-Za-z]+)\1/g)) out.add(`ai${m[2]}`);
+  for (const m of clean.matchAll(WRAPPER_READ)) out.add(WRAPPER_STORE[m[1]!]!);
   return [...out].sort();
 }
 
@@ -131,6 +146,16 @@ export function evaluateGate(
  * глазами по пути данных (куда идёт прочитанное), а не по имени файла.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
+  // EC-7 (03.12): читатели через обёртки и транзакции — на экран человека и служебная
+  // работа, к модели не идут.
+  'src/app/pages/AIPage.tsx': 'превью ссылки: свод заметки по номеру — на экран человека, к модели не идёт',
+  'src/app/pages/ArchivePage.tsx': 'превью ссылки: свод заметки по номеру — на экран человека, к модели не идёт',
+  'src/features/ai/components/DialogueInsights.tsx': 'выводы из разговоров — список на экране «Я», человек управляет ими сам',
+  'src/features/ai/components/FacetDiagnostics.tsx': 'диагностика граней для владельца — счётчики на экране, к модели не идёт',
+  'src/features/ai/components/MemoryManagerModal.tsx': 'окно «Память»: человек видит и правит всё, что запомнено, включая скрытое — к модели не идёт',
+  'src/features/ai/hooks/useDialogueManager.ts': 'число выводов для бейджа списка разговоров — к модели не идёт',
+  'src/core/services/LocalStoreSyncService.ts': 'синхронизация разговоров (транзакция aiDialogues) — перенос строк в облако и обратно, без модели',
+  'src/core/storage/localDb.ts': 'ядро базы: перенос/уборка строк сводок курсором, без модели',
   'src/core/services/CloudSyncService.ts':
     'синк портрета в облако: строка едет в зашифрованную копию человека, модели не касается',
   'src/core/services/embeddingIndexCache.ts':

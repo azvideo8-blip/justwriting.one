@@ -30,19 +30,19 @@ describe('LS-1: AI localStorage keys scoped to account (ai_taxonomy, ai_judge_lo
     expect(AITaxonomyService.getStored()).toBeNull();
   });
 
-  it('legacy unscoped ai_taxonomy is migrated on first read for signed-in user and cleaned up', () => {
+  // Аудит 03.12 обл. 6 (подозрение 3): общий ключ до LS-1 не знает, чей он — темы из
+  // чужих заметок не переносятся первому вошедшему, а стираются.
+  // Мутация: вернуть перенос — красный.
+  it('legacy unscoped ai_taxonomy is dropped, not adopted by the first account', () => {
     const legacyTaxonomy = {
       version: 1,
       domains: [{ id: 'd_leg', label: 'Семья', seed: 'дом дети', derivedAt: 500, noteCountAtDerive: 3, source: 'derived' }],
     };
     localStorage.setItem(TAXONOMY_LS_KEY, JSON.stringify(legacyTaxonomy));
 
-    const stored = AITaxonomyService.getStored();
-    expect(stored).toEqual(legacyTaxonomy.domains);
-
-    // Legacy key must have been removed, and scoped key created
+    expect(AITaxonomyService.getStored()).toBeNull();
     expect(localStorage.getItem(TAXONOMY_LS_KEY)).toBeNull();
-    expect(localStorage.getItem(taxonomyKey('user-A'))).not.toBeNull();
+    expect(localStorage.getItem(taxonomyKey('user-A'))).toBeNull();
   });
 
   it('judge log for user A is not visible to user B', () => {
@@ -53,15 +53,13 @@ describe('LS-1: AI localStorage keys scoped to account (ai_taxonomy, ai_judge_lo
     expect(AIFacetJudgeService.getLog()).toBeNull();
   });
 
-  it('legacy unscoped ai_judge_log is migrated on first read and cleaned up', () => {
+  it('legacy unscoped ai_judge_log is dropped, not adopted by the first account', () => {
     const legacyLog = { at: 1234, entries: [{ label: 'Доверие', status: 'flagged', issues: ['Too broad'] }] };
     localStorage.setItem(JUDGE_LOG_KEY, JSON.stringify(legacyLog));
 
-    const log = AIFacetJudgeService.getLog();
-    expect(log).toEqual(legacyLog);
-
+    expect(AIFacetJudgeService.getLog()).toBeNull();
     expect(localStorage.getItem(JUDGE_LOG_KEY)).toBeNull();
-    expect(localStorage.getItem(judgeLogKey('user-A'))).not.toBeNull();
+    expect(localStorage.getItem(judgeLogKey('user-A'))).toBeNull();
   });
 
   it('clearAccountScopedStorage removes both taxonomy and judge log for that user', () => {

@@ -21,7 +21,7 @@ export function resetAIDegradationSession(): void {
 
 // DY10-3: один список «лимит до завтра» — раньше коды перечислялись в двух
 // ветках, и REASONING_LIMIT (DY9-12) классифицировался как сбой сервера.
-const DAILY_LIMIT_CODES: ReadonlySet<string> = new Set(['DAILY_LIMIT', 'BULK_LIMIT', 'REASONING_LIMIT']);
+const DAILY_LIMIT_CODES: ReadonlySet<string> = new Set(['DAILY_LIMIT', 'BULK_LIMIT', 'REASONING_LIMIT', 'GLOBAL_LIMIT']);
 
 function dailyLimitCode(cause: unknown): string | null {
   if (typeof cause === 'string') return DAILY_LIMIT_CODES.has(cause) ? cause : null;

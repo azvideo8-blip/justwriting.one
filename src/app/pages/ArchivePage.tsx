@@ -376,9 +376,14 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
             )}
             {activeTab === 'notes' && (
               isMobile ? (
-                showTagLabelBars && (allTags.length > 0 || profileLabels.length > 0) && (
+                // Аудит 03.12 обл. 8 Н-2: панель открывается и без тегов и меток — с объяснением
+                // и «+ Новая метка»; прежде «Теги» в меню не делали ничего.
+                showTagLabelBars && (
                   <MobileInlinePanel testId="archive-tags-panel" title={t('archive_menu_tags')} onClose={() => setShowTagLabelBars(false)}>
                   <div className="flex flex-col [&>div:last-child]:!border-b-0">
+                    {allTags.length === 0 && profileLabels.length === 0 && (
+                      <p className="py-3 text-[14px] text-text-main/60" data-testid="archive-tags-empty">{t('archive_tags_empty')}</p>
+                    )}
                     <ArchiveTagBar
                       allTags={allTags}
                       selectedTags={selectedTags}
@@ -406,6 +411,9 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
                       showControls={false} t={t}
                       variant="sheet"
                     />
+                    {(allTags.length > 0 || profileLabels.length > 0) && (
+                      <p className="pt-2 text-[13px] text-text-main/50">{t('archive_tags_hold_hint')}</p>
+                    )}
                   </div>
                   </MobileInlinePanel>
                 )

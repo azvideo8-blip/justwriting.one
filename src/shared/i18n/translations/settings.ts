@@ -70,6 +70,7 @@ export const settingsTranslations: Translations = {
 
   storage_remove_local: { ru: 'Удалить локальную копию', en: 'Remove local copy' },
   storage_remove_local_unsynced: { ru: 'В облаке нет последних правок этой заметки — локальную копию сейчас убирать нельзя, иначе правки пропадут. Сначала синхронизируйте.', en: 'The cloud does not have the latest edits of this note — removing the local copy now would lose them. Sync first.' },
+  storage_remove_local_last_copy: { ru: 'Облачной копии этой заметки уже нет — локальная последняя, её не убрали.', en: 'This note no longer has a cloud copy — the local one is the last, so it was kept.' },
   storage_remove_local_too_large: { ru: 'Заметка больше лимита облака, и в облаке её старая версия — локальную копию убирать нельзя, иначе последние правки пропадут.', en: 'This note is over the cloud limit and the cloud has an older version — removing the local copy would lose the latest edits.' },
   storage_remove_cloud: { ru: 'Удалить облачную копию', en: 'Remove cloud copy' },
   storage_upload_to_cloud: { ru: 'Загрузить на облако', en: 'Upload to cloud' },

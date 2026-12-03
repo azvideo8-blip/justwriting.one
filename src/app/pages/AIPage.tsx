@@ -14,6 +14,7 @@ import { useProfile } from '../../features/auth/contexts/ProfileContext';
 import { useLayoutMode } from '../../shared/hooks/useLayoutMode';
 import { cn } from '../../core/utils/utils';
 import { useAIPageData } from '../../features/ai/hooks/useAIPageData';
+import { ChatDictationMic } from './ChatDictationMic';
 import { AIChatSidebar } from '../../features/ai/components/chat/AIChatSidebar';
 import { AIChatHeader } from '../../features/ai/components/chat/AIChatHeader';
 import { MobileDialogueListSheet } from '../../features/ai/components/chat/MobileDialogueListSheet';
@@ -70,7 +71,7 @@ export function AIPage() {
     responseLength,
     reasoning,
     proactiveHint,
-    followUps,
+    nextQuestion,
     starters,
     allPersonas, openPersonaDetail,
     displayMessages,
@@ -201,7 +202,6 @@ export function AIPage() {
           onCreateNote={(text) => { void handleCreateNote(text); }}
           onForcedSearch={(query) => { void triggerForcedSearch(query); }}
           dailyLimitRemaining={dailyLimit.remaining}
-          followUps={followUps}
           onSuggestion={handleSuggestion}
           starters={starters}
           activeDialogueId={activeDialogueId}
@@ -236,7 +236,8 @@ export function AIPage() {
           onAnalyzeNote={handleAnalyzeNote}
           onRelateNote={handleRelateNote}
           onLookWider={lastTurnScope === 'note' ? handleLookWider : undefined}
-          onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive) ? handleAskHypotheses : undefined}
+          ghostSuggestion={nextQuestion}
+          onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive, (dialogue?.messages ?? []).some(m => m.role === 'assistant' && m.type !== 'system')) ? handleAskHypotheses : undefined}
           attachMenuOpen={attachMenuOpen}
           setAttachMenuOpen={setAttachMenuOpen}
           attachMenuRef={attachMenuRef}
@@ -252,6 +253,7 @@ export function AIPage() {
           maxInputChars={MAX_INPUT_CHARS}
           crisisActive={crisisActive}
           dismissCrisis={dismissCrisis}
+          micSlot={<ChatDictationMic isMobile={isMobile} setInputText={setInputText} />}
         />
       </div>
 

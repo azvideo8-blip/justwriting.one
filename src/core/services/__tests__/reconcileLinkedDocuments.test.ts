@@ -880,5 +880,30 @@ describe('SYNC-CURSOR-3: reconcileLinkedDocuments (Policy B)', () => {
       expect((await db.get('documents', localDocId))?.currentVersion).toBe(2);
       expect(seen).toEqual([]);
     });
+
+    // L-2 (решение владельца 03.12): облачная строка с excludedFromAI:false поверх
+    // локального true заметку ИИ не возвращает. Мутация: вернуть
+    // `cloudDoc.excludedFromAI ?? localDoc.excludedFromAI` → красный.
+    it('L-2: облако не снимает скрытие, поставленное здесь', async () => {
+      const db = await seedVisible();
+      await db.put('documents', { ...(await db.get('documents', localDocId))!, excludedFromAI: true } as never);
+      vi.spyOn(DocumentService, 'getUserDocuments').mockResolvedValue([{
+        id: cloudDocId,
+        title: 'Note',
+        currentVersion: 2,
+        excludedFromAI: false,
+        updatedAt: new Date('2026-09-19T12:00:00.000Z'),
+      } as any]);
+      vi.spyOn(VersionService, 'getVersions').mockResolvedValue([
+        { version: 1, content: 'Local version 1 text', wordCount: 10 },
+        { version: 2, content: 'Cloud v2 text', wordCount: 12 },
+      ] as any);
+
+      await SyncService.reconcileLinkedDocuments(userId);
+
+      const doc = await db.get('documents', localDocId);
+      expect(doc?.currentVersion).toBe(2);
+      expect(doc?.excludedFromAI).toBe(true);
+    });
   });
 });

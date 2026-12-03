@@ -1,4 +1,5 @@
 import { peekPullRewind, clearPullRewind } from '../../../core/sync/pullRewind';
+import { aiWipeMarkPending } from '../../../core/ai/aiWipeSeen';
 import { useRef, useEffect, useCallback } from 'react';
 import { getCurrentUser } from '../../../core/auth';
 import { reportError } from '../../../shared/errors/reportError';
@@ -66,6 +67,16 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
   }
   // SYS-5: удаление уступило чужой версии — облако не двинулось, но здешнюю копию
   // надо вернуть: заявка отменяет ранний выход и откатывает курсор ИИ-данных.
+  // 0054: стирание данных ИИ на другом устройстве — стереть здешние разборы и
+  // поставить заявку «перечитать с начала» до её чтения ниже.
+  if (head !== null && aiWipeMarkPending(uid, head)) {
+    try {
+      const { applyAiWipeMark } = await import('../services/aiWipeMark');
+      await applyAiWipeMark(uid, head);
+    } catch (e) {
+      reportError(e, { action: 'backgroundSync_aiWipeMark' });
+    }
+  }
   const rewind = peekPullRewind(uid);
   if (rewind === null && head !== null && head === localStorage.getItem(headKey)) return;
   // Отпечаток запоминается, только когда оба забора прошли чисто и заметки тоже
@@ -139,7 +150,10 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
       localStorage.setItem(pullKey, String(nextPullCursor(startedAt, last, pulled.maxUpdatedAt)));
       // Удержанный отказом курсор — забор неполный: голову не запоминаем, тик повторит.
       aiClean = (pulled.failed ?? 0) === 0 && !pulled.cursorHeld;
-      if (aiClean && rewind !== null) clearPullRewind(uid, rewind);
+      // EC-8 (исследование 03.12, W-4): заявка «с начала» (отметка неизвестна) исполняется
+      // один раз — полный проход прошёл, дальше неполное держит обычный курсор. Иначе
+      // любая стойко отказывающая запись делала полный перечит каждым тиком 15 с.
+      if (rewind !== null && (aiClean || rewind === 0)) clearPullRewind(uid, rewind);
     }
   } catch (e) {
     reportError(e, { action: 'backgroundSync_pullAIData' });

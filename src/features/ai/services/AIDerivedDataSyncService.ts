@@ -12,6 +12,7 @@ import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
+import { applyAiWipeMark } from './aiWipeMark';
 
 export interface DerivedSyncProgress {
   phase: 'summaries' | 'embeddings' | 'stores';
@@ -123,7 +124,11 @@ export const AIDerivedDataSyncService = {
     for (let i = 0; i < summaries.length; i++) {
       const summary = summaries[i]!;
       onProgress?.(i + 1, summaries.length);
+      // Ревью 03.12 (M1, DA-1): список снят в начале прохода; «Удалить все данные ИИ»
+      // на другом устройстве могло стереть здешние копии посреди него (быстрая полоса
+      // сверила отметку). Стёртое здесь не выгружается.
       try {
+        if (!(await db.get('aiSummaries', summary.documentId))) continue;
         await saveSummaryToCloud(userId, summary);
         synced++;
       } catch (err) {
@@ -174,7 +179,11 @@ export const AIDerivedDataSyncService = {
     for (let i = 0; i < embeddings.length; i++) {
       const emb = embeddings[i]!;
       onProgress?.(i + 1, embeddings.length);
+      // Ревью 03.12 (M1, DA-1): список снят в начале прохода; «Удалить все данные ИИ»
+      // на другом устройстве могло стереть здешние копии посреди него (быстрая полоса
+      // сверила отметку). Стёртое здесь не выгружается.
       try {
+        if ((await db.getKey('aiEmbeddings', emb.documentId)) === undefined) continue;
         const { skipped } = await saveEmbeddingToCloud(userId, emb);
         if (skipped) {
           await db.put('aiEmbeddings', { ...emb, cloudSkipped: true });
@@ -239,6 +248,10 @@ export const AIDerivedDataSyncService = {
       result.skippedLocked = true;
       return finish();
     }
+
+    // 0054: разборы, стёртые «Удалить все данные ИИ» на другом устройстве, не
+    // выгружаются обратно — сначала сверка отметки. Нет ответа — отказ, не выгрузка.
+    if (!(await applyAiWipeMark(userId))) throw new Error('AI_WIPE_MARK_UNKNOWN');
 
     // 1. Sync summaries
     const summariesRes = await this.syncAllSummaries(userId, (cur, tot) => {

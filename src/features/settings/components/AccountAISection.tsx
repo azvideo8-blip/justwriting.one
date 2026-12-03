@@ -11,14 +11,13 @@ import { emitDomainEvent } from '../../../core/events/domainEvents';
 import { AI_CONSENT_VERSION_REQUIRED } from '../../../core/constants/privacyVersion';
 import { useToast } from '../../../shared/components/Toast';
 import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
-import { getLocalDb } from '../../../core/storage/localDb';
 import { reportError } from '../../../shared/errors/reportError';
 import { Section } from './SettingsHelpers';
 import { Button } from '../../../shared/components/Button';
 import { useLanguage } from '../../../shared/i18n';
 import { SUPPORTED_LOCAL_STORES } from '../../../core/services/LocalStoreSyncService';
-import { writeFacetStore } from '../../../core/services/facetLock';
-import { clearAiDerivedLocalCaches } from '../../auth/services/accountScopedKeys';
+import { wipeLocalAiData } from '../../auth/services/aiLocalWipe';
+import { markAiWipeSeen } from '../../../core/ai/aiWipeSeen';
 
 interface AccountAISectionProps {
   userId: string;
@@ -159,40 +158,23 @@ export function AccountAISection({ userId, onIndexPending }: AccountAISectionPro
     // человеку прямо говорится: часть удалена, нажмите ещё раз.
     let progressed = false;
     try {
+      // 0054: отметка — ДО удаления в облаке (ревью 03.12, M1). Другое устройство,
+      // увидев её, стирает свои копии и больше их не выгружает; поставленная после,
+      // она оставляла окно, в котором его выгрузка возвращала только что стёртое.
+      // Сбой здесь — ничего не тронуто; дальше — «частично», кнопка повторяема.
+      const wipedAt = await DataProvider.updateAiWipeMark();
+      progressed = true;
       // 1. Server-side deletes FIRST (S-16): embeddings, summaries, mirrored local stores, and profile portrait
       await DataProvider.deleteAllEmbeddings(userId);
-      progressed = true;
       await DataProvider.deleteAllSummaries(userId);
       await DataProvider.deleteLocalStoreRecordsByStores(userId, [...SUPPORTED_LOCAL_STORES]);
       await DataProvider.updateProfile(userId, {
         aiPortrait: null,
       });
 
-      // 2. Local IndexedDB deletes SECOND
-      const db = await getLocalDb();
-      const aiStores = Array.from(db.objectStoreNames).filter(
-        name => name.startsWith('ai') || name === 'lifeStory',
-      );
-      for (const store of aiStores) {
-        if (store === 'aiProfileFacets') {
-          await writeFacetStore(s => s.clear());
-        } else {
-          await db.clear(store);
-        }
-      }
-
-      // N-2: кэш портрета и тем в localStorage — иначе портрет возвращался.
-      clearAiDerivedLocalCaches(userId);
-
-      // Reset aiProcessed on local documents
-      const tx = db.transaction('documents', 'readwrite');
-      const allDocs = await tx.store.getAll();
-      for (const doc of allDocs) {
-        if (doc.aiProcessed) {
-          await tx.store.put({ ...doc, aiProcessed: false });
-        }
-      }
-      await tx.done;
+      // 2. Local deletes SECOND — та же функция, что и на устройстве, увидевшем отметку.
+      await wipeLocalAiData(userId);
+      markAiWipeSeen(userId, wipedAt);
 
       showToast(t('settings_ai_data_cleared'), 'success');
     } catch (e) {

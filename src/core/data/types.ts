@@ -89,6 +89,8 @@ export interface IDataProvider {
   getProfileLabels(userId: string): Promise<{ labels: unknown; version: string } | null>;
   /** LB-1: запись меток, только если версия строки та же; false — строку уже записали. */
   replaceProfileLabels(userId: string, version: string, next: unknown[]): Promise<boolean>;
+  /** 0054: поставить отметку «данные ИИ стёрты» (время сервера); ответ — значение `wiped_at`. */
+  updateAiWipeMark(): Promise<string>;
   subscribeToProfile(userId: string, onUpdate: (data: ProviderRecord | null, unavailable?: boolean) => void): () => void;
   getUsers(limitCount: number): Promise<ProviderRecord[]>;
 
@@ -102,6 +104,7 @@ export interface IDataProvider {
   // --- AI Summary Operations ---
   getSummary(userId: string, documentId: string): Promise<ProviderRecord | null>;
   saveSummary(userId: string, documentId: string, data: ProviderRecord): Promise<void>;
+  sealSummaryIfStamped(userId: string, documentId: string, data: ProviderRecord, stampedAt: number): Promise<boolean>;
   getUserSummaries(userId: string, sinceMs?: number): Promise<ProviderRecord[]>;
   countSummaries(userId: string): Promise<number>;
   deleteSummary(userId: string, documentId: string): Promise<void>;
@@ -111,6 +114,7 @@ export interface IDataProvider {
   // --- AI Embedding Operations ---
   getEmbedding(userId: string, documentId: string): Promise<ProviderRecord | null>;
   saveEmbedding(userId: string, documentId: string, data: ProviderRecord): Promise<void>;
+  sealEmbeddingIfStamped(userId: string, documentId: string, data: ProviderRecord, stampedAt: number): Promise<boolean>;
   deleteEmbedding(userId: string, documentId: string): Promise<void>;
   deleteAllEmbeddings(userId: string): Promise<void>;
   listEmbeddingDocumentIds(userId: string): Promise<string[]>;

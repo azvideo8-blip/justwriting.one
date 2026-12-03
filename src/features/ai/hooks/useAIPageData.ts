@@ -45,9 +45,14 @@ type StarterSpec = { key: string; params?: Record<string, string> };
 const MAX_INPUT_CHARS = 10_000;
 const EMPTY_MESSAGES: readonly never[] = [];
 
-// UX-12: стартовые чипы и подсказки по умолчанию — через i18n (ключи ai_starter_* / ai_followup_*).
+// UX-12: стартовые чипы — через i18n (ключи ai_starter_*).
 const CHAT_STARTER_KEYS = ['ai_starter_day', 'ai_starter_deeper', 'ai_starter_vent'] as const;
-const CHAT_FOLLOW_UP_KEYS = ['ai_followup_more', 'ai_followup_what_to_do', 'ai_followup_angle'] as const;
+
+/** Вопрос-подсказка из ответа модели: первая строка без кавычек; пустое или длинное — нет подсказки. */
+export function cleanNextQuestion(raw: string): string | null {
+  const line = raw.trim().split('\n')[0]!.trim().replace(/^["«„“'\s-]+|["»“”'\s]+$/g, '').trim();
+  return line.length >= 3 && line.length <= 140 ? line : null;
+}
 
 export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openInsights?: () => void) {
   const { t } = useLanguage();
@@ -160,11 +165,11 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
   const proactiveShownRef = useRef(false);
 
 
-  // null — показываем подсказки по умолчанию на языке интерфейса; иначе — от модели / по темам заметки.
-  const [customFollowUps, setFollowUps] = useState<string[] | null>(null);
+  // Владелец 03.12: вместо трёх чипов под ответом — один вопрос, углубляющий ответ,
+  // полупрозрачной подсказкой в строке ввода (Tab вставляет). null — подсказки нет.
+  const [nextQuestion, setNextQuestion] = useState<string | null>(null);
   const lastFollowUpKeyRef = useRef('');
   const [customStarters, setStarters] = useState<StarterSpec[] | null>(null);
-  const followUps = useMemo(() => customFollowUps ?? CHAT_FOLLOW_UP_KEYS.map(k => t(k)), [customFollowUps, t]);
   const starters = useMemo(() => (customStarters ?? CHAT_STARTER_KEYS.map((key): StarterSpec => ({ key }))).map(s => t(s.key, s.params)), [customStarters, t]);
 
   useEffect(() => {
@@ -520,24 +525,20 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     void handleSendMessage('Посмотри в других моих записях — как это связано?', { forceWide: true });
   };
 
-  const handleFeedback = async (value: 'up' | 'down') => {
-    if (value === 'up') {
-      const saved = await AIChatMemoryService.addManual('preference', 'Пользователю понравился такой ответ (тон/подход) — продолжать в этом духе.', activeDialogueId ?? undefined);
-      if (saved) showToast(t('ai_feedback_up_ok'), 'success');
-      else showToast(t('error_generic_action'), 'error');
-    } else {
-      const reason = (await promptDialog({
-        title: t('ai_feedback_prompt_title'),
-        message: t('ai_feedback_prompt_message'),
-        placeholder: t('ai_feedback_prompt_placeholder'),
-      }))?.trim() ?? '';
-      const text = reason
-        ? `Пользователю не нравится в ответе: ${reason}. Скорректировать стиль.`
-        : 'Пользователю не понравился такой ответ (тон/подход) — скорректировать стиль.';
-      const saved = await AIChatMemoryService.addManual('preference', text, activeDialogueId ?? undefined);
-      if (saved) showToast(reason ? t('ai_feedback_down_reason_ok', { reason }) : t('ai_feedback_down_ok'), 'success');
-      else showToast(t('error_generic_action'), 'error');
-    }
+  // Владелец 03.12: 👍 убран — писал в память пустой факт «понравился». Остался «Не то»
+  // с причиной: она поправляет стиль следующих ответов.
+  const handleFeedback = async (_value: 'down') => {
+    const reason = (await promptDialog({
+      title: t('ai_feedback_prompt_title'),
+      message: t('ai_feedback_prompt_message'),
+      placeholder: t('ai_feedback_prompt_placeholder'),
+    }))?.trim() ?? '';
+    const text = reason
+      ? `Пользователю не нравится в ответе: ${reason}. Скорректировать стиль.`
+      : 'Пользователю не понравился такой ответ (тон/подход) — скорректировать стиль.';
+    const saved = await AIChatMemoryService.addManual('preference', text, activeDialogueId ?? undefined);
+    if (saved) showToast(reason ? t('ai_feedback_down_reason_ok', { reason }) : t('ai_feedback_down_ok'), 'success');
+    else showToast(t('error_generic_action'), 'error');
   };
 
   // DI-5: обработчик в своём файле — итог через useServiceAction, храповик
@@ -672,8 +673,11 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     const { key, lastAssistant, fresh } = followUpKey(displayMessages);
     if (key === lastFollowUpKeyRef.current) return;
     lastFollowUpKeyRef.current = key;
+    // Ревью 0.11.36: подсказка прошлого ответа не висит над новым — снимается сразу,
+    // новая придёт с ответом служебного запроса (или не придёт, если подсказки выключены).
+    void Promise.resolve().then(() => setNextQuestion(null));
     if (!lastAssistant) return;
-    if (!fresh) { void Promise.resolve().then(() => setFollowUps(null)); return; }
+    if (!fresh) return;
     // EA-18: служебный запрос подсказок — только если человек их не выключил.
     if (!getChatExtrasEnabled(getCurrentUser()?.uid)) return;
     // Приёмка ai-privacy (security-review, Vuln 3): подсказки шлют модели начало
@@ -689,23 +693,15 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
       // dialogueCitesHidden и legacyNoteHidden), иначе чужой местный номер = «скрыто».
       return citesHiddenNote(lastAssistant, () => db.getAll('documents'), dlg?.documentUuid ?? dlg?.documentId);
     })().catch(() => true).then(blocked => {
-      if (blocked) { setFollowUps(null); return; }
+      if (blocked) { setNextQuestion(null); return; }
       void AIService.chat({
         personaId: 'coach',
         callType: 'follow_up',
-        messages: [{ role: 'user', content: `Предложи 3 коротких варианта следующего сообщения пользователя (1-5 слов каждое, по-русски, как будто пользователь пишет собеседнику). Контекст — последний ответ ИИ:\n\n${lastAssistant.slice(0, 800)}\n\nОтветь ТОЛЬКО JSON-массивом строк, без пояснений.` }],
+        messages: [{ role: 'user', content: `Сформулируй ОДИН короткий вопрос (до 12 слов, по-русски, от лица пользователя, обращённый к собеседнику), который углубит этот ответ: уточнит, проверит или продолжит его мысль. Последний ответ ИИ:\n\n${lastAssistant.slice(0, 800)}\n\nОтветь ТОЛЬКО текстом вопроса, без кавычек и пояснений.` }],
       }).then(res => {
-        if (res.ok && res.text) {
-          try {
-            const parsed = JSON.parse(res.text);
-            if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(s => typeof s === 'string')) {
-              setFollowUps(parsed.slice(0, 3));
-              return;
-            }
-          } catch { /* fall through to static */ }
-        }
-        setFollowUps(null);
-      }).catch(() => setFollowUps(null));
+        const q = res.ok && res.text ? cleanNextQuestion(res.text) : null;
+        setNextQuestion(q);
+      }).catch(() => setNextQuestion(null));
     });
   }, [displayMessages, activeDialogue]);
 
@@ -750,7 +746,7 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     responseLength,
     reasoning,
     proactiveHint,
-    followUps,
+    nextQuestion,
     starters,
     MAX_INPUT_CHARS,
   };

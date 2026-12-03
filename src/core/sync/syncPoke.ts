@@ -30,8 +30,12 @@ export function startSyncPoke(uid: string, onPoke: () => void): () => void {
   ch.on('broadcast', { event: 'poke' }, () => onPoke());
   // Сбой канала (политики, партиции realtime.messages, CSP) иначе молчал бы: всё
   // шло бы опросом, и проверить тычок было бы нечем. Раз за сессию.
+  // Журнал 03.12: обрыв уже подписанного канала (телефон уснул, сеть мигнула) —
+  // переподключение, а не сбой настройки; в журнал только «ни разу не подписался».
+  let subscribed = false;
   ch.subscribe((status: string, err?: Error) => {
-    if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !errorReported) {
+    if (status === 'SUBSCRIBED') subscribed = true;
+    if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !subscribed && !errorReported) {
       errorReported = true;
       reportError(err ?? new Error(`sync poke channel ${status}`), { action: 'syncPoke_subscribe', status }, 'warning');
     }

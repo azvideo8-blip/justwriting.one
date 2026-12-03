@@ -2,6 +2,7 @@ import type { HypoStats } from '../../../shared/ai/chatShape';
 import { getCurrentUser, getIdToken } from '../../../core/auth';
 import type { NoteScope } from '../../../shared/ai/buildChatPrompt';
 import { reportError } from '../../../shared/errors/reportError';
+import { isNetworkFailure } from '../../../shared/errors/networkFailure';
 import { withTimeout } from '../../../shared/utils/withTimeout';
 import type { AnchorCandidate, PickedId } from '../../../shared/ai/anchorPickPrompt';
 import { callAi, type CallAiOptions } from '../../../core/ai/callAi';
@@ -63,6 +64,9 @@ export function mapAIError(e: unknown): AIErrorCode {
   if (code === 'internal' && message.trim().toLowerCase() === 'internal') return 'NETWORK';
   if (code === 'deadline-exceeded' || message === 'deadline-exceeded' || message === 'Timeout' || (e as { isTimeout?: boolean }).isTimeout) return 'NETWORK';
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'NETWORK';
+  // Журнал 03.12: «Failed to fetch»/«Load failed» при onLine=true (сеть мигнула,
+  // VPN) уходили в SERVER_ERROR уровнем error. Тот же признак, что у reportError.
+  if (isNetworkFailure(e)) return 'NETWORK';
   if (
     code?.toLowerCase() === 'unauthenticated' ||
     message.toUpperCase() === 'AUTH_REQUIRED' ||
@@ -76,6 +80,10 @@ export function mapAIError(e: unknown): AIErrorCode {
     // operations limit reached.», — и точная подстрока 'daily limit' второе из
     // них не ловила: исчерпанный фоновый лимит читался как «подождите минуту»,
     // то есть предлагал повторять до утра.
+    // Аудит 03.12 обл. 5 Н-3: общий потолок приложения на вызываемом пути — тот же
+    // `resource-exhausted` с текстом «app-wide daily …»; «daily» в нём читался как
+    // личный лимит, и человек с 3 из 30 видел «ваш лимит исчерпан».
+    if (errData?.errorType === 'GLOBAL_LIMIT' || message.toLowerCase().includes('app-wide')) return 'GLOBAL_LIMIT';
     if (errData?.errorType === 'BULK_LIMIT' || message.toLowerCase().includes('bulk')) return 'BULK_LIMIT';
     // DY9-12: «Reasoning limit reached.» — суточный лимит рассуждений, не частота.
     if (errData?.errorType === 'REASONING_LIMIT' || message.toLowerCase().includes('reasoning')) return 'REASONING_LIMIT';
@@ -168,7 +176,7 @@ export const AIService = {
       // оно выглядело бы как техническая ошибка.
       // Разбор 18.11: лимит служебного вызова (подсказки, название) — тоже
       // состояние: вызывающий откатывается на запасной вариант, чат работает.
-      const backgroundLimit = params.callType !== undefined && (code === 'DAILY_LIMIT' || code === 'RATE_LIMIT');
+      const backgroundLimit = params.callType !== undefined && (code === 'DAILY_LIMIT' || code === 'GLOBAL_LIMIT' || code === 'RATE_LIMIT');
       if (code !== 'AI_CONSENT_REQUIRED' && code !== 'INDEXING_CONSENT_REQUIRED' && !backgroundLimit) {
         reportError(e, { action: 'chat', personaId: params.personaId, aiError: code }, 'warning');
       }

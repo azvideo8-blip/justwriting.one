@@ -63,7 +63,10 @@ function resetSession() {
   useContentStore.setState(createContentDefaults());
   useContentStore.getState().resetHistory();
   useTimerStore.setState(TIMER_DEFAULTS);
-  useSessionMetaStore.setState(META_DEFAULTS);
+  // Аудит 03.12 обл. 7 (подозрение 1): новый идентификатор черновика, как в
+  // resetSessionMetadata, — иначе запоздалая вставка диктовки считала новую пустую
+  // заметку «той же» и уезжала в неё.
+  useSessionMetaStore.setState({ ...META_DEFAULTS, draftNonce: newDraftNonce() });
 }
 
 onDomainEvent(e => {

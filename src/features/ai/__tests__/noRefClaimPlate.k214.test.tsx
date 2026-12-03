@@ -34,7 +34,6 @@ function renderChat(answer: DialogueMessage) {
         onCreateNote={() => {}}
         onForcedSearch={() => {}}
         dailyLimitRemaining={10}
-        followUps={[]}
         onSuggestion={() => {}}
         starters={[]}
         activeDialogueId="d1"

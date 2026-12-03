@@ -1,3 +1,4 @@
+import { useActivityLogStore } from '../../../shared/activity/useActivityLogStore';
 import { signIn, signUp, signOutUser, sendPasswordResetEmail, getCurrentUser, reauthenticate, type AppUser } from '../../../core/auth';
 import { setPendingLoginPassword, clearPendingLoginPassword } from '../../../core/crypto/pendingLoginPassword';
 import { unwrapDataKeyWithPassword, setSessionKey, fromBase64, decryptContent } from '../../../core/crypto/encrypt';
@@ -201,16 +202,27 @@ async function signOut(opts?: { clearLocalData?: boolean; force?: boolean; isAcc
     // устройствах» — отдельно, signOutOthers.
     await signOutUser({ scope: 'local' });
   } catch (e) {
-    // Выход не состоялся — и «Вы вышли» на следующей странице быть не должно.
-    takeAccountChangeNotice();
-    setAccountReloadTarget(null);
-    skipFlushOnAccountReload(false);
-    throw e;
+    if (opts?.isAccountDeletion) {
+      // Аудит 03.12 обл. 6 Н-3: аккаунта на сервере уже нет, устройство стёрто, а
+      // локальную сессию supabase-js снимает и при сетевом отказе. «Не удалось
+      // удалить» было бы неправдой о необратимом действии — извещение «Аккаунт
+      // удалён» остаётся, путь к /login тоже.
+      reportError(e, { action: 'signOut_afterAccountDeletion' }, 'warning');
+    } else {
+      // Выход не состоялся — и «Вы вышли» на следующей странице быть не должно.
+      takeAccountChangeNotice();
+      setAccountReloadTarget(null);
+      skipFlushOnAccountReload(false);
+      throw e;
+    }
   }
   // S-17 стирал здесь отметку добровольного выхода — наперегонки с соседней
   // вкладкой, которая по ней отличает «вышел сам» от обрыва сессии (S-33).
   // Отметку убирает TTL в supabaseAuthProvider.
   resetDbInstance();
+  // Аудит 03.12 обл. 6 Н-4: журнал активности один на браузер — следующий, кто
+  // войдёт здесь, видел и мог скопировать в отчёт записи прежнего аккаунта.
+  useActivityLogStore.getState().clearLog();
 
   // AUD-11: выход состоялся; теперь сообщаем, что локальная очистка не прошла.
   if (wipeFailed) {

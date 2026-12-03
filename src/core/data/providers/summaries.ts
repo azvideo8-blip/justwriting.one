@@ -24,6 +24,25 @@ export async function saveSummary(userId: string, documentId: string, data: Prov
   if (error != null) throw error;
 }
 
+/** Аудит 03.12 правило 5 Н-1 (соседи): перешифровка пишет строку, только если она не
+ *  менялась с прочтения — серверная отметка в окне [stampedAt, stampedAt+1 мс), как у
+ *  saveLocalStoreRecordIfUnstamped. Удалённую за время прохода не воскрешает, новую
+ *  версию другого устройства не затирает. false — строка изменилась или исчезла. */
+export async function sealSummaryIfStamped(userId: string, documentId: string, data: ProviderRecord, stampedAt: number): Promise<boolean> {
+  const payload = toDb(AI_SUMMARY_FIELDS, { ...data, userId, documentId });
+  delete payload.stamped_at;
+  const { data: rows, error } = await getSupabase()
+    .from('ai_summaries')
+    .update(payload)
+    .eq('user_id', userId)
+    .eq('document_id', documentId)
+    .gte('stamped_at', new Date(stampedAt).toISOString())
+    .lt('stamped_at', new Date(stampedAt + 1).toISOString())
+    .select('document_id');
+  if (error != null) throw error;
+  return Array.isArray(rows) && rows.length > 0;
+}
+
 export async function deleteSummary(userId: string, documentId: string): Promise<void> {
   const { error } = await getSupabase()
     .from('ai_summaries')

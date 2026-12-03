@@ -76,7 +76,9 @@ function seedOldDumps(dest: string, n: number, counts: string): void {
 
 const dumps = (dest: string) => fs.readdirSync(dest).filter((f) => f.endsWith('.dump'));
 
-describe('pg-backup.sh: сверка строк с прошлой копией (R5-056)', () => {
+// EC-9 (исследование 03.12, W-5): тест исполняет bash/symlink/chmod — на Windows без них
+// не исполняется (не глушится — идёт в CI ubuntu и на macOS).
+describe.skipIf(process.platform === 'win32')('pg-backup.sh: сверка строк с прошлой копией (R5-056)', () => {
   it('--check-counts: рост и мелкие таблицы проходят, обвал вдвое — нет', () => {
     const chk = (a: string, b: string) => spawnSync('bash', [PG_BACKUP, '--check-counts', a, b]).status;
     expect(chk('8 8 207 232 1377', '8 8 210 240 1400')).toBe(0);

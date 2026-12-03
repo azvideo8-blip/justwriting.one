@@ -1,3 +1,4 @@
+import { STORAGE_KEYS } from '../../../../shared/constants/storageKeys';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { AccountVaultSection } from '../AccountVaultSection';
@@ -33,6 +34,12 @@ vi.mock('../../../../shared/components/Toast', () => ({
 }));
 
 const hasVaultMock = vi.fn(() => true);
+
+const rep = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/errors/reportError', async (orig) => ({
+  ...(await orig<typeof import('../../../../shared/errors/reportError')>()),
+  reportError: rep,
+}));
 
 vi.mock('../../../../core/services/EncryptionService', () => ({
   EncryptionService: {
@@ -120,6 +127,19 @@ describe('AccountVaultSection: замена кода восстановлени�
     });
   });
 
+  // Журнал 03.12, второй вход того же класса. Мутация: уровень всегда 'error' → красный.
+  it('сейф уже есть — в журнал предупреждением', async () => {
+    const { EncryptionService } = await import('../../../../core/services/EncryptionService');
+    hasVaultMock.mockReturnValue(false);
+    initializeEncryption.mockRejectedValueOnce(new EncryptionService.VaultAlreadyExistsError());
+    render(<AccountVaultSection userId="u1" />);
+    const inputs = screen.getAllByPlaceholderText(/settings_initialize_password|settings_initialize_confirm/);
+    fireEvent.change(inputs[0]!, { target: { value: 'password123' } });
+    fireEvent.change(inputs[1]!, { target: { value: 'password123' } });
+    fireEvent.click(screen.getByText('settings_initialize_submit'));
+    await waitFor(() => expect(rep).toHaveBeenCalledWith(expect.any(EncryptionService.VaultAlreadyExistsError), expect.objectContaining({ action: 'initializeEncryptionInSettings' }), 'warning'));
+  });
+
   it('при настройке сейфа запускает шифрование существующих заметок', async () => {
     hasVaultMock.mockReturnValue(false);
     initializeEncryption.mockResolvedValueOnce({ recoveryCode: 'INIT-RECV-CODE-1234' });
@@ -139,6 +159,24 @@ describe('AccountVaultSection: замена кода восстановлени�
       expect(migrateNotesAfterSetup).toHaveBeenCalledWith('u1');
       expect(mockShowToast).toHaveBeenCalledWith('settings_encrypt_done', 'success');
     });
+  });
+
+  // Аудит 03.12 (A36-7): перешифровка упала (или вкладку закрыли посреди неё) — код уже
+  // передан RecoveryCodeGate. Мутация: передавать код после migrateNotesAfterSetup → красный.
+  it('код восстановления передан до перешифровки — её сбой код не теряет', async () => {
+    hasVaultMock.mockReturnValue(false);
+    sessionStorage.clear();
+    initializeEncryption.mockResolvedValueOnce({ recoveryCode: 'INIT-RECV-CODE-9999' });
+    migrateNotesAfterSetup.mockRejectedValueOnce(new Error('сеть'));
+
+    render(<AccountVaultSection userId="u1" />);
+    const inputs = screen.getAllByPlaceholderText(/settings_initialize_password|settings_initialize_confirm/);
+    fireEvent.change(inputs[0]!, { target: { value: 'password123' } });
+    fireEvent.change(inputs[1]!, { target: { value: 'password123' } });
+    fireEvent.click(screen.getByText('settings_initialize_submit'));
+
+    await waitFor(() => expect(migrateNotesAfterSetup).toHaveBeenCalled());
+    await waitFor(() => expect(sessionStorage.getItem(STORAGE_KEYS.PENDING_RECOVERY_CODE('u1'))).toBe('INIT-RECV-CODE-9999'));
   });
 
   it('PIN-1: настройка сейфа с ошибками шифрования — error settings_encrypt_partial, не успех', async () => {

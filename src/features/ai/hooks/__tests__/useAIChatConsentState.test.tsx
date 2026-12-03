@@ -58,7 +58,6 @@ function Harness({ onOpenSettings, text = 'привет' }: { onOpenSettings: ()
         onCreateNote={() => {}}
         onForcedSearch={() => {}}
         dailyLimitRemaining={10}
-        followUps={[]}
         onSuggestion={() => {}}
         starters={[]}
         activeDialogueId={null}

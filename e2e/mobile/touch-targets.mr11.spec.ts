@@ -1,7 +1,7 @@
 // MR-11: все цели касания на четырёх мобильных экранах — не меньше 44 px.
 // Проверка идёт на 390 и 320: на 320 часть целей сжимается первой.
 import { expect, test } from '@playwright/test';
-import { assertMobileScreenRendered, dismissFirstLoginDialogs, openVaultFromBanner, shot, signInMobile, smallTargets, zenOff } from './harness';
+import { assertMobileScreenRendered, dismissFirstLoginDialogs, openVaultFromBanner, saveNoteMobile, shot, signInMobile, smallTargets, zenOff } from './harness';
 
 const SIZES = [{ w: 390, h: 844 }, { w: 320, h: 568 }];
 
@@ -12,6 +12,11 @@ for (const { w, h } of SIZES) {
     test('на «Писать», «Заметки», «ИИ» и «Я» нет целей меньше 44 px', async ({ page }) => {
       await zenOff(page);
       const account = await signInMobile(page, `mr11-${w}`);
+      // Аудит 03.12 обл. 8 (подозрение 3): пустой аккаунт не мерил строки заметок —
+      // засеваем одну заметку, чтобы «Заметки» мерились со строкой.
+      await dismissFirstLoginDialogs(page, true, 8_000);
+      await openVaultFromBanner(page, account.password);
+      await saveNoteMobile(page, 'Синтетическая заметка для замера целей касания.', 'Замер целей');
 
       // Собираем со всех четырёх экранов сразу: падение на первом же скрывало бы,
       // что ещё осталось на «ИИ» и «Я».

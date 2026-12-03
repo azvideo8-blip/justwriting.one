@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import 'fake-indexeddb/auto';
 
 const h = vi.hoisted(() => ({ saved: [] as string[] }));
+// 0054: выгрузка разборов сверяет отметку «данные ИИ стёрты»; здесь сервер её не ставил.
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: async () => '{}' }));
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('../../../../core/auth', async importActual => ({ ...(await importActual<object>()), getCurrentUser: () => ({ uid: 'u-da6' }) }));
 vi.mock('../../../../core/crypto/cryptoHelpers', async importActual => ({

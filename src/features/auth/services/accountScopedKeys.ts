@@ -41,6 +41,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     // Самый чувствительный единичный артефакт в приложении: спецкатегории и
     // имена третьих лиц открытым текстом.
     `ai_user_portrait_${uid}`,
+    // EC-12 (Г-3): отметка «этот портрет собран здесь» (updatedAt по часам этого устройства)
+    `ai_user_portrait_built_${uid}`,
     // кэш его разделов — вторая копия того же текста
     `ai_portrait_sections_${uid}`,
     // таксономия и лог судьи граней AI (LS-1)
@@ -99,6 +101,9 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     // R7F-015: сам факт, что предупреждение о диктовке показано, — тоже по
     // аккаунту: на втором человеке оно обязано появиться заново.
     `jw_dictation_notice_seen_v2_${uid}`,
+    // то же для диктовки в чате ИИ (03.12)
+    `jw_dictation_notice_seen_chat_${uid}`,
+    `jw_dictation_notice_dismissed_chat_${uid}`,
     // R7F-015: сам факт, что предупреждение о диктовке показано, — тоже по
     // аккаунту: на втором человеке оно обязано появиться заново.
 
@@ -110,6 +115,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     `sync_head_seen_${uid}`,
     // SYS-5: заявка «перечитать ИИ-данные с отметки» после уступившего удаления
     `ai_pull_rewind_${uid}`,
+    // 0054: увиденная отметка «данные ИИ стёрты».
+    `ai_wiped_seen_${uid}`,
     // DE-2: сколько проходов осиротевший head диалога уже держит курсор забора
     `ai_incomplete_holds_${uid}`,
     // выключатель подсказок и памяти ИИ (EA-18)
@@ -284,6 +291,7 @@ export function clearAccountScopedStorage(uid: string | null | undefined): void 
 export function clearAiDerivedLocalCaches(uid: string): void {
   for (const key of [
     `ai_user_portrait_${uid}`,
+    `ai_user_portrait_built_${uid}`,
     `ai_portrait_sections_${uid}`,
     `ai_taxonomy_${uid}`,
     `ai_judge_log_${uid}`,

@@ -76,14 +76,9 @@ export const AIFacetJudgeService = {
       const key = judgeLogKey(uid);
       let raw = localStorage.getItem(key);
       if (!raw && uid) {
-        const legacy = localStorage.getItem(JUDGE_LOG_KEY);
-        if (legacy) {
-          try {
-            localStorage.setItem(key, legacy);
-            localStorage.removeItem(JUDGE_LOG_KEY);
-          } catch { /* ignore */ }
-          raw = legacy;
-        }
+        // Аудит 03.12 обл. 6 (подозрение 3): общий журнал до LS-1 не знает, чей он, —
+        // не переносим первому вошедшему, а стираем.
+        try { localStorage.removeItem(JUDGE_LOG_KEY); } catch { /* ignore */ }
       } else if (raw) {
         try {
           localStorage.removeItem(JUDGE_LOG_KEY);

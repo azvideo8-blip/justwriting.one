@@ -179,7 +179,6 @@ describe('T-1 (c) AI panel components English localization (no Cyrillic characte
           onCreateNote={() => {}}
           onForcedSearch={() => {}}
           dailyLimitRemaining={10}
-          followUps={['Follow up 1']}
           onSuggestion={() => {}}
           starters={['Starter 1']}
           activeDialogueId="d1"

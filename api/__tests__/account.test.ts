@@ -44,6 +44,8 @@ describe('deleteAccountLogic', () => {
     const statements = query.mock.calls.map(c => String(c[0]));
     expect(statements).toEqual([
       'begin',
+      // 0053: транзакция помечена до стирания записей — триггер журнала не пишет отметок.
+      "select set_config('jw.account_purge', $1, true)",
       'delete from public.local_store_records where user_id = $1',
       'delete from public.users where uid = $1',
       "delete from auth.audit_log_entries where payload->>'actor_id' = $1 or payload->'traits'->>'user_id' = $1",
@@ -51,6 +53,7 @@ describe('deleteAccountLogic', () => {
       'commit',
     ]);
     expect(query.mock.calls[1]?.[1]).toEqual(['uid_1']);
+    expect(query.mock.calls[2]?.[1]).toEqual(['uid_1']);
     expect(release).toHaveBeenCalled();
   });
 

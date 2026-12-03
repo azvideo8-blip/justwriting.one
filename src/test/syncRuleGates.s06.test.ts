@@ -96,7 +96,8 @@ const STORAGE_CALL = /localStorage\s*\.\s*(?:getItem|setItem|removeItem|key|leng
 
 const MARK_START = '/*gate:clock-rule*/';
 const MARK_END = '/*endgate:clock-rule*/';
-const CLOCK_READS = /Date\.now\(\)|new Date\(\s*\)/;
+// EC-7 (исследование 03.12, W-3): и `performance.now()`, `+new Date`, `Date.now` ссылкой.
+const CLOCK_READS = /Date\.now\b|new Date\(\s*\)|\+\s*new Date\b|performance\.now\(\)/;
 
 /**
  * Файлы, где правило обязано быть размечено, и сколько размеченных участков ждём.
@@ -302,6 +303,13 @@ describe('S0-6: гейты классов синхронизации', () => {
     expect(mutated, 'метка правила должна покрывать строку legacy').not.toBe(original);
     expect(clockReadsInBlocks(mutated), 'Date.now() внутри помеченного правила не найден').not.toEqual([]);
     expect(clockReadsInBlocks(original), 'в исходном коде часов в правиле нет').toEqual([]);
+  });
+
+  // EC-7: и другие формы часов прибора.
+  it.each(['performance.now() > 0', '+new Date() > 0', '[Date.now][0]() > 0'])('самопроверка: %s в правиле гейт ловит', (expr) => {
+    const original = read('features/ai/services/AIRestoreService.ts');
+    const mutated = original.replace('const legacy = o.localTs !== null', `const legacy = ${expr} && o.localTs !== null`);
+    expect(clockReadsInBlocks(mutated)).not.toEqual([]);
   });
 
   // Вторая самопроверка: добавленное сравнение приборных штампов (без всякого

@@ -39,6 +39,9 @@ for (const [w, h] of [[360, 740], [390, 844]] as const) {
       const panel = page.getByTestId('archive-tags-panel');
       await expect(panel).toBeVisible({ timeout: 5_000 });
       await page.waitForTimeout(500);
+      // Аудит 03.12 обл. 8 Н-2: правка тега и метки на телефоне — удержанием; подсказка видна.
+      await expect(panel.getByText(/Удержите тег или метку/)).toBeVisible();
+      await expect(panel.getByRole('button', { name: /Новая метка|Добавить метку/ })).toBeVisible();
 
       // U-9 (решение владельца 2026-10-18): метка раздела — моно-капс, как на
       // десктопе, но на телефоне не мельче 12 px; моно — только у меток.

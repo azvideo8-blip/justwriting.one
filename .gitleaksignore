@@ -18,3 +18,10 @@
 # энтропией — это ровно тот паттерн, на который реагирует generic-api-key, так
 # что цитата в этом файле сделала бы красным коммит, который его добавляет.
 fcbba2dc01ff3804631ee1e01a4d2ec3e2177681:src/features/ai/__tests__/dialogueClosingSummaryResurrection.test.ts:generic-api-key:79
+# L-3 (аудит безопасности 02.12): синтетический закреплённый вектор шифрования в тесте
+# pinnedArtifacts.l3 — не ключ. Пометка gitleaks:allow встала следующим коммитом
+# (d412be4b), а этот коммит остаётся в истории веток пакетов 0.11.35/0.11.36.
+c530916e127bea45f37b64d81f2631e860f9a37c:src/core/crypto/__tests__/pinnedArtifacts.l3.test.ts:generic-api-key:14
+# Тот же синтетический вектор L-3 в первом выпускном коммите 0.11.35 на main
+# (18ff4dce, прогон отменён следующим) — ночной полный скан 03.12 красный из-за него.
+18ff4dce0a5c8fd4026c25688cb379b87262e0f1:src/core/crypto/__tests__/pinnedArtifacts.l3.test.ts:generic-api-key:14

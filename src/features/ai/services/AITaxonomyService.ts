@@ -23,14 +23,9 @@ export const AITaxonomyService = {
     const key = taxonomyKey(uid);
     let raw = localStorage.getItem(key);
     if (!raw && uid) {
-      const legacy = localStorage.getItem(TAXONOMY_LS_KEY);
-      if (legacy) {
-        try {
-          localStorage.setItem(key, legacy);
-          localStorage.removeItem(TAXONOMY_LS_KEY);
-        } catch { /* ignore */ }
-        raw = legacy;
-      }
+      // Аудит 03.12 обл. 6 (подозрение 3): общий ключ до LS-1 не знает, чей он, —
+      // темы из чужих заметок не переносим первому вошедшему, а стираем.
+      try { localStorage.removeItem(TAXONOMY_LS_KEY); } catch { /* ignore */ }
     } else if (raw) {
       try {
         localStorage.removeItem(TAXONOMY_LS_KEY);

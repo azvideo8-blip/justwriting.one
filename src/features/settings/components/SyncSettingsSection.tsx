@@ -23,7 +23,7 @@ interface SyncSettingsSectionProps {
   onSyncDerivedData?: (userId: string) => Promise<{
     summaries: { synced: number; orphaned?: number };
     embeddings: { synced: number; orphaned?: number };
-    stores: { synced: number; yielded?: number };
+    stores: { synced: number; yielded?: number; skippedOversized?: number };
     totalSynced: number;
     totalFailed: number;
     skippedLocked: boolean;
@@ -242,6 +242,11 @@ export function SyncSettingsSection({ userId, onSyncDerivedData, renderRestoreMo
         }),
         'success'
       );
+      // EC-10 (исследование 03.12, W-6): записи больше лимита облака не ушли — зелёное
+      // «Синхронизировано» о них молчало; поле терялось по дороге к экрану.
+      if ((res.stores.skippedOversized ?? 0) > 0) {
+        showToast(tp('settings_sync_oversized', res.stores.skippedOversized ?? 0), 'warning');
+      }
       if ((res.stores.yielded ?? 0) > 0) {
         showToast(t('settings_sync_derived_yielded', { yielded: String(res.stores.yielded ?? 0) }), 'info');
       }
@@ -259,8 +264,11 @@ export function SyncSettingsSection({ userId, onSyncDerivedData, renderRestoreMo
         );
       }
     } catch (err) {
-      reportError(err, { action: 'syncDerivedData' });
-      showToast(t('error_generic_action'), 'error');
+      // 0054: отметка «данные ИИ стёрты» не прочиталась — выгрузка не начата, ничего
+      // не сломано: нужна сеть, а не разбор сбоя.
+      const wipeUnknown = err instanceof Error && err.message === 'AI_WIPE_MARK_UNKNOWN';
+      reportError(err, { action: 'syncDerivedData' }, wipeUnknown ? 'warning' : 'error');
+      showToast(t(wipeUnknown ? 'ai_error_offline' : 'error_generic_action'), 'error');
     } finally {
       setSyncingDerived(false);
     }

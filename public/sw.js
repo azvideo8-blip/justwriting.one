@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v0.11.35';
+const CACHE_VERSION = 'v0.11.36';
 const CACHE = `jw-${CACHE_VERSION}`;
 const NAV_CACHE = `jw-nav-${CACHE_VERSION}`;
 const NAV_CACHE_MAX = 12;
@@ -56,9 +56,19 @@ self.addEventListener('install', (event) => {
   // DA-19: addAll — всё или ничего: один сбойный запрос ронял установку, и новый
   // воркер так и не вставал. Оболочка — лишь запасной вариант офлайн (навигация
   // идёт в сеть первой), поэтому кладём её по возможности.
+  // Аудит 03.12 обл. 7 Н-2: активация сносит прежний кэш с ассетами, а оболочка
+  // новой версии ссылается на свои — до первого открытия в сети офлайн был белый
+  // экран. Кладём и стартовый набор, который называет index.html.
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => Promise.allSettled(['/', '/index.html'].map((u) => cache.add(u))))
+      .then(async (cache) => {
+        await Promise.allSettled(['/', '/index.html'].map((u) => cache.add(u)));
+        const shell = await cache.match('/index.html');
+        if (!shell) return;
+        const html = await shell.text();
+        const assets = [...new Set([...html.matchAll(/\/assets\/[^"'\s>]+/g)].map((m) => m[0]))];
+        await Promise.allSettled(assets.map((u) => cache.add(u)));
+      })
       .then(() => self.skipWaiting())
   );
 });

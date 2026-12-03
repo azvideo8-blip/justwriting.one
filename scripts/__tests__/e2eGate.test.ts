@@ -37,7 +37,9 @@ beforeAll(() => {
   docsOnly = commit('docs/note.md');
 });
 
-describe('ворота мобильного e2e', () => {
+// EC-9 (исследование 03.12, W-5): тест исполняет bash/symlink/chmod — на Windows без них
+// не исполняется (не глушится — идёт в CI ubuntu и на macOS).
+describe.skipIf(process.platform === 'win32')('ворота мобильного e2e', () => {
   it('(1) второй push ветки только с тестами — правка кода в ветке всё равно гоняет e2e', () => {
     expect(gate('push', 'refs/heads/feat', codePush, testsPush)).toBe('run=true');
   });

@@ -3,6 +3,9 @@ import { maybeEncrypt, isKnownMoodEmoji } from './cryptoHelpers';
 import { DataProvider } from '../data';
 import { reportError } from '../../shared/errors/reportError';
 import { getLocalDb } from '../storage/localDb';
+import { PAGE_TEXT_FIELDS } from '../services/localStorePages';
+import { SEALED_STRINGS, SEALED_ARRAYS } from '../data/providers/documents';
+import { HEAD_TEXT_FIELDS, SEGMENT_TEXT_FIELDS } from '../services/dialogueSegments';
 
 // NARROW-4 / CHOKE-4: `core/` must not import from `features/` (ARCHITECTURE.md,
 // enforced by import/no-restricted-paths).
@@ -113,6 +116,22 @@ async function flushPending(ops: PendingOp[]): Promise<void> {
 // [A-09] добавлен signal для отмены: предотвращает частичное шифрование при закрытии вкладки
 const _migrationInProgress = new Set<string>();
 
+/**
+ * Поля текста строки ИИ-стора по её форме — те же списки, что у писателей
+ * (LocalStoreSyncService): head разговора — HEAD_TEXT_FIELDS, сегмент — `messages`,
+ * страница и обычная запись — `chunk`/`data`. `[]` — манифест (текста нет),
+ * `null` — форма неизвестна.
+ */
+export function storeRowTextFields(payload: Record<string, unknown> | undefined): string[] | null {
+  if (!payload) return null;
+  if (payload.head === true) return HEAD_TEXT_FIELDS.filter(f => typeof payload[f] === 'string');
+  if (typeof payload.messages === 'string') return [...SEGMENT_TEXT_FIELDS];
+  const page = PAGE_TEXT_FIELDS.find(f => typeof payload[f] === 'string');
+  if (page) return [page];
+  if (payload.manifest === true) return [];
+  return null;
+}
+
 export async function encryptAllExistingNotes(
   userId: string,
   onProgress?: (p: MigrationProgress) => void,
@@ -175,8 +194,8 @@ async function _encryptAllExistingNotesInner(
         try {
           const encryptedDoc = await maybeEncrypt(
             documentDoc as Record<string, unknown>,
-            ['title', 'mood'],
-            ['tags'],
+            [...SEALED_STRINGS],
+            [...SEALED_ARRAYS],
             true
           );
           const cleanDoc = Object.fromEntries(
@@ -346,7 +365,27 @@ async function _encryptAllExistingNotesInner(
           clean = Object.fromEntries(Object.entries(encrypted).filter(([, v]) => v !== undefined));
         }
         try {
-          await DataProvider.saveSummary(userId, canonicalId, clean);
+          // Правило 5 Н-1 (соседи, 03.12): строка под каноническим номером пишется, только
+          // если не менялась с прочтения. Строка со старым номером переезжает на канонический
+          // — её копии там ещё нет, upsert как прежде.
+          const stamp = s.documentId === canonicalId && typeof s.stampedAt === 'number' ? s.stampedAt : null;
+          if (stamp !== null && !(await DataProvider.sealSummaryIfStamped(userId, canonicalId, clean, stamp))) {
+            const now = await DataProvider.getSummary(userId, canonicalId);
+            if (now && !now._encrypted) {
+              // A36-8: условная UPDATE под надгробием (0035) молча задевает 0 строк, а
+              // чтение строку видит — открытую копию удалённой заметки удаляем, как S-23.
+              const doc = await DataProvider.getDocumentWithDeleted(userId, canonicalId);
+              if (!doc?.deletedAt) throw new Error(`encryptMigration: summary ${canonicalId} changed during the pass, still open`);
+              await DataProvider.deleteSummary(userId, canonicalId);
+            }
+            // Изменилась уже запечатанной, удалена или убрана под надгробием — шифровать нечего.
+            checkpoint.add(ck);
+            saveCheckpoint(userId, checkpoint);
+            progress.processed++;
+            report();
+            continue;
+          }
+          if (stamp === null) await DataProvider.saveSummary(userId, canonicalId, clean);
           checkpoint.add(ck);
           saveCheckpoint(userId, checkpoint);
           progress.encrypted++;
@@ -411,7 +450,27 @@ async function _encryptAllExistingNotesInner(
         );
         const clean = Object.fromEntries(Object.entries(encrypted).filter(([, v]) => v !== undefined));
         try {
-          await DataProvider.saveEmbedding(userId, canonicalId, clean);
+          // Правило 5 Н-1 (соседи, 03.12): строка под каноническим номером пишется, только
+          // если не менялась с прочтения. Строка со старым номером переезжает на канонический
+          // — её копии там ещё нет, upsert как прежде.
+          const stamp = emb.documentId === canonicalId && typeof emb.stampedAt === 'number' ? emb.stampedAt : null;
+          if (stamp !== null && !(await DataProvider.sealEmbeddingIfStamped(userId, canonicalId, clean, stamp))) {
+            const now = await DataProvider.getEmbedding(userId, canonicalId);
+            if (now && !now._encrypted) {
+              // A36-8: условная UPDATE под надгробием (0035) молча задевает 0 строк, а
+              // чтение строку видит — открытую копию удалённой заметки удаляем, как S-23.
+              const doc = await DataProvider.getDocumentWithDeleted(userId, canonicalId);
+              if (!doc?.deletedAt) throw new Error(`encryptMigration: embedding ${canonicalId} changed during the pass, still open`);
+              await DataProvider.deleteEmbedding(userId, canonicalId);
+            }
+            // Изменилась уже запечатанной, удалена или убрана под надгробием — шифровать нечего.
+            checkpoint.add(ck);
+            saveCheckpoint(userId, checkpoint);
+            progress.processed++;
+            report();
+            continue;
+          }
+          if (stamp === null) await DataProvider.saveEmbedding(userId, canonicalId, clean);
           checkpoint.add(ck);
           saveCheckpoint(userId, checkpoint);
           progress.encrypted++;
@@ -464,17 +523,36 @@ async function _encryptAllExistingNotesInner(
       }
 
       try {
-        const dataStr = typeof payload?.data === 'string' ? payload.data : JSON.stringify(payload ?? {});
-        const encrypted = await maybeEncrypt(
-          {
-            data: dataStr,
-            updatedAt: payload?.updatedAt ?? Date.now(),
-          },
-          ['data'],
-          [],
-          true
-        );
-        await DataProvider.saveLocalStoreRecord(userId, rec.store, rec.key, encrypted);
+        // Аудит 03.12 правило 5 Н-3 и ревью 0.11.36: строка шифруется своими полями текста
+        // (те же списки, что у писателей), служебные поля остаются открытыми — иначе
+        // читатель не узнаёт форму (страницы, head разговора, сегмент). Манифест текста
+        // не несёт — его не трогаем. Строка неизвестной формы — как прежде, целиком в `data`.
+        const fields = storeRowTextFields(payload);
+        if (fields !== null && fields.length === 0) {
+          checkpoint.add(ck);
+          saveCheckpoint(userId, checkpoint);
+          progress.processed++;
+          report();
+          continue;
+        }
+        const envelope = fields
+          ? { ...payload, updatedAt: payload?.updatedAt ?? Date.now() }
+          : { data: JSON.stringify(payload ?? {}), updatedAt: payload?.updatedAt ?? Date.now() };
+        const encrypted = await maybeEncrypt(envelope, fields ?? ['data'], [], true);
+        // Правило 5 Н-1: запись поверх той версии, что прочитана (серверная отметка), —
+        // строку, переписанную другим устройством за время прохода, проход не затирает.
+        // stamped_at у строки есть всегда (0037: not null default now()).
+        const res = await DataProvider.saveLocalStoreRecordIfUnstamped(userId, rec.store, rec.key, encrypted, rec.stamped_at ?? null);
+        if (!res.written) {
+          const now = await DataProvider.getLocalStoreRecord(userId, rec.store, rec.key);
+          if (now && !(now.payload as Record<string, unknown> | undefined)?._encrypted) throw new Error(`encryptMigration: ${rec.store}/${rec.key} changed during the pass, still open`);
+          // Строку переписали уже запечатанной (или удалили) — шифровать нечего.
+          checkpoint.add(ck);
+          saveCheckpoint(userId, checkpoint);
+          progress.processed++;
+          report();
+          continue;
+        }
         checkpoint.add(ck);
         saveCheckpoint(userId, checkpoint);
         progress.encrypted++;
@@ -523,8 +601,8 @@ export async function encryptSingleDocument(
       try {
         const encryptedDoc = await maybeEncrypt(
           doc as Record<string, unknown>,
-          ['title', 'mood'],
-          ['tags'],
+          [...SEALED_STRINGS],
+          [...SEALED_ARRAYS],
           true
         );
         const cleanDoc = Object.fromEntries(

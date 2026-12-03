@@ -812,6 +812,9 @@ export function DocumentPreview({
           </div>
         ) : summaryLoadFailed ? (
           <LoadNotice variant="row" text={t('archive_summary_load_error')} onRetry={() => setSummaryReloadKey(k => k + 1)} />
+        ) : (session?._locked || session?._decryptionError || session?._contentNotLoaded || session?._contentError) ? (
+          // Аудит 03.12 обл. 8 (подозрение 4): нечитаемую заметку разбирать нечем.
+          null
         ) : (
           <div className="space-y-1.5">
             <Button

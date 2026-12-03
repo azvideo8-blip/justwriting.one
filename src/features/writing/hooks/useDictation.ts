@@ -141,8 +141,58 @@ function readOwner(): symbol | null {
   return ownerToken;
 }
 
+/**
+ * Аудит 03.12 обл. 7 Н-1: сказанное живёт в памяти, пока идёт пунктуация (до 15 с).
+ * Сохранение снимало текст редактора раньше и сбрасывало сессию после — вставка,
+ * пришедшая посередине, пропадала. Сохранение (любой вход: кнопка, Cmd+S, окно
+ * «Завершить», телефон) ждёт здесь: идёт запись — остановить и дождаться конца,
+ * идёт пунктуация — дождаться вставки. Таймаут пунктуации ограничивает ожидание.
+ */
+let pendingDelivery: Promise<void> | null = null;
+const STOP_WAIT_MS = 3_000;
+
+export async function waitForDictationDelivery(): Promise<void> {
+  if (snapshot.phase === 'recording') {
+    hostCommands?.stop();
+    await new Promise<void>(resolve => {
+      const done = () => { clearTimeout(timer); listeners.delete(check); resolve(); };
+      const check = () => { if (snapshot.phase !== 'recording') done(); };
+      const timer = setTimeout(done, STOP_WAIT_MS);
+      listeners.add(check);
+    });
+  }
+  await pendingDelivery;
+}
+
 /** N-4: тост с несохранённым сказанным висит, пока его можно выделить руками. */
 export const COPY_FAILED_TOAST_MS = 60_000;
+
+type ShowToast = ReturnType<typeof useToast>['showToast'];
+
+/** Ревью D (09.10): сказанное не пропадает молча — тост с копированием (нажатие и
+ *  есть жест для буфера обмена). Им же пользуется диктовка в чате ИИ. */
+export function offerSpokenCopy(showToast: ShowToast, t: (k: string) => string, text: string, messageKey: string): void {
+  // NB-2: отказ буфера обмена не глотается — сказанное отдаётся в самом
+  // error-тосте (его можно выделить и скопировать вручную), кнопка — ещё
+  // одна попытка тем же жестом.
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Ревью 0.11.24, N-4: за 3 с текст не выделить — тост с ним висит минуту.
+      showToast(`${t('voice_copy_failed')}: ${text}`, 'error', {
+        label: t('voice_copy_text'),
+        onClick: () => { void copy(); },
+      }, { durationMs: COPY_FAILED_TOAST_MS });
+    }
+  };
+  // Ревью выпуска 0.11.24: сказанное живёт только в этом тосте — за 3 с его
+  // не заметить и не нажать «Скопировать». Висит, как и тост отказа копирования.
+  showToast(t(messageKey), 'warning', {
+    label: t('voice_copy_text'),
+    onClick: () => { void copy(); },
+  }, { durationMs: COPY_FAILED_TOAST_MS });
+}
 
 export function useDictation(): DictationApi {
   const [token] = useState(() => Symbol('dictation-host'));
@@ -165,9 +215,11 @@ export function useDictation(): DictationApi {
   const yieldedRef = useRef(false);
   const restartTriedRef = useRef(false);
   const meterActiveRef = useRef(false);
-  const startRef = useRef<() => void>(() => undefined);
+  const startRef = useRef<(opts?: { keepSaid?: boolean }) => void>(() => undefined);
   // Сказанное к моменту автоотмены — чтобы отдать его человеку, а не выбросить.
   const liveTextRef = useRef('');
+  // Сказанное, ушедшее в пунктуацию и ещё не вставленное (Н-3).
+  const pendingRawRef = useRef<string | null>(null);
   // П-1: экран ушёл раньше ответа пунктуации. Вставлять в стор уже некому
   // сохранять — автосохранение размонтировано вместе с экраном.
   const unmountedRef = useRef(false);
@@ -183,28 +235,7 @@ export function useDictation(): DictationApi {
   // Ревью D (09.10): сказанное не пропадает молча и не уезжает в чужую заметку.
   // Текст отдаётся тостом с копированием — нажатие на кнопку и есть жест,
   // который разрешает запись в буфер обмена.
-  const offerCopy = useCallback((text: string, messageKey: string) => {
-    // NB-2: отказ буфера обмена не глотается — сказанное отдаётся в самом
-    // error-тосте (его можно выделить и скопировать вручную), кнопка — ещё
-    // одна попытка тем же жестом.
-    const copy = async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // Ревью 0.11.24, N-4: за 3 с текст не выделить — тост с ним висит минуту.
-        showToast(`${t('voice_copy_failed')}: ${text}`, 'error', {
-          label: t('voice_copy_text'),
-          onClick: () => { void copy(); },
-        }, { durationMs: COPY_FAILED_TOAST_MS });
-      }
-    };
-    // Ревью выпуска 0.11.24: сказанное живёт только в этом тосте — за 3 с его
-    // не заметить и не нажать «Скопировать». Висит, как и тост отказа копирования.
-    showToast(t(messageKey), 'warning', {
-      label: t('voice_copy_text'),
-      onClick: () => { void copy(); },
-    }, { durationMs: COPY_FAILED_TOAST_MS });
-  }, [showToast, t]);
+  const offerCopy = useCallback((text: string, messageKey: string) => offerSpokenCopy(showToast, t, text, messageKey), [showToast, t]);
 
   // Пунктуация идёт до пятнадцати секунд после Stop, и человек успевает открыть
   // другую заметку: вставка обязана попасть туда, где начиналась запись.
@@ -220,8 +251,9 @@ export function useDictation(): DictationApi {
   const handleSessionEnd = useCallback((raw: string) => {
     if (!raw) return;
     const seq = ++deliverySeqRef.current;
+    pendingRawRef.current = raw;
     setProcessing(true);
-    void (async () => {
+    const delivery = (async () => {
       try {
         const result = await withTimeout(
           aiDeps.punctuate(raw, { documentId: docIdRef.current ?? undefined }),
@@ -247,13 +279,38 @@ export function useDictation(): DictationApi {
         if (!deliverToStartNote(raw)) return;
         showToast(t('voice_no_punctuation_toast', { reason: t('voice_no_punctuation_reason_error') }), 'info');
       } finally {
+        if (seq === deliverySeqRef.current) pendingRawRef.current = null;
         if (seq === deliverySeqRef.current && !unmountedRef.current) {
           setProcessing(false);
           setSeconds(0);
         }
       }
     })();
+    pendingDelivery = delivery;
+    void delivery.finally(() => { if (pendingDelivery === delivery) pendingDelivery = null; });
   }, [showToast, t, deliverToStartNote, offerCopy]);
+
+  // Аудит 03.12 обл. 7 Н-3: пока идёт пунктуация, сказанное живёт только в памяти
+  // вкладки. Уход в фон или закрытие — вставить как есть сейчас (его подхватят
+  // автосохранение и копия закрытия), ответ пунктуации бросить.
+  useEffect(() => {
+    const flushRaw = () => {
+      const raw = pendingRawRef.current;
+      if (!raw || unmountedRef.current) return;
+      pendingRawRef.current = null;
+      deliverySeqRef.current++;
+      deliverToStartNote(raw);
+      setProcessing(false);
+      setSeconds(0);
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushRaw(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushRaw);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushRaw);
+    };
+  }, [deliverToStartNote]);
 
   const handleRecognitionError = useCallback((error: string) => {
     // Guard двух потребителей: на части Android второй getUserMedia отнимает
@@ -265,7 +322,7 @@ export function useDictation(): DictationApi {
     setYielded(true);
     if (!restartTriedRef.current) {
       restartTriedRef.current = true;
-      startRef.current();
+      startRef.current({ keepSaid: true });
     }
   }, []);
 

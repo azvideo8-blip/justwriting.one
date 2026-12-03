@@ -26,8 +26,8 @@ describe('S-27: auth-log retention is stated, not just «ограниченно�
   });
 
   it('the document is dated after the retention change', () => {
-    expect(PRIVACY_POLICY.ru.updated).toBe('1 октября 2026');
-    expect(PRIVACY_POLICY.en.updated).toBe('October 1, 2026');
+    expect(PRIVACY_POLICY.ru.updated).toBe('3 декабря 2026');
+    expect(PRIVACY_POLICY.en.updated).toBe('December 3, 2026');
   });
 
   // S-45 (S-27): два теста ниже читают файлы в deploy/, а не исполняют их — под

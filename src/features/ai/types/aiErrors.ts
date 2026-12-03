@@ -21,6 +21,8 @@ export type AIErrorCode =
   | 'SERVICE_UNAVAILABLE'
   | 'ABORTED';
 
+/** Лимит до завтра: проход останавливается. GLOBAL_LIMIT — общий потолок приложения
+ *  (аудит 03.12 обл. 5 Н-3): тоже до завтра, но человеку называется отдельно. */
 export function isDayLimitError(code?: string | null): boolean {
-  return code === 'DAILY_LIMIT' || code === 'BULK_LIMIT';
+  return code === 'DAILY_LIMIT' || code === 'BULK_LIMIT' || code === 'GLOBAL_LIMIT';
 }

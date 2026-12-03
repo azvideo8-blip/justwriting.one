@@ -105,6 +105,10 @@ export function classifyProviderFailure(err: unknown): { code: 'unavailable' | '
   if (/body read timeout|aborted|timeout|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed/i.test(msg)) {
     return { code: 'unavailable', reason: 'UPSTREAM_TIMEOUT' };
   }
+  // Аудит 03.12 обл. 5: частота (429) и кончившиеся средства (402) у поставщика — не ошибка
+  // нашего запроса: «попробуйте позже», как на потоковом пути, а не 500 «сбой сервиса».
+  if (/OpenRouter 429\b/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_RATE_LIMIT' };
+  if (/OpenRouter 402\b/i.test(msg)) return { code: 'unavailable', reason: 'UPSTREAM_QUOTA' };
   if (/OpenRouter 4\d\d/i.test(msg)) return { code: 'internal', reason: 'BAD_REQUEST' };
   if (/OPENROUTER_API_KEY not set/i.test(msg)) return { code: 'internal', reason: 'MISCONFIGURED' };
   return { code: 'internal', reason: 'UNKNOWN' };

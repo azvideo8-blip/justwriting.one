@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AIEmbeddingService, markCloudFresh } from '../AIEmbeddingService';
 
+// 0054: выгрузка разборов сверяет отметку «данные ИИ стёрты»; здесь сервер её не ставил.
+const headMock = vi.hoisted(() => ({ fn: vi.fn(async () => '{}') }));
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: () => headMock.fn() }));
 vi.mock('../../../../core/auth', () => ({
   getCurrentUser: vi.fn(() => ({ uid: 'u1' })),
 }));
@@ -42,6 +45,8 @@ vi.mock('../../../../core/storage/localDb', async (importOriginal) => {
         if (row && Array.isArray(row.vectors)) deserializedCount++;
         return row;
       },
+      // Перечитка «запись ещё есть» (ревью 03.12, M1) — только ключ, без векторов.
+      getKey: async (_s: string, k: string) => (embeddingRows.has(k) ? k : undefined),
       getAll: async (_s: string) => {
         // Полное чтение — то, чего быть не должно: тянет все векторы разом.
         for (const row of embeddingRows.values()) {
@@ -103,6 +108,17 @@ describe('syncPendingToCloud — чтение пропорционально у�
     expect(res.synced).toBe(2);
     // Векторный payload оказался в руках только у 2 устаревших записей.
     expect(deserializedCount).toBe(2);
+  });
+
+  // 0054. Мутация: убрать сверку отметки в syncPendingToCloud → красный (выгрузка без ответа).
+  it('голова не прочиталась — отставшие векторы не выгружаются (стирание могло быть)', async () => {
+    embeddingRows.set('stale1', stale('stale1'));
+    seedDoc('stale1');
+    headMock.fn.mockRejectedValueOnce(new Error('сеть'));
+    const res = await AIEmbeddingService.syncPendingToCloud();
+    expect(res.synced).toBe(0);
+    const { DataProvider } = await import('../../../../core/data');
+    expect(DataProvider.saveEmbedding).not.toHaveBeenCalled();
   });
 
   it('нет устаревших — ни один векторный payload не читается', async () => {

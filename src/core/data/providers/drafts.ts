@@ -1,3 +1,4 @@
+import { SEALED_STRINGS, SEALED_ARRAYS } from './documents';
 import { ownRows, ownRow } from './pageAll';
 import { getSupabase } from '../../supabase/client';
 import { ProviderRecord } from '../types';
@@ -83,13 +84,24 @@ export async function executeMigrationBatch(ops: {
       const { error } = await getSupabase().from('versions').upsert(payload, { onConflict: 'document_uuid,version' });
       if (error != null) throw error;
     } else if (op.type === 'draft' && op.draftId) {
+      // Правило 5 Н-1 (черновик, 03.12): только поверх ещё не запечатанного черновика.
+      // Набранное за время прохода draftWriter пишет уже шифротекстом — снимок начала
+      // прохода его не затирает; удалённый за это время черновик не воскресает.
       const payload = toDb(DRAFT_FIELDS, { ...op.data, userId: op.userId });
-      const { error } = await getSupabase().from('drafts').upsert(payload);
+      delete payload.user_id;
+      const { error } = await getSupabase().from('drafts').update(payload)
+        .eq('user_id', op.userId).not('_encrypted', 'is', true);
       if (error != null) throw error;
     } else if (op.type === 'document' && op.documentId) {
-      const payload = toDb(DOCUMENT_FIELDS, { ...op.data, uuid: op.documentId, userId: op.userId });
-      delete payload.id;
-      const { error } = await getSupabase().from('documents').update(payload).eq('user_id', op.userId).eq('uuid', op.documentId);
+      // Аудит 03.12 правило 5 Н-1: перешифровка пишет только то, что шифрует, и только
+      // поверх ещё не запечатанной строки. Прежде — все колонки снимка начала прохода:
+      // переименование, скрытие от ИИ, корзина за время прохода откатывались. Правка за
+      // это время запечатала строку целиком (writeDocumentPatch) — проход её не трогает.
+      const sealed: Record<string, unknown> = { _encrypted: true };
+      for (const f of [...SEALED_STRINGS, ...SEALED_ARRAYS]) if (op.data[f] !== undefined) sealed[f] = op.data[f];
+      const payload = toDb(DOCUMENT_FIELDS, sealed);
+      const { error } = await getSupabase().from('documents').update(payload)
+        .eq('user_id', op.userId).eq('uuid', op.documentId).not('_encrypted', 'is', true);
       if (error != null) throw error;
     }
   }

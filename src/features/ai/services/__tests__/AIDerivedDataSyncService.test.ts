@@ -6,6 +6,8 @@ import { setEncryptionEnabled, setProfileLoaded } from '../../../../core/crypto/
 import { useEncryptionStore } from '../../../../core/crypto/useEncryptionStore';
 import * as auth from '../../../../core/auth';
 
+// 0054: выгрузка разборов сверяет отметку «данные ИИ стёрты»; здесь сервер её не ставил.
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: async () => '{}' }));
 vi.mock('../../../../core/data', () => ({
   DataProvider: {
     saveSummary: vi.fn().mockResolvedValue(undefined),

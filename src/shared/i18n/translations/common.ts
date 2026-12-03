@@ -287,6 +287,7 @@ export const commonTranslations: Translations = {
   me_status_vault: { ru: 'Сейф', en: 'Vault' },
   me_status_vault_open: { ru: 'разблокирован', en: 'unlocked' },
   me_status_vault_locked: { ru: 'заперт', en: 'locked' },
+  me_status_vault_off: { ru: 'не включён', en: 'off' },
   // R7F-006: строка статуса в профиле — тот же факт, что и плашка в настройках.
   me_status_vault_stale: { ru: 'на прежнем пароле', en: 'on the old password' },
   me_status_quiet: { ru: 'тихо', en: 'quiet' },

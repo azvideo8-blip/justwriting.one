@@ -1,3 +1,5 @@
+import { serverClockSkewSec } from '../../../core/auth/serverClockSkew';
+import { CLOCK_SKEW_THRESHOLD_SEC } from '../../../core/auth/supabaseAuthProvider';
 import type { AppUser } from '../../../core/auth/types';
 import { DocumentService } from '../../../core/services/DocumentService';
 import { LocalDocumentService } from '../../../core/services/LocalDocumentService';
@@ -387,6 +389,16 @@ export async function pruneExpiredTrash(
   // одной (задача в очереди), но журнал это называет (дейлик 25.11, Н-1).
   let prunedCount = 0;
   let cloudPending = 0;
+  // EC-3 (SYS-1 R4): «прошло 10 дней» считают часы устройства. Ушли вперёд — удаление
+  // навсегда раньше срока. Расхождение с сервером велико или не измерено — ждём
+  // следующего открытия: удаление необратимо, ожидание ничего не стоит.
+  if (expired.length > 0) {
+    const skewSec = await serverClockSkewSec();
+    if (skewSec === null || Math.abs(skewSec) >= CLOCK_SKEW_THRESHOLD_SEC) {
+      reportError(new Error('pruneExpiredTrash: device clock not verified'), { action: 'pruneExpiredTrash_clockSkew', skewSec }, 'warning');
+      remainingSessions.push(...expired.splice(0));
+    }
+  }
   if (expired.length > 0) {
     // DA-6: срок проверяется по свежей строке — восстановленную не удаляем.
     const states = await Promise.all(expired.map(s => trashState(s, userId, TRASH_EXPIRATION_MS, now)));
