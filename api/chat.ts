@@ -686,6 +686,7 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
   });
 
   let streamErrorOccurred: unknown = null;
+  let brokenNoted = false;
   // DR-8: сигналы на момент окончания хода; recorder печатает ровно одну строку,
   // поэтому вызывать его можно в каждой точке выхода.
   const endSignals = (): ChatEndSignals => ({
@@ -721,11 +722,12 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
         model: activeModel,
       });
     },
-    onError: async (e) => {
-      streamErrorOccurred = e;
+    onError: async ({ error }) => {
+      streamErrorOccurred = error;
       // Монитор (E-8) считает «streamText failed» только у обрыва посреди ответа:
       // отказ до заголовков уходит 502 и уже посчитан по [api-5xx] (ревью 0.11.2).
-      console.error(res.headersSent ? '[api/chat] streamText failed:' : '[api/chat] provider failed before response:', safeErrorShape(e));
+      // Аудит 03.12 обл. 5 Н-4: SDK зовёт onError с событием `{ error }` — печатаем саму ошибку.
+      console.error(res.headersSent ? '[api/chat] streamText failed:' : '[api/chat] provider failed before response:', safeErrorShape(error));
       await settlement.settle('failed');
       if (!res.headersSent) {
         sendError(res, 502, 'UPSTREAM_ERROR', 'AI provider failed before response started');
@@ -865,10 +867,12 @@ function waitForNextOrAbort<T>(
       }
     } catch (streamErr) {
       console.error('[api/chat] stream read failed mid-stream:', safeErrorShape(streamErr));
-      if (!res.destroyed && !controller.signal.aborted) res.write(STREAM_BROKEN_NOTE);
+      if (!res.destroyed && !controller.signal.aborted) { res.write(STREAM_BROKEN_NOTE); brokenNoted = true; }
     } finally {
       clearTimeout(deadlineId);
-      if (timedOut && !res.destroyed && !res.writableEnded) res.write(STREAM_BROKEN_NOTE);
+      // Аудит 03.12 обл. 5 Н-1: ошибка поставщика посреди потока приходит в onError,
+      // а textStream кончается штатно — пометка нужна и здесь, как в ветке рассуждений.
+      if ((timedOut || streamErrorOccurred !== null) && !brokenNoted && !res.destroyed && !res.writableEnded) res.write(STREAM_BROKEN_NOTE);
       // DR-8: до res.end(): end() эмитит 'close', и штатный конец стал бы уходом.
       endChat(endSignals());
       if (!res.writableEnded) {
