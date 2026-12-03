@@ -158,7 +158,7 @@ describe('быстрая полоса', () => {
   // 0054. Мутация: сверять отметку после peekPullRewind (или не сверять) → красный:
   // голова та же, ранний выход, перечитка после стирания на другом устройстве не идёт.
   it('отметка «стёрто» сверяется до заявки перечитки: та же голова, но заявка — забор', async () => {
-    h.head.mockResolvedValue('{"rev":1,"wiped_at":null}');
+    h.head.mockResolvedValue('{"rev":1,"wiped_at":"2026-12-03T12:00:00+00:00"}');
     renderHook(() => useBackgroundSync());
     await vi.advanceTimersByTimeAsync(5_100);
     const first = incremental();
@@ -167,8 +167,20 @@ describe('быстрая полоса', () => {
       return true;
     });
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(h.wipeMark).toHaveBeenCalledWith('u_fast', '{"rev":1,"wiped_at":null}');
+    expect(h.wipeMark).toHaveBeenCalledWith('u_fast', '{"rev":1,"wiped_at":"2026-12-03T12:00:00+00:00"}');
     expect(incremental(), 'голова та же, но стирание поставило перечитку').toBe(first + 1);
+  });
+
+  // CI 03.12 (fastLane seed 18): без новой отметки модуль стирания не грузится и заход
+  // не ждёт лишнего. Мутация: убрать aiWipeMarkPending из условия → красный.
+  it('отметки нет или она уже учтена — сверка не зовётся', async () => {
+    h.head.mockResolvedValue('{"rev":1,"wiped_at":null}');
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(20_200);
+    localStorage.setItem('ai_wiped_seen_u_fast', '2026-12-03T12:00:00+00:00');
+    h.head.mockResolvedValue('{"rev":1,"wiped_at":"2026-12-03T12:00:00+00:00"}');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.wipeMark).not.toHaveBeenCalled();
   });
 
   // Шаг 2. Мутация: не звать startPoke / не останавливать на hidden → красный.

@@ -7,7 +7,8 @@
 // требовал `instanceof TypeError` — и не распознавал.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useActivityLogStore } from '../../activity/useActivityLogStore';
-import { reportError, setupGlobalErrorListeners, isNetworkFailure } from '../reportError';
+import { reportError, setupGlobalErrorListeners } from '../reportError';
+import { isNetworkFailure } from '../networkFailure';
 
 /** Ровно та форма, что отдаёт postgrest-js: не `Error`, а plain-объект. */
 const postgrestNetwork = (message: string) => ({ message, code: '', details: '', hint: '', status: 0 });

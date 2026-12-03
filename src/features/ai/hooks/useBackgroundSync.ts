@@ -1,4 +1,5 @@
 import { peekPullRewind, clearPullRewind } from '../../../core/sync/pullRewind';
+import { aiWipeMarkPending } from '../../../core/ai/aiWipeSeen';
 import { useRef, useEffect, useCallback } from 'react';
 import { getCurrentUser } from '../../../core/auth';
 import { reportError } from '../../../shared/errors/reportError';
@@ -68,7 +69,7 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
   // надо вернуть: заявка отменяет ранний выход и откатывает курсор ИИ-данных.
   // 0054: стирание данных ИИ на другом устройстве — стереть здешние разборы и
   // поставить заявку «перечитать с начала» до её чтения ниже.
-  if (head !== null) {
+  if (head !== null && aiWipeMarkPending(uid, head)) {
     try {
       const { applyAiWipeMark } = await import('../services/aiWipeMark');
       await applyAiWipeMark(uid, head);

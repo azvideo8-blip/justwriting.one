@@ -1,7 +1,8 @@
 import type { HypoStats } from '../../../shared/ai/chatShape';
 import { getCurrentUser, getIdToken } from '../../../core/auth';
 import type { NoteScope } from '../../../shared/ai/buildChatPrompt';
-import { isNetworkFailure, reportError } from '../../../shared/errors/reportError';
+import { reportError } from '../../../shared/errors/reportError';
+import { isNetworkFailure } from '../../../shared/errors/networkFailure';
 import { withTimeout } from '../../../shared/utils/withTimeout';
 import type { AnchorCandidate, PickedId } from '../../../shared/ai/anchorPickPrompt';
 import { callAi, type CallAiOptions } from '../../../core/ai/callAi';
