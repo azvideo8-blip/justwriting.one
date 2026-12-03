@@ -139,7 +139,17 @@ export async function purgeNoteDerivatives(
   // когда все остальные части уже убраны (не в повторе и не упали в этом проходе).
   const othersClean = opts?.only?.digest !== true && opts?.only?.facets !== true
     && !result.digestFailed && !result.facetsFailed;
-  const regenerated = since !== undefined && othersClean && (stored?.updatedAt ?? 0) > since;
+  // EC-12 (Г-3): «пересобран после скрытия» — только портрет, собранный на этом
+  // устройстве (отметка «собран здесь» совпадает с записью): тогда обе отметки — по
+  // одним часам. Приехавший с другого устройства убирается — его часы здесь не мера.
+  let builtHere: number | null = null;
+  try {
+    const uidForMark = ownerId ?? getCurrentUser()?.uid;
+    const raw = uidForMark ? localStorage.getItem(`ai_user_portrait_built_${uidForMark}`) : null;
+    builtHere = raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  } catch { builtHere = null; }
+  const regenerated = since !== undefined && othersClean && builtHere !== null
+    && stored?.updatedAt === builtHere && builtHere > since;
   if (part('portrait') && hadDerivatives && !regenerated) try {
     invalidatePortrait();
     await db.delete('aiPortrait', 'singleton');

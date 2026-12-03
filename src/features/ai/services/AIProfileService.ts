@@ -35,6 +35,10 @@ const PORTRAIT_INPUT_MAX = 40_000;
  * человек, вошедший в этом браузере, получал чужой портрет в подсказку на
  * каждом ходу чата.
  */
+export function portraitBuiltHereKey(uid: string | null | undefined): string {
+  return uid ? `ai_user_portrait_built_${uid}` : 'ai_user_portrait_built_guest';
+}
+
 export function portraitCacheKey(uid: string | null | undefined): string {
   return uid ? `ai_user_portrait_${uid}` : 'ai_user_portrait_guest';
 }
@@ -103,10 +107,11 @@ export const AIProfileService = {
       const db = await getLocalDb();
       const allSummaries = await db.getAll('aiSummaries');
       const generatedAtDelta = allSummaries.length;
+      const builtAt = Date.now();
       await db.put('aiPortrait', {
         id: 'singleton',
         portrait: portraitMarkdown,
-        updatedAt: Date.now(),
+        updatedAt: builtAt,
         generatedAtDelta,
         // PX-3: версия промптов, по которым собран портрет. Без неё нельзя
         // отличить портрет прежних правил от текущего — а перегенерация идёт
@@ -114,6 +119,9 @@ export const AIProfileService = {
         ...(opts.staleSections ? {} : { promptVersion: portraitPromptsVersion() }),
       });
       saved = true;
+      // EC-12 (Г-3): «собран здесь» — уборка после скрытия сверяет по ней, а не часы
+      // устройства-автора с часами этого устройства.
+      try { localStorage.setItem(portraitBuiltHereKey(getCurrentUser()?.uid), String(builtAt)); } catch { /* намеренно: без отметки уборка просто удалит портрет */ }
       LocalStoreSyncService.scheduleStoreSync('aiPortrait', 'singleton');
     } catch (e) {
       reportError(e, { action: 'ai_portrait_save_local' });

@@ -41,6 +41,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     // Самый чувствительный единичный артефакт в приложении: спецкатегории и
     // имена третьих лиц открытым текстом.
     `ai_user_portrait_${uid}`,
+    // EC-12 (Г-3): отметка «этот портрет собран здесь» (updatedAt по часам этого устройства)
+    `ai_user_portrait_built_${uid}`,
     // кэш его разделов — вторая копия того же текста
     `ai_portrait_sections_${uid}`,
     // таксономия и лог судьи граней AI (LS-1)
@@ -284,6 +286,7 @@ export function clearAccountScopedStorage(uid: string | null | undefined): void 
 export function clearAiDerivedLocalCaches(uid: string): void {
   for (const key of [
     `ai_user_portrait_${uid}`,
+    `ai_user_portrait_built_${uid}`,
     `ai_portrait_sections_${uid}`,
     `ai_taxonomy_${uid}`,
     `ai_judge_log_${uid}`,

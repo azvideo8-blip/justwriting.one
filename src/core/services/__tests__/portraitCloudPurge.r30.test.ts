@@ -47,13 +47,25 @@ describe('уборка портрета — и в облаке', () => {
 // Ревью 0.11.30 (повторное): повтор после отказа облака не стирает портрет, собранный
 // заново. Мутация: снять проверку regenerated — красный.
 describe('повтор уборки и новый портрет', () => {
-  it('портрет собран заново до повтора — повтор его не трогает', async () => {
+  it('портрет собран заново на этом устройстве до повтора — повтор его не трогает', async () => {
     const db = await getLocalDb('u-r30');
     await db.put('aiPortrait', { id: 'singleton', portrait: 'новый портрет без скрытой', updatedAt: 2000 } as never);
+    localStorage.setItem('ai_user_portrait_built_u-r30', '2000'); // EC-12: «собран здесь»
     const res = await purgeNoteDerivatives('doc_r30', 'u-r30', { assumeDerivatives: true, only: { portrait: true }, portraitSince: 1000 });
     expect(res.portraitFailed).toBe(false);
     expect(h.updateProfile).not.toHaveBeenCalled();
     expect((await db.get('aiPortrait', 'singleton'))?.portrait).toBe('новый портрет без скрытой');
+  });
+
+  // EC-12 (исследование 03.12, Г-3): портрет приехал с другого устройства — его отметка
+  // по чужим часам; «новее заявки» здесь не значит «собран без скрытой». Убирается.
+  // Мутация: вернуть сравнение stored.updatedAt > portraitSince без отметки «собран здесь» — красный.
+  it('портрет с другого устройства с отметкой «новее» — всё равно убирается', async () => {
+    localStorage.removeItem('ai_user_portrait_built_u-r30');
+    const db = await getLocalDb('u-r30');
+    await db.put('aiPortrait', { id: 'singleton', portrait: 'чужой портрет со скрытой', updatedAt: 9_999_999 } as never);
+    await purgeNoteDerivatives('doc_r30', 'u-r30', { assumeDerivatives: true, only: { portrait: true }, portraitSince: 1000 });
+    expect(await db.get('aiPortrait', 'singleton')).toBeUndefined();
   });
 
   // Проверка безопасности: дайджест или грани ещё ждали повтора — новый портрет мог
