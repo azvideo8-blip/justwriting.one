@@ -7,12 +7,16 @@ import { useLanguage } from '../../../shared/i18n';
 import { formatTime } from '../../../core/utils/formatTime';
 import { getFontStack } from '../utils/fontStack';
 import { sessionClockSeconds } from '../utils/sessionModeLabels';
+import { usePanelHistory } from '../../../shared/hooks/usePanelHistory';
 
 interface MobileFocusScreenProps {
   onExit: () => void;
 }
 
 export function MobileFocusScreen({ onExit }: MobileFocusScreenProps) {
+  // Аудит 03.12 обл. 8 Н-4: системное «назад» закрывает дзен, как читалку и листы (MB-9),
+  // а не уводит со страницы письма.
+  usePanelHistory(true, onExit, true);
   const { t } = useLanguage();
   const content = useContentStore(s => s.content);
   const setContent = useContentStore(s => s.setContent);
