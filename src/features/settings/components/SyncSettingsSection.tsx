@@ -264,8 +264,11 @@ export function SyncSettingsSection({ userId, onSyncDerivedData, renderRestoreMo
         );
       }
     } catch (err) {
-      reportError(err, { action: 'syncDerivedData' });
-      showToast(t('error_generic_action'), 'error');
+      // 0054: отметка «данные ИИ стёрты» не прочиталась — выгрузка не начата, ничего
+      // не сломано: нужна сеть, а не разбор сбоя.
+      const wipeUnknown = err instanceof Error && err.message === 'AI_WIPE_MARK_UNKNOWN';
+      reportError(err, { action: 'syncDerivedData' }, wipeUnknown ? 'warning' : 'error');
+      showToast(t(wipeUnknown ? 'ai_error_offline' : 'error_generic_action'), 'error');
     } finally {
       setSyncingDerived(false);
     }

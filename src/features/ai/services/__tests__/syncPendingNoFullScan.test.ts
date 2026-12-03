@@ -45,6 +45,8 @@ vi.mock('../../../../core/storage/localDb', async (importOriginal) => {
         if (row && Array.isArray(row.vectors)) deserializedCount++;
         return row;
       },
+      // Перечитка «запись ещё есть» (ревью 03.12, M1) — только ключ, без векторов.
+      getKey: async (_s: string, k: string) => (embeddingRows.has(k) ? k : undefined),
       getAll: async (_s: string) => {
         // Полное чтение — то, чего быть не должно: тянет все векторы разом.
         for (const row of embeddingRows.values()) {

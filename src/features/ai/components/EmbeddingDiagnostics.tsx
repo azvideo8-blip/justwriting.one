@@ -93,7 +93,8 @@ export function EmbeddingDiagnostics() {
     setSyncing(true);
     try {
       const r = await AIEmbeddingService.syncPendingToCloud();
-      if (r.locked) showToast(t('admin_embed_toast_sync_locked', { synced: r.synced }), 'error');
+      if (r.unknown) showToast(t('admin_embed_toast_sync_error'), 'error');
+      else if (r.locked) showToast(t('admin_embed_toast_sync_locked', { synced: r.synced }), 'error');
       else if (r.failed > 0) showToast(t('admin_embed_toast_sync_failed', { synced: r.synced, failed: r.failed }), 'warning');
       else if (r.waiting > 0) showToast(t('admin_embed_toast_sync_waiting', { synced: r.synced, waiting: r.waiting }), 'info');
       else if (r.synced > 0) showToast(t('admin_embed_toast_sync_count', { synced: r.synced }), 'success');

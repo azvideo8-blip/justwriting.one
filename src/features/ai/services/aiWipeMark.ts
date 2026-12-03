@@ -1,6 +1,6 @@
 import { fetchSyncHead } from '../../../core/sync/syncHead';
 import { requestPullRewind } from '../../../core/sync/pullRewind';
-import { getLocalDb } from '../../../core/storage/localDb';
+import { wipeLocalAiData } from '../../auth/services/aiLocalWipe';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 import { invalidateMiniSearchCache } from '../utils/retrieval/indexCache';
 import { getAiWipeSeen, markAiWipeSeen } from '../../../core/ai/aiWipeSeen';
@@ -8,7 +8,7 @@ import { getAiWipeSeen, markAiWipeSeen } from '../../../core/ai/aiWipeSeen';
 /**
  * 0054 (решение владельца 03.12): «Удалить все данные ИИ» на одном устройстве ставит
  * на аккаунт отметку времени сервера. Устройство, увидевшее в голове (`sync_head`)
- * отметку новее своей, стирает свои сводки и векторы и перечитывает облако с начала:
+ * отметку новее своей, стирает свои данные ИИ и перечитывает облако с начала:
  * там остались только разборы, сделанные после стирания. Выгрузка разборов ждёт,
  * пока отметка не сверена, — иначе старые копии этого устройства вернули бы стёртое.
  *
@@ -34,17 +34,10 @@ export async function applyAiWipeMark(uid: string, head?: string): Promise<boole
   }
   if (seen === wipedAt) return true;
 
-  // ponytail: стирается всё локальное, в том числе разбор, сделанный здесь после
-  // стирания и ещё не выгруженный, — его можно разобрать заново; облачные приедут
-  // перечиткой с начала.
-  const db = await getLocalDb(uid);
-  await db.clear('aiSummaries');
-  await db.clear('aiEmbeddings');
-  const tx = db.transaction('documents', 'readwrite');
-  for (const doc of await tx.store.getAll()) {
-    if (doc.aiProcessed) await tx.store.put({ ...doc, aiProcessed: false });
-  }
-  await tx.done;
+  // ponytail: стирается всё локальное, как на устройстве-инициаторе, в том числе
+  // разбор или разговор, сделанные здесь после стирания и ещё не выгруженные; облачные
+  // приедут перечиткой с начала.
+  await wipeLocalAiData(uid);
   invalidateEmbeddingIndexCache();
   invalidateMiniSearchCache();
   requestPullRewind(uid, null);

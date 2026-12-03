@@ -10,7 +10,8 @@ import 'fake-indexeddb/auto';
  *
  * Мутации: убрать стирание в applyAiWipeMark → красный 1; не сравнивать с увиденной
  * → красный 2; вернуть true на сбое чтения головы → красный 3; убрать сверку в
- * syncAllDerivedData → красный 4.
+ * syncAllDerivedData → красный 4; стирать на B только сводки и векторы (как до ревью
+ * 03.12, M2) → красный 5; убрать перечитку записи в цикле выгрузки (M1) → красный 6.
  */
 
 const h = vi.hoisted(() => ({ head: vi.fn(), saveSummary: vi.fn() }));
@@ -53,7 +54,7 @@ describe('отметка «данные ИИ стёрты» на другом у
     vi.clearAllMocks();
     localStorage.clear();
     const db = await getLocalDb(UID);
-    for (const s of ['documents', 'aiSummaries', 'aiEmbeddings'] as const) await db.clear(s);
+    for (const s of ['documents', 'aiSummaries', 'aiEmbeddings', 'aiPortrait', 'aiChatMemory'] as const) await db.clear(s);
   });
 
   it('1. новая отметка: сводки и векторы стёрты, «разобрана» снята, перечитка с начала', async () => {
@@ -93,5 +94,29 @@ describe('отметка «данные ИИ стёрты» на другом у
     h.head.mockResolvedValue(head(MARK));
     await AIDerivedDataSyncService.syncAllDerivedData(UID).catch(() => undefined);
     expect(h.saveSummary).not.toHaveBeenCalled();
+  });
+
+  it('5. B стирает всё, что стёр инициатор: портрет и память в IndexedDB, кэш портрета', async () => {
+    const db = await seed();
+    await db.put('aiPortrait', { id: 'singleton', text: 'синтетический портрет' } as never);
+    await db.put('aiChatMemory', { id: 'm1', text: 'синтетика' } as never);
+    localStorage.setItem(`ai_user_portrait_${UID}`, 'синтетический портрет');
+    await applyAiWipeMark(UID, head(MARK));
+    expect(await db.count('aiPortrait')).toBe(0);
+    expect(await db.count('aiChatMemory')).toBe(0);
+    expect(localStorage.getItem(`ai_user_portrait_${UID}`)).toBeNull();
+  });
+
+  it('6. стёрто посреди ручной выгрузки — остаток списка не выгружается', async () => {
+    const db = await getLocalDb(UID);
+    for (const n of [1, 2]) {
+      const id = `n${n}`;
+      await db.put('documents', { id, uuid: `aaaaaaaa-bbbb-4ccc-8ddd-00000000000${n}` } as never);
+      await db.put('aiSummaries', { documentId: id, documentUuid: `aaaaaaaa-bbbb-4ccc-8ddd-00000000000${n}`, summary: 'синтетика' } as never);
+    }
+    // Первая выгрузка — в это время быстрая полоса сверила отметку и стёрла копии.
+    h.saveSummary.mockImplementationOnce(async () => { await db.clear('aiSummaries'); });
+    await AIDerivedDataSyncService.syncAllSummaries(UID);
+    expect(h.saveSummary).toHaveBeenCalledTimes(1);
   });
 });

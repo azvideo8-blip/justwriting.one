@@ -304,14 +304,15 @@ export const AIEmbeddingService = {
    *  Stops early if E2E is locked; the rest retry on a later pass. */
   // failed — отказ выгрузки (в журнале); waiting — ждут, пока сама заметка дойдёт до
   // облака. Без них «всё уже синхронизировано» при оставшихся (диагностика).
-  async syncPendingToCloud(): Promise<{ synced: number; pending: number; locked: boolean; failed: number; waiting: number }> {
+  // unknown — отметка 0054 не сверилась, проход не начат: это не «всё выгружено» (ревью 03.12, L3).
+  async syncPendingToCloud(): Promise<{ synced: number; pending: number; locked: boolean; failed: number; waiting: number; unknown?: true }> {
     const uid = getCurrentUser()?.uid;
     // 0054: до сверки отметки «данные ИИ стёрты» ничего не выгружаем — иначе векторы,
     // стёртые на другом устройстве, вернулись бы в облако. Сверка стирает их здесь же,
     // поэтому список отставших берётся после неё. Нет ответа — проход позже.
     if (uid) {
       const { applyAiWipeMark } = await import('./aiWipeMark');
-      if (!(await applyAiWipeMark(uid))) return { synced: 0, pending: 0, locked: false, failed: 0, waiting: 0 };
+      if (!(await applyAiWipeMark(uid))) return { synced: 0, pending: 0, locked: false, failed: 0, waiting: 0, unknown: true };
     }
     const db = await getLocalDb();
     // Полный getAll здесь десериализовал векторы и чанк-тексты ВСЕХ заметок
@@ -341,8 +342,10 @@ export const AIEmbeddingService = {
       // DA-6 (проход 27.11): список снят в начале прохода; заметку могли скрыть от ИИ
       // или выбросить, пока выгружались предыдущие. Перечитка прямо перед выгрузкой;
       // не прочиталась — не выгружаем («нет ответа» ≠ «можно»).
+      // Ревью 03.12 (M1): и сам вектор — его могла стереть сверка отметки 0054.
       try {
         if (isExcludedFromAI(await db.get('documents', emb.documentId))) continue;
+        if ((await db.getKey('aiEmbeddings', emb.documentId)) === undefined) continue;
       } catch (e) {
         reportError(e, { action: 'embeddingSync_visibilityRead', documentId: emb.documentId });
         continue;
