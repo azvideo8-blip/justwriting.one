@@ -11,6 +11,7 @@
  * сохраняется прежнему владельцу), но не дольше FLUSH_LIMIT_MS.
  */
 import { reportError } from '../../shared/errors/reportError';
+import { useActivityLogStore } from '../../shared/activity/useActivityLogStore';
 import { clearSignOutWipeMark, setSignOutWipeMark, signOutWipeMarkFresh } from './signOutWipeMark';
 
 const FLUSH_LIMIT_MS = 1500;
@@ -87,6 +88,10 @@ export async function reloadForAccountChange(): Promise<void> {
     ]);
   }
   const target = nextLocation;
+  // Аудит 03.12-3 Н-6: смена аккаунта в этой вкладке (обрыв сессии, вход в соседней,
+  // ссылка сброса пароля) — журнал активности прежнего не переезжает к следующему.
+  // После выгрузки очередей: их отказы ещё пишутся в журнал.
+  useActivityLogStore.getState().clearLog();
   if (typeof window !== 'undefined') {
     if (target) window.location.assign(target);
     else window.location.reload();

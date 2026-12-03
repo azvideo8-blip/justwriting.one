@@ -58,4 +58,16 @@ describe('r5b: streak freeze cloud write', () => {
     await syncStreakFreezesWithCloud(uid);
     expect((await cloudDates(ic)).sort()).toEqual(['2026-10-10', '2026-11-15']);
   });
+
+  // Аудит 03.12-3 Н-7: ветку «сбой чтения — записи нет» не держал ни один тест.
+  // Мутация: `readCloudDates(userId).catch(() => null)` в streakFreeze.ts → красный.
+  it('сбой чтения облака — запись не идёт, облако и местный набор не меняются', async () => {
+    localStorage.setItem(STORAGE_KEYS.STREAK_FREEZES(uid), JSON.stringify(['2026-11-15']));
+    vi.spyOn(DataProvider, 'getLocalStoreRecord').mockRejectedValueOnce(new Error('503 Service Unavailable'));
+    const save = vi.spyOn(DataProvider, 'saveLocalStoreRecord');
+    const out = await syncStreakFreezesWithCloud(uid);
+    expect(save).not.toHaveBeenCalled();
+    expect([...out]).toEqual(['2026-11-15']);
+    expect(await cloudDates(ic)).toEqual(['2026-10-10']);
+  });
 });

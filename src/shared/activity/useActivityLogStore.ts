@@ -203,6 +203,8 @@ export const useActivityLogStore = create<ActivityLogState>((set, get) => ({
     if (typeof window !== 'undefined') {
       try {
         localStorage.removeItem(STORAGE_KEY);
+        // Аудит 03.12-3 Н-6: прежний ключ иначе читается на старте как «миграция».
+        localStorage.removeItem('error_log_v1');
       } catch {
         // ignore
       }

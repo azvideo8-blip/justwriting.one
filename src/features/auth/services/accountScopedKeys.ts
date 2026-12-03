@@ -9,6 +9,7 @@
 // accountScopedKeys.test.ts (инвентаризация по grep).
 
 import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
+import { useActivityLogStore } from '../../../shared/activity/useActivityLogStore';
 
 export function accountScopedLocalStorageKeys(uid: string): string[] {
   return [
@@ -262,6 +263,10 @@ function dropOwnJournalEntries(uid: string, key: string): void {
 /** Удаляет все ключи текущего аккаунта из localStorage/sessionStorage. */
 export function clearAccountScopedStorage(uid: string | null | undefined): void {
   if (!uid) return;
+  // Аудит 03.12-3 Н-6: журнал активности один на браузер, а стор держит записи в
+  // памяти — подметание снимало ключ, и первая же новая запись возвращала записи
+  // прежнего аккаунта («Стереть данные» без перезагрузки, доочистка на старте).
+  useActivityLogStore.getState().clearLog();
   for (const key of accountScopedLocalStorageKeys(uid)) {
     localStorage.removeItem(key);
   }
