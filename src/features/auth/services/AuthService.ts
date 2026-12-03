@@ -201,11 +201,19 @@ async function signOut(opts?: { clearLocalData?: boolean; force?: boolean; isAcc
     // устройствах» — отдельно, signOutOthers.
     await signOutUser({ scope: 'local' });
   } catch (e) {
-    // Выход не состоялся — и «Вы вышли» на следующей странице быть не должно.
-    takeAccountChangeNotice();
-    setAccountReloadTarget(null);
-    skipFlushOnAccountReload(false);
-    throw e;
+    if (opts?.isAccountDeletion) {
+      // Аудит 03.12 обл. 6 Н-3: аккаунта на сервере уже нет, устройство стёрто, а
+      // локальную сессию supabase-js снимает и при сетевом отказе. «Не удалось
+      // удалить» было бы неправдой о необратимом действии — извещение «Аккаунт
+      // удалён» остаётся, путь к /login тоже.
+      reportError(e, { action: 'signOut_afterAccountDeletion' }, 'warning');
+    } else {
+      // Выход не состоялся — и «Вы вышли» на следующей странице быть не должно.
+      takeAccountChangeNotice();
+      setAccountReloadTarget(null);
+      skipFlushOnAccountReload(false);
+      throw e;
+    }
   }
   // S-17 стирал здесь отметку добровольного выхода — наперегонки с соседней
   // вкладкой, которая по ней отличает «вышел сам» от обрыва сессии (S-33).
