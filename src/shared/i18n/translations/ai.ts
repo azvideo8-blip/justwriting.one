@@ -432,6 +432,7 @@ export const aiTranslations: Translations = {
   // в index-кусок, а лист ленивый (запас бюджета index — десятки байт).
   voice_sheet_where_audio: { ru: 'Голос уходит в службу распознавания речи браузера (Google, Apple) и превращается в текст.', en: 'Your voice goes to the browser speech recognition service (Google, Apple) and becomes text.' },
   voice_sheet_where_text: { ru: 'Текст уходит в ИИ-сервис только ради знаков препинания — слова не меняются.', en: 'The text goes to the AI service only for punctuation — the words are not changed.' },
+  voice_sheet_where_text_chat: { ru: 'Текст ляжет в поле ввода — к ИИ он уйдёт, только когда ты нажмёшь «Отправить».', en: 'The text goes into the input field — it reaches the AI only when you press Send.' },
   voice_sheet_cost: { ru: 'Тратит 1 запрос из дневного лимита. Осталось {remaining}.', en: 'Uses 1 request from the daily limit. {remaining} left.' },
   voice_sheet_dont_show: { ru: 'Больше не показывать', en: "Don't show again" },
   voice_sheet_record: { ru: 'Записать', en: 'Record' },

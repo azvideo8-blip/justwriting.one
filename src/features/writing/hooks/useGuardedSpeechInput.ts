@@ -10,9 +10,14 @@ interface UseGuardedSpeechInputProps {
   onSessionEnd: (fullText: string) => void;
   onError?: ((error: string) => void) | undefined;
   onUnmountText?: ((fullText: string) => void) | undefined;
+  /** 'chat' — диктовка в поле разговора с ИИ: пунктуации нет, текст уходит к ИИ
+   *  только по «Отправить»; предупреждение и отметка «видел» — свои. */
+  variant?: DictationVariant | undefined;
 }
 
-export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText }: UseGuardedSpeechInputProps) {
+export type DictationVariant = 'note' | 'chat';
+
+export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, variant = 'note' }: UseGuardedSpeechInputProps) {
   const { isListening, liveText, interimText, startListening, stopListening, cancel, hasSupport } = useSpeechInput({ onSessionEnd, onError, onUnmountText });
   const { confirm } = useConfirmDialog();
   const { t } = useLanguage();
@@ -29,7 +34,7 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText }: 
       return;
     }
     if (opts?.noticeHandled) {
-      markDictationNoticeSeen(user?.uid ?? null);
+      markDictationNoticeSeen(user?.uid ?? null, variant);
       startListening();
       return;
     }
@@ -41,12 +46,13 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText }: 
     // он не «другой зарегистрированный аккаунт», и подметание при выходе его
     // стирает (LS-6).
     const noticeUid = user?.uid ?? 'guest';
-    const noticeSeen = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(noticeUid)) === '1';
+    const noticeSeen = typeof localStorage !== 'undefined' && noticeSeenFor(noticeUid, variant);
+    const chat = variant === 'chat';
 
     if (isVault) {
       const ok = await confirm({
         title: t('voice_confirm_title'),
-        message: t('voice_confirm_vault_desc'),
+        message: t(chat ? 'voice_confirm_vault_desc_chat' : 'voice_confirm_vault_desc'),
         confirmLabel: t('voice_confirm_continue'),
         cancelLabel: t('common_cancel'),
       });
@@ -54,16 +60,16 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText }: 
     } else if (!noticeSeen) {
       const ok = await confirm({
         title: t('voice_confirm_title'),
-        message: t('voice_confirm_desc'),
+        message: t(chat ? 'voice_confirm_desc_chat' : 'voice_confirm_desc'),
         confirmLabel: t('voice_confirm_ok'),
         cancelLabel: t('common_cancel'),
       });
       if (!ok) return;
-      markDictationNoticeSeen(user?.uid ?? null);
+      markDictationNoticeSeen(user?.uid ?? null, variant);
     }
 
     startListening();
-  }, [confirm, isListening, startListening, stopListening, t, user]);
+  }, [confirm, isListening, startListening, stopListening, t, user, variant]);
 
   return {
     isListening,
@@ -78,8 +84,18 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText }: 
   };
 }
 
-function markDictationNoticeSeen(uid: string | null): void {
+/** Полное предупреждение (V2, с пунктуацией) покрывает и чат; чатовое — только чат. */
+function noticeSeenFor(uid: string, variant: DictationVariant): boolean {
+  if (localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(uid)) === '1') return true;
+  return variant === 'chat' && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_CHAT(uid)) === '1';
+}
+
+function markDictationNoticeSeen(uid: string | null, variant: DictationVariant): void {
   try {
+    if (variant === 'chat') {
+      localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_CHAT(uid ?? 'guest'), '1');
+      return;
+    }
     // v1 остаётся записанным на устройстве: откат на предыдущую сборку не должен
     // снова показывать старое предупреждение человеку, который уже согласился.
     localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN, '1');
@@ -93,10 +109,10 @@ function markDictationNoticeSeen(uid: string | null): void {
 /** MF-5: показывать ли лист «Голосовой ввод» перед записью на телефоне. С сейфом —
  *  всегда и без галочки; приватную часть — хотя бы раз (V2); дальше — пока не
  *  отмечено «Больше не показывать» этим человеком. */
-export function voiceNoticeDecision(uid: string | null, vault: boolean): 'vault' | 'sheet' | 'start' {
+export function voiceNoticeDecision(uid: string | null, vault: boolean, variant: DictationVariant = 'note'): 'vault' | 'sheet' | 'start' {
   if (vault) return 'vault';
   try {
-    if (!uid || localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(uid)) !== '1') return 'sheet';
+    if (!uid || !noticeSeenFor(uid, variant)) return 'sheet';
     if (uid && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid)) === '1') return 'start';
   } catch {
     // приватный режим: лист показывается, запись не ломается

@@ -106,4 +106,38 @@ describe('R7F-015: предупреждение о диктовке — по а�
     // отметку стирает (LS-6), а не защищает.
     expect(clearAccountScopedStorageGuarded('uid-owner')).toBe(true);
   });
+
+  // Диктовка в чате ИИ (03.12): её предупреждение без слов про пунктуацию, и согласие
+  // с ним не открывает диктовку на главной, где текст уходит в ИИ за знаками.
+  // Мутации: chat пишет V2 → красный 1; noticeSeenFor не смотрит V2 для чата → красный 2;
+  // окно чата с текстом главной → красный 1.
+  describe('вариант chat', () => {
+    function toggleChat() {
+      const { result } = renderHook(() => useGuardedSpeechInput({ onSessionEnd: () => undefined, variant: 'chat' }));
+      act(() => { void result.current.toggleListening(); });
+    }
+
+    it('1. чатовое предупреждение — свой текст и своя отметка; главная всё равно спросит', async () => {
+      mockUser = { uid: A };
+      toggleChat();
+      await vi.waitFor(() => expect(mockConfirm).toHaveBeenCalledTimes(1));
+      expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'voice_confirm_desc_chat' }));
+      expect(localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(A))).toBeNull();
+      expect(voiceNoticeDecision(A, false, 'chat')).toBe('sheet');
+      localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(A), '1');
+      expect(voiceNoticeDecision(A, false, 'chat'), 'чат: видел и «не показывать»').toBe('start');
+      expect(voiceNoticeDecision(A, false), 'главная: про пунктуацию не предупреждён').toBe('sheet');
+      mockConfirm.mockClear();
+      toggle();
+      await vi.waitFor(() => expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'voice_confirm_desc' })));
+    });
+
+    it('2. полное предупреждение с главной чату засчитывается', async () => {
+      mockUser = { uid: A };
+      localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(A), '1');
+      toggleChat();
+      await vi.waitFor(() => expect(mockStart).toHaveBeenCalled());
+      expect(mockConfirm).not.toHaveBeenCalled();
+    });
+  });
 });

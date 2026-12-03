@@ -167,6 +167,33 @@ export async function waitForDictationDelivery(): Promise<void> {
 /** N-4: тост с несохранённым сказанным висит, пока его можно выделить руками. */
 export const COPY_FAILED_TOAST_MS = 60_000;
 
+type ShowToast = ReturnType<typeof useToast>['showToast'];
+
+/** Ревью D (09.10): сказанное не пропадает молча — тост с копированием (нажатие и
+ *  есть жест для буфера обмена). Им же пользуется диктовка в чате ИИ. */
+export function offerSpokenCopy(showToast: ShowToast, t: (k: string) => string, text: string, messageKey: string): void {
+  // NB-2: отказ буфера обмена не глотается — сказанное отдаётся в самом
+  // error-тосте (его можно выделить и скопировать вручную), кнопка — ещё
+  // одна попытка тем же жестом.
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Ревью 0.11.24, N-4: за 3 с текст не выделить — тост с ним висит минуту.
+      showToast(`${t('voice_copy_failed')}: ${text}`, 'error', {
+        label: t('voice_copy_text'),
+        onClick: () => { void copy(); },
+      }, { durationMs: COPY_FAILED_TOAST_MS });
+    }
+  };
+  // Ревью выпуска 0.11.24: сказанное живёт только в этом тосте — за 3 с его
+  // не заметить и не нажать «Скопировать». Висит, как и тост отказа копирования.
+  showToast(t(messageKey), 'warning', {
+    label: t('voice_copy_text'),
+    onClick: () => { void copy(); },
+  }, { durationMs: COPY_FAILED_TOAST_MS });
+}
+
 export function useDictation(): DictationApi {
   const [token] = useState(() => Symbol('dictation-host'));
   const { t } = useLanguage();
@@ -208,28 +235,7 @@ export function useDictation(): DictationApi {
   // Ревью D (09.10): сказанное не пропадает молча и не уезжает в чужую заметку.
   // Текст отдаётся тостом с копированием — нажатие на кнопку и есть жест,
   // который разрешает запись в буфер обмена.
-  const offerCopy = useCallback((text: string, messageKey: string) => {
-    // NB-2: отказ буфера обмена не глотается — сказанное отдаётся в самом
-    // error-тосте (его можно выделить и скопировать вручную), кнопка — ещё
-    // одна попытка тем же жестом.
-    const copy = async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // Ревью 0.11.24, N-4: за 3 с текст не выделить — тост с ним висит минуту.
-        showToast(`${t('voice_copy_failed')}: ${text}`, 'error', {
-          label: t('voice_copy_text'),
-          onClick: () => { void copy(); },
-        }, { durationMs: COPY_FAILED_TOAST_MS });
-      }
-    };
-    // Ревью выпуска 0.11.24: сказанное живёт только в этом тосте — за 3 с его
-    // не заметить и не нажать «Скопировать». Висит, как и тост отказа копирования.
-    showToast(t(messageKey), 'warning', {
-      label: t('voice_copy_text'),
-      onClick: () => { void copy(); },
-    }, { durationMs: COPY_FAILED_TOAST_MS });
-  }, [showToast, t]);
+  const offerCopy = useCallback((text: string, messageKey: string) => offerSpokenCopy(showToast, t, text, messageKey), [showToast, t]);
 
   // Пунктуация идёт до пятнадцати секунд после Stop, и человек успевает открыть
   // другую заметку: вставка обязана попасть туда, где начиналась запись.

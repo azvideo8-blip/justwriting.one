@@ -23,6 +23,9 @@ test('диктовка в разговоре с ИИ: лист, запись, т
   await mic.click();
   const sheet = page.getByRole('dialog').filter({ hasText: /Голосовой ввод/ });
   await expect(sheet).toBeVisible({ timeout: 5_000 });
+  // В чате пунктуации нет — лист не обещает «только ради знаков препинания».
+  await expect(sheet).toContainText(/только когда ты нажмёшь «Отправить»/);
+  await expect(sheet).not.toContainText(/знаков препинания/);
   await sheet.getByRole('button', { name: /^Записать$/ }).click();
   await expect.poll(async () => (await speechCounters(page)).starts, { timeout: 5_000 }).toBe(1);
 

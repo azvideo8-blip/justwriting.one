@@ -49,6 +49,9 @@ export const STORAGE_KEYS = {
   DICTATION_NOTICE_SEEN_V2: (uid: string) => `jw_dictation_notice_seen_v2_${uid}`,
   /** MF-5: «Больше не показывать» в листе «Голосовой ввод» на телефоне — по человеку. */
   DICTATION_NOTICE_DISMISSED: (uid: string) => `jw_dictation_notice_dismissed_${uid}`,
+  /** Предупреждение диктовки в чате ИИ (без пунктуации) — своя отметка: согласием на
+   *  пунктуацию на главной (V2) она не считается, V2 же чату засчитывается. */
+  DICTATION_NOTICE_SEEN_CHAT: (uid: string) => `jw_dictation_notice_seen_chat_${uid}`,
   PENDING_RECOVERY_CODE: (uid: string) => `pending_recovery_code_${uid}`,
   /** V-1.1: шаг мастера приглашения по хэшу токена из ссылки (sessionStorage). */
   INVITE_WIZARD_STATE: (tokenHash: string) => `jw_invite_wizard_${tokenHash}`,

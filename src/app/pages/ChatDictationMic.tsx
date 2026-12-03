@@ -2,10 +2,12 @@ import { lazy, Suspense, useState, type Dispatch, type SetStateAction } from 're
 import { Mic, MicOff } from 'lucide-react';
 import { IconButton } from '../../shared/components/IconButton';
 import { useLanguage } from '../../shared/i18n';
+import { useToast } from '../../shared/components/Toast';
 import { cn } from '../../core/utils/utils';
 import { getCurrentUser } from '../../core/auth';
 import { dismissVoiceNotice, useGuardedSpeechInput, voiceNoticeDecision } from '../../features/writing/hooks/useGuardedSpeechInput';
 import type { VoiceNotice } from '../../features/writing/components/MobileVoiceNoticeSheet';
+import { offerSpokenCopy } from '../../features/writing/hooks/useDictation';
 
 const MobileVoiceNoticeSheet = lazy(() => import('../../features/writing/components/MobileVoiceNoticeSheet').then(m => ({ default: m.MobileVoiceNoticeSheet })));
 
@@ -19,7 +21,8 @@ export function appendSpoken(cur: string, spoken: string): string {
 /**
  * Владелец 03.12: микрофон в поле разговора с ИИ, как на главной. Те же
  * предупреждения про голос и сейф (useGuardedSpeechInput; на телефоне — лист
- * MF-5, старт в том же нажатии ради iOS). Пунктуации нет: текст ложится в поле,
+ * MF-5, старт в том же нажатии ради iOS) — в варианте «chat»: без слов про пунктуацию,
+ * и согласием на неё на главной не считаются. Пунктуации нет: текст ложится в поле,
  * человек правит и отправляет сам — лишнего запроса к ИИ диктовка здесь не тратит.
  * Живет в app-слое: ai не может импортировать writing.
  */
@@ -28,8 +31,12 @@ export function ChatDictationMic({ isMobile, setInputText }: {
   setInputText: Dispatch<SetStateAction<string>>;
 }) {
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const session = useGuardedSpeechInput({
+    variant: 'chat',
     onSessionEnd: text => setInputText(cur => appendSpoken(cur, text)),
+    // Ушли из чата посреди записи — поля уже нет: сказанное отдаётся тостом с копированием.
+    onUnmountText: text => offerSpokenCopy(showToast, t, text, 'voice_left_screen_copy'),
   });
   const { isListening, liveText, interimText, hasSupport, isVaultActive } = session;
   const [notice, setNotice] = useState<VoiceNotice | null>(null);
@@ -38,9 +45,9 @@ export function ChatDictationMic({ isMobile, setInputText }: {
 
   const onMic = () => {
     if (isListening || !isMobile) { void session.toggleListening(); return; }
-    const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive);
+    const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive, 'chat');
     if (decision === 'start') { void session.toggleListening({ noticeHandled: true }); return; }
-    setNotice({ vault: decision === 'vault', remaining: null });
+    setNotice({ vault: decision === 'vault', remaining: null, chat: true });
   };
   const onRecord = (dismiss: boolean) => {
     if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null);
