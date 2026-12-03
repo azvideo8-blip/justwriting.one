@@ -148,6 +148,15 @@ describe('MP-1: мобильная читалка заметки', () => {
     await waitFor(() => expect(onAnalyzeNote).toHaveBeenCalledWith('doc-mp1'));
   });
 
+  // Аудит 03.12 обл. 8 (подозрение 4): нечитаемую заметку разбирать нечем — кнопки нет.
+  // Мутация: снять `readable &&` у кнопки разбора в «ⓘ» — красный.
+  it('заметка не расшифровалась — в «ⓘ» нет «Разобрать»', async () => {
+    renderPreview({ session: { ...session, _decryptionError: true } as unknown as ArchiveSession });
+    fireEvent.click(screen.getByRole('button', { name: 'Инфо' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Инфо' });
+    expect(dialog.textContent).not.toContain('Разобрать заметку через ИИ');
+  });
+
   it('десктопный предпросмотр остаётся прежним: дата, «Теги», метка и разбор на месте', () => {
     layoutMode = 'desktop';
     renderPreview();

@@ -442,7 +442,10 @@ export function MobileNoteReader({
                 ) : summaryLoadFailed && onRetrySummary ? (
                   <LoadNotice variant="row" className="mt-2" text={t('archive_summary_load_error')} onRetry={onRetrySummary} />
                 ) : (
-                  <div className="mt-2 space-y-2">
+                  // Аудит 03.12 обл. 8 (подозрение 4): нечитаемую заметку (сейф заперт, не
+                  // расшифровалась, текст не загружен) разбирать нечем — кнопки нет, как у
+                  // «скрыть от ИИ».
+                  readable && <div className="mt-2 space-y-2">
                     <Button
                       onClick={() => onAnalyze?.()}
                       aria-describedby="analyze-caption-m"
@@ -492,7 +495,7 @@ export function MobileNoteReader({
           onAddTag={() => setTagSheetOpen(true)}
           aiProcessed={!!summary}
           aiLoading={!!analyzing}
-          onAIClick={summary ? onClearAnalysis : onAnalyze}
+          onAIClick={summary ? onClearAnalysis : (readable ? onAnalyze : undefined)}
           onDelete={() => onDelete?.(session)}
           onLabelChange={labelId => onLabelChange?.(session, labelId)}
           onStorageChange={() => onStorageChange?.()}
