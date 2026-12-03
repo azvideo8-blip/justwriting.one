@@ -10,6 +10,10 @@ import { ArchiveSession } from '../../types';
 import { useActivityLogStore } from '../../../../shared/activity/useActivityLogStore';
 import { onDomainEvent } from '../../../../core/events/domainEvents';
 
+// EC-3: часы устройства сверены с сервером (0 с); отдельные кейсы ниже меняют ответ.
+const skew = vi.hoisted(() => ({ sec: 0 as number | null }));
+vi.mock('../../../../core/auth/serverClockSkew', () => ({ serverClockSkewSec: async () => skew.sec }));
+
 vi.mock('../../../../core/services/DocumentService', () => ({
   DocumentService: {
     trashDocument: vi.fn().mockResolvedValue({ cloudSynced: true }),
@@ -180,6 +184,19 @@ describe('FEAT-5 Archive Trash Service', () => {
     expect(remainingSessions.map(s => s.id)).toEqual(['active_1', 'trash_recent']);
     expect(StorageService.deleteDocument).toHaveBeenCalledWith('u1', 'trash_expired', undefined, { fromTrash: true });
     expect(StorageService.deleteDocument).toHaveBeenCalledTimes(1);
+  });
+
+  // EC-3 (SYS-1 R4): срок считают часы устройства. Ушли или не сверены — удаления
+  // навсегда нет, заметка остаётся в корзине. Мутация: снять страж часов — красный.
+  it.each([['часы ушли на сутки', 86_400], ['сервер не ответил', null]])('pruneExpiredTrash: %s — ничего не удаляет', async (_n, sec) => {
+    skew.sec = sec;
+    const now = 1700000000000;
+    const expired = makeSession({ id: 'exp_skew', trashedAt: now - 11 * 24 * 60 * 60 * 1000 });
+    const { prunedCount, remainingSessions } = await pruneExpiredTrash([expired], 'u1', now);
+    skew.sec = 0;
+    expect(prunedCount).toBe(0);
+    expect(remainingSessions.map(x => x.id)).toEqual(['exp_skew']);
+    expect(StorageService.deleteDocument).not.toHaveBeenCalled();
   });
 
   // N-50: удаление, которое не прошло, не выдаётся за прошедшее.
