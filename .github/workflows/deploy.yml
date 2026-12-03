@@ -40,6 +40,11 @@ jobs:
     environment: production
     # R4-8: зависшая выкатка не держит очередь (cancel-in-progress: false) вечно.
     timeout-minutes: 30
+    # Дейлик 03.12 Н-5 (класс L-10): адрес сервера — через env, не подстановкой
+    # в текст run: `"`/`$` в значении не ломают скрипт.
+    env:
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -198,7 +203,7 @@ jobs:
         id: migrations_gate
         run: |
           set -euo pipefail
-          APPLIED=$($DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy migrations-applied')
+          APPLIED=$($DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo /usr/local/sbin/jw-deploy migrations-applied')
           MISSING=""
           for f in supabase/migrations/[0-9]*.sql; do
             n=$(basename "$f")
@@ -218,17 +223,17 @@ jobs:
           # их прятала от посетителей одна строка nginx.
           find dist -name '*.map' -delete
           # EA-11: свой каталог (mktemp, 0700), а не общий предсказуемый /tmp/dist-new.
-          REMOTE_DIR=$($DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'mktemp -d /tmp/jw-dist.XXXXXX')
+          REMOTE_DIR=$($DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'mktemp -d /tmp/jw-dist.XXXXXX')
           # Каталог создан — убирать его надо и при падении rsync, до heredoc с
           # его собственной ловушкой (R3 §4.1.1 j).
-          trap '$DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "rm -rf $REMOTE_DIR" || true' EXIT
+          trap '$DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" "rm -rf $REMOTE_DIR" || true' EXIT
           # R5-049: метаданные Finder в публичный корень не едут.
           rsync -az --delete --exclude .DS_Store -e "$DEPLOY_SSH" dist/ \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:$REMOTE_DIR/
+            "${DEPLOY_USER}@${DEPLOY_HOST}":$REMOTE_DIR/
           # jw-deploy client-publish: снимок index.html/sw.js для отката, копия без
           # --delete (открытая страница догружает куски старого бандла; лишнее
           # подчищается по возрасту), владелец www-data. Каталог убирает trap выше.
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "sudo /usr/local/sbin/jw-deploy client-publish $REMOTE_DIR"
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" "sudo /usr/local/sbin/jw-deploy client-publish $REMOTE_DIR"
 
       - name: Сборка и выкатка службы
         id: deploy_api
@@ -270,24 +275,24 @@ jobs:
           # (ai 6.0.257 против 6.0.191 в корне). Лок рядом с манифестом нужен ещё и
           # потому, что Dependabot смотрит на каталог, а не на отдельный файл.
           # EA-11: свой каталог (mktemp, 0700), а не общие /tmp/server.mjs и /tmp/api-package.json.
-          REMOTE_DIR=$($DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'mktemp -d /tmp/jw-api.XXXXXX')
-          trap '$DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "rm -rf $REMOTE_DIR" || true' EXIT
+          REMOTE_DIR=$($DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'mktemp -d /tmp/jw-api.XXXXXX')
+          trap '$DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" "rm -rf $REMOTE_DIR" || true' EXIT
           $DEPLOY_SCP "$RUNNER_TEMP/server.mjs" \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:$REMOTE_DIR/server.mjs
+            "${DEPLOY_USER}@${DEPLOY_HOST}":$REMOTE_DIR/server.mjs
           $DEPLOY_SCP deploy/api/package.json \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:$REMOTE_DIR/api-package.json
+            "${DEPLOY_USER}@${DEPLOY_HOST}":$REMOTE_DIR/api-package.json
           $DEPLOY_SCP deploy/api/package-lock.json \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:$REMOTE_DIR/api-package-lock.json
+            "${DEPLOY_USER}@${DEPLOY_HOST}":$REMOTE_DIR/api-package-lock.json
           # M-3: снимок прошлого прогона (не дошёл до очистки) убираем первым:
           # провал npm ci ниже иначе откатил бы живые зависимости на него.
           # R5-009: и свежий server.mjs.prev снимаем ДО отметки swapped, отдельным
           # вызовом. Внутри удалённого блока сбой копии (ENOSPC) при уже
           # выставленной отметке откатывал на .prev прошлой выкатки — релиз назад.
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy api-snapshot'
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo /usr/local/sbin/jw-deploy api-snapshot'
           # M-4: откат ниже только после этой отметки. Сбой раньше (сборка, scp,
           # снимок) не трогал прод, а server.mjs.prev там мог быть старше живой.
           echo "swapped=1" >> "$GITHUB_OUTPUT"
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "REMOTE_DIR=$REMOTE_DIR bash -s" <<'REMOTE'
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" "REMOTE_DIR=$REMOTE_DIR bash -s" <<'REMOTE'
             set -euo pipefail
             # Падение шага не должно оставлять каталог (и staging с npm-деревом)
             # в /tmp на сервере.
@@ -334,7 +339,7 @@ jobs:
       - name: Очистка снимка службы
         if: success() && inputs.what != 'client'
         run: |
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy api-cleanup'
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo /usr/local/sbin/jw-deploy api-cleanup'
 
       # F-047: старые ассеты удаляются только после того, как релиз прошёл проверку входа.
       # Если проверка упадёт и сработает откат к index.html.prev, его бандлы старше 14 дней
@@ -342,7 +347,7 @@ jobs:
       - name: Очистка устаревших ассетов клиента
         if: success() && inputs.what != 'api'
         run: |
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy client-cleanup'
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo /usr/local/sbin/jw-deploy client-cleanup'
 
       # Объявление в теме «Новости» группы в Telegram — только после проверок.
       # Сбой объявления выкатку не роняет: скрипт выходит с 0, а на случай
@@ -365,7 +370,7 @@ jobs:
       - name: Откат службы при сбое
         if: failure() && inputs.what != 'client' && steps.deploy_api.outputs.swapped == '1'
         run: |
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy api-rollback'
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo /usr/local/sbin/jw-deploy api-rollback'
 
       # Если проверка после выкатки клиента упала — возвращаем index.html и sw.js.
       # Старые бандлы в assets сохранены благодаря ротации по возрасту, поэтому
@@ -373,7 +378,7 @@ jobs:
       - name: Откат клиента при сбое
         if: failure() && inputs.what != 'api' && steps.deploy_client.outcome != 'skipped' && steps.deploy_client.outcome != ''
         run: |
-          $DEPLOY_SSH ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo /usr/local/sbin/jw-deploy client-rollback'
+          $DEPLOY_SSH "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo /usr/local/sbin/jw-deploy client-rollback'
 
       - name: Убрать ключ доступа
         if: always()
