@@ -685,3 +685,22 @@ export async function assertMobileScreenRendered(page: Page, path: string): Prom
     `на ${path} не появился ни один характерный контрол (${selector}) — экран не собрался`,
   ).toBeVisible({ timeout: 20_000 });
 }
+
+/**
+ * Сохранить заметку через экран письма на телефоне (перенесено из mb11 — общий шаг).
+ * Барьер — закрытие окна завершения: оно закрывается, когда запись легла.
+ */
+export async function saveNoteMobile(page: Page, text: string, title: string): Promise<void> {
+  await page.goto('/');
+  const editor = page.locator('textarea').first();
+  await editor.waitFor({ state: 'visible', timeout: 30_000 });
+  await editor.fill(text);
+  await page.locator('[data-write-toolbar]').getByRole('button', { name: /^Сохранить$/ }).click();
+  const finish = page.getByRole('dialog').first();
+  await expect(finish).toBeVisible({ timeout: 15_000 });
+  const titleInput = finish.getByLabel(/Название/).first();
+  if (await titleInput.isVisible().catch(() => false)) await titleInput.fill(title);
+  await finish.getByRole('button', { name: /^Сохранить$/ }).click();
+  await expect(page.locator('[aria-labelledby="finish-modal-title"]'), 'окно завершения не закрылось — сохранение не дошло')
+    .toBeHidden({ timeout: 20_000 });
+}
