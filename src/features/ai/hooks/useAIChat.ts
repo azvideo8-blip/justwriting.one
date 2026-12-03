@@ -682,14 +682,14 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       // ответах этого диалога (то, что ушло в apiMessages), — тоже ссылка, если
       // заметка есть на устройстве и не скрыта. Раньше страж его вырезал, и в
       // ответе оставалось «перекликается с, где…».
-      // EC-1: источники payload хода, видимые при сборке, — что сверяет повтор перед
-      // запасным вызовом. Уже скрытые к сборке в payload не вошли (тема — M-2).
-      const topicKey = currentDialogue.documentUuid ?? currentDialogue.documentId;
-      const turnSources = [...(injectedDocumentIds ?? []), ...(topicKey ? [topicKey] : [])].filter(id => !hiddenCiteIds.has(id));
       const citeIds = [
         ...(injectedDocumentIds ?? []),
         ...apiMessages.filter(m => m.role === 'assistant').flatMap(m => extractCitationIds(m.content)).filter(id => !hiddenCiteIds.has(id)),
       ];
+      // EC-1: источники payload хода, видимые при сборке, — что сверяет повтор перед
+      // запасным вызовом: выдача, заметки из прошлых ответов в истории и тема (M-2).
+      const topicKey = currentDialogue.documentUuid ?? currentDialogue.documentId;
+      const turnSources = [...citeIds, ...(topicKey ? [topicKey] : [])].filter(id => !hiddenCiteIds.has(id));
 
       // LD-6 (ревью): контекст может расширить ход (согласие после широкого хода
       // с найденными записями). Правило заметки для сервера строится по

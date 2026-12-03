@@ -36,12 +36,16 @@ vi.mock('../../services/aiChatContext', () => ({
 }));
 
 
-async function setup(hideDuringStream: boolean) {
+async function setup(hideDuringStream: boolean, hideId = 'n_ec1') {
   const db = await getLocalDb();
   await db.put('documents', { id: 'n_ec1', uuid: 'n_ec1-u', title: 'т', content: 'синтетика', updatedAt: 1 } as never);
-  await db.put('aiDialogues', { id: 'dlg-ec1', title: 'т', personaId: 'editor', personaName: 'Р', personaEmoji: '✍️', createdAt: 1, updatedAt: 1, messages: [] } as AIDialogue);
+  await db.put('documents', { id: 'n_hist', uuid: 'n_hist-u', title: 'т2', content: 'синтетика 2', updatedAt: 1 } as never);
+  // Прошлый ответ в истории ссылается на n_hist — его пересказ едет в payload хода.
+  await db.put('aiDialogues', { id: 'dlg-ec1', title: 'т', personaId: 'editor', personaName: 'Р', personaEmoji: '✍️', createdAt: 1, updatedAt: 1, messages: [
+    { role: 'user', content: 'раньше', type: 'chat' }, { role: 'assistant', content: 'об этом [#n_hist]', type: 'chat' },
+  ] } as AIDialogue);
   vi.spyOn(transport, 'streamChat').mockImplementation(async () => {
-    if (hideDuringStream) await db.put('documents', { id: 'n_ec1', uuid: 'n_ec1-u', title: 'т', content: 'синтетика', updatedAt: 2, excludedFromAI: true } as never);
+    if (hideDuringStream) await db.put('documents', { ...(await db.get('documents', hideId)), updatedAt: 2, excludedFromAI: true } as never);
     throw new Error('NETWORK_DROP');
   });
   const callableSpy = vi.spyOn(transport, 'callableChat').mockResolvedValue('ответ запасного пути');
@@ -64,6 +68,10 @@ describe('EC-1 Ч-2: запасной вызов чата сверяет вид�
 
   it('заметку скрыли, пока поток шёл, — запасного вызова нет', async () => {
     expect(await setup(true)).not.toHaveBeenCalled();
+  });
+
+  it('заметку из прошлого ответа в истории скрыли, пока поток шёл, — запасного вызова нет', async () => {
+    expect(await setup(true, 'n_hist')).not.toHaveBeenCalled();
   });
 
   it('КОНТРОЛЬ: заметка видима — запасной вызов идёт', async () => {
