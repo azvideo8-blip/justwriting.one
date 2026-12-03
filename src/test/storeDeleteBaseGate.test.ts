@@ -40,6 +40,12 @@ describe('SYS-5: каждое удаление ИИ-записи выбирае�
     const unknown: string[] = [];
     for (const f of walk('src')) {
       const src = readFileSync(f, 'utf8');
+      // EC-7 (исследование 03.12, W-3): вызов без `;`, ссылка, bind — не скрываются: каждое
+      // упоминание вне определения должно разобраться как вызов с режимом.
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+      const mentions = f.endsWith('LocalStoreSyncService.ts') ? 0 : (code.match(/\bscheduleStoreDelete\b/g) ?? []).length;
+      const calls = [...code.matchAll(/scheduleStoreDelete\(([^;]*?)\);/g)].length;
+      if (mentions > calls) unknown.push(`${f}: ${mentions - calls} упоминаний scheduleStoreDelete не в форме «вызов;» — ссылка, bind или вызов без точки с запятой`);
       for (const m of src.matchAll(/scheduleStoreDelete\(([^;]*?)\);/g)) {
         const args = m[1]!;
         const mode = /,\s*'any'\s*$/.test(args) ? 'any' : /cloudBaseOf\(/.test(args) ? 'seen' : null;
