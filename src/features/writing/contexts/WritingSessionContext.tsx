@@ -1,3 +1,4 @@
+import { setFinishHoldsPause } from '../hooks/appendDictation';
 import React, { createContext, useContext, useRef, useState, useEffect } from 'react';
 import type { AppUser } from '../../../core/auth/types';
 import { UserProfile, Session } from '../../../types';
@@ -165,6 +166,7 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
   const keystrokeTrackerRef = React.useRef(new KeystrokeTracker());
   const [devKpmStats, setDevKpmStats] = React.useState<KeystrokeStats | null>(null);
   const [isFinishModalOpen, setIsFinishModalOpen] = useState(false);
+  useEffect(() => { setFinishHoldsPause(isFinishModalOpen); return () => setFinishHoldsPause(false); }, [isFinishModalOpen]);
 
   React.useEffect(() => {
     if (!import.meta.env.DEV) return;
