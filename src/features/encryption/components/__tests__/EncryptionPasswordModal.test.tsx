@@ -243,7 +243,9 @@ describe('EncryptionPasswordModal, режим разблокировки (R-6)',
     });
   });
 
-  it('очищает флаг сбоя после успешной разблокировки', async () => {
+  // Аудит 03.12 обл. 4: флаг снимает unlockVault, когда пароли сошлись (тест —
+  // changePasswordOrder.a4n2). Окно его не трогает: прежде гасило баннер при разных паролях.
+  it('окно не снимает флаг расхождения само — решает unlockVault', async () => {
     localStorage.setItem('vault_auto_created_u1', '1');
     sessionStorage.setItem('vault_auto_unlock_failed_u1', '1');
     unlockVault.mockResolvedValueOnce(undefined);
@@ -262,7 +264,7 @@ describe('EncryptionPasswordModal, режим разблокировки (R-6)',
     await waitFor(() => {
       expect(onDone).toHaveBeenCalled();
     });
-    expect(sessionStorage.getItem('vault_auto_unlock_failed_u1')).toBeNull();
+    expect(sessionStorage.getItem('vault_auto_unlock_failed_u1')).toBe('1');
   });
 });
 

@@ -73,4 +73,27 @@ describe('Н-2: смена пароля при обрыве сети', () => {
     useEncryptionStore.getState().lockVault();
     await expect(unlockVault('u-a4', NEW)).resolves.toBeUndefined();
   }, 60_000);
+
+  // Аудит 03.12 обл. 4, подозрения 1–2 (D-28): пароль входа сгорал до успеха сведения,
+  // а флаг расхождения снимало окно при любой разблокировке.
+  // Мутации: не возвращать пароль при отказе сведения — красный второй; не снимать флаг
+  // в unlockVault — красный первый.
+  it('сведение удалось — флаг расхождения снят', async () => {
+    const { setPendingLoginPassword } = await import('@/core/crypto/pendingLoginPassword');
+    sessionStorage.setItem('vault_auto_unlock_failed_u-a4', '1');
+    setPendingLoginPassword('u-a4', NEW);
+    await unlockVault('u-a4', OLD);
+    expect(sessionStorage.getItem('vault_auto_unlock_failed_u-a4')).toBeNull();
+  }, 60_000);
+
+  it('сведение не удалось — флаг остаётся, пароль входа возвращён для повтора', async () => {
+    const { setPendingLoginPassword, takePendingLoginPassword } = await import('@/core/crypto/pendingLoginPassword');
+    sessionStorage.setItem('vault_auto_unlock_failed_u-a4', '1');
+    setPendingLoginPassword('u-a4', NEW);
+    st.failSavesFrom = st.saves + 1;
+    await unlockVault('u-a4', OLD);
+    st.failSavesFrom = Infinity;
+    expect(sessionStorage.getItem('vault_auto_unlock_failed_u-a4')).toBe('1');
+    expect(takePendingLoginPassword('u-a4')).toBe(NEW);
+  }, 60_000);
 });

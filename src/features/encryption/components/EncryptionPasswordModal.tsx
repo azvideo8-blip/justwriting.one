@@ -182,11 +182,9 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
     setBusy(true);
     setError(null);
     try {
+      // Флаг расхождения паролей снимает сам unlockVault — только когда пароли сошлись
+      // (аудит 03.12 обл. 4): прежде окно снимало его всегда, и баннер гас при разных паролях.
       await unlockVault(userId, password);
-      try {
-        const { STORAGE_KEYS } = await import('../../../shared/constants/storageKeys');
-        sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId));
-      } catch { /* ignore */ }
       if (rememberDevice) {
         // NB-6: ключ не лёг (отказ IndexedDB или ключа сессии нет) — галочка
         // снята и warning: сейф попросит пароль после перезагрузки.

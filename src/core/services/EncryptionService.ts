@@ -202,15 +202,25 @@ export async function unlockVault(userId: string, password: string): Promise<voi
   // почте) — перешифровываем сейф паролем входа, и пароли снова одинаковые.
   let passwordConverged = false;
   const loginPassword = takePendingLoginPassword(userId);
+  // Аудит 03.12 обл. 4 (подозрения 1–2): флаг расхождения снимается здесь, когда пароли
+  // действительно совпали, — для любого входа разблокировки (окно сейфа, замок на заметке).
+  const converged = () => {
+    try { sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId)); } catch { /* только подсказка баннера */ }
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
+  };
   if (loginPassword && loginPassword !== password) {
     try {
       await rewrapVaultPassword(userId, password, loginPassword);
       passwordConverged = true;
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
+      converged();
     } catch (e) {
-      // Сейф уже открыт — неудача сведения не повод его закрывать; попробуем при следующем входе.
+      // Сейф уже открыт — неудача сведения не повод его закрывать. Пароль входа возвращается:
+      // следующая разблокировка в этой вкладке попробует снова (прежде он сгорал).
+      setPendingLoginPassword(userId, loginPassword);
       reportError(e, { action: 'unlockVault_convergePassword', userId }, 'warning');
     }
+  } else if (loginPassword && loginPassword === password) {
+    converged();
   }
 
   // C-1 (F-017): Re-wrap legacy vaults (unwrapped with < PBKDF2_ITERATIONS)
