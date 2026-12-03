@@ -10,11 +10,11 @@ import { ModalShell } from '../ModalShell';
 
 describe('лист над клавиатурой', () => {
   it('клавиатура поднята — лист поднят на её высоту', () => {
-    render(<ModalShell open onClose={() => {}} labelId="t" variant="sheet"><h2 id="t">лист</h2></ModalShell>);
+    render(<ModalShell open onClose={() => {}} labelId="t" variant="sheet"><h2 id="t">sheet</h2></ModalShell>);
     expect((screen.getByRole('dialog') as HTMLElement).style.marginBottom).toBe('300px');
   });
   it('КОНТРОЛЬ: окно (не лист) не сдвигается', () => {
-    render(<ModalShell open onClose={() => {}} labelId="m" variant="modal"><h2 id="m">окно</h2></ModalShell>);
+    render(<ModalShell open onClose={() => {}} labelId="m" variant="modal"><h2 id="m">dialog</h2></ModalShell>);
     expect((screen.getAllByRole('dialog').at(-1) as HTMLElement).style.marginBottom).toBe('');
   });
 });
