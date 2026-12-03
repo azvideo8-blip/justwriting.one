@@ -236,7 +236,7 @@ export function AIPage() {
           onAnalyzeNote={handleAnalyzeNote}
           onRelateNote={handleRelateNote}
           onLookWider={lastTurnScope === 'note' ? handleLookWider : undefined}
-          onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive) ? handleAskHypotheses : undefined}
+          onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive, (dialogue?.messages ?? []).some(m => m.role === 'assistant' && m.type !== 'system')) ? handleAskHypotheses : undefined}
           attachMenuOpen={attachMenuOpen}
           setAttachMenuOpen={setAttachMenuOpen}
           attachMenuRef={attachMenuRef}

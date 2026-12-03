@@ -14,10 +14,14 @@ describe('чип версий (UX-7)', () => {
   });
   it('у Редактора фраза — обычный ход, и чипа нет', () => {
     expect(directHypothesisAsk(HYPOTHESIS_ASK_PHRASE, 'editor')).toBe(false);
-    expect(hypothesisChipAllowed('editor', false)).toBe(false);
+    expect(hypothesisChipAllowed('editor', false, true)).toBe(false);
   });
   it('в кризисном ходе чипа нет, без кризиса — есть', () => {
-    expect(hypothesisChipAllowed('coach', true)).toBe(false);
-    expect(hypothesisChipAllowed('coach', false)).toBe(true);
+    expect(hypothesisChipAllowed('coach', true, true)).toBe(false);
+    expect(hypothesisChipAllowed('coach', false, true)).toBe(true);
+  });
+  // Владелец 03.12: в пустом разговоре чипа нет. Мутация — снять `hasAnswer` — красный.
+  it('в пустом разговоре чипа нет', () => {
+    expect(hypothesisChipAllowed('coach', false, false)).toBe(false);
   });
 });

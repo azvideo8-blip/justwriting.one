@@ -26,9 +26,10 @@ export const HYPOTHESIS_PERSONAS: readonly string[] = ['coach', 'parts', 'cbt', 
  */
 export const HYPOTHESIS_ASK_PHRASE = 'Какие тут могут быть версии?';
 
-/** Чип нужен характерам с гипотезой и не нужен в кризисном ходе (там протокол БЕЗОПАСНОСТЬ, не версии). */
-export function hypothesisChipAllowed(personaId: string, crisisActive: boolean): boolean {
-  return HYPOTHESIS_PERSONAS.includes(personaId) && !crisisActive;
+/** Чип нужен характерам с гипотезой и не нужен в кризисном ходе (там протокол БЕЗОПАСНОСТЬ, не версии).
+ *  Владелец 03.12: и не в пустом разговоре — версиям нужен материал, хотя бы один ответ. */
+export function hypothesisChipAllowed(personaId: string, crisisActive: boolean, hasAnswer: boolean): boolean {
+  return hasAnswer && HYPOTHESIS_PERSONAS.includes(personaId) && !crisisActive;
 }
 
 // Образцов дат и готовых формулировок здесь нет намеренно: deepseek переносит
