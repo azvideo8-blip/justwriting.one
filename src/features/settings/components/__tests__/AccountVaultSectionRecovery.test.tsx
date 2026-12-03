@@ -34,6 +34,12 @@ vi.mock('../../../../shared/components/Toast', () => ({
 
 const hasVaultMock = vi.fn(() => true);
 
+const rep = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/errors/reportError', async (orig) => ({
+  ...(await orig<typeof import('../../../../shared/errors/reportError')>()),
+  reportError: rep,
+}));
+
 vi.mock('../../../../core/services/EncryptionService', () => ({
   EncryptionService: {
     generateRecoveryCodeForExistingVault: (...args: unknown[]) => generateRecoveryCodeForExistingVault(...args),
@@ -118,6 +124,19 @@ describe('AccountVaultSection: замена кода восстановлени�
     await waitFor(() => {
       expect(screen.getByText('ABCD-EFGH-IJKL-MNOP-QRST-UVWX')).toBeTruthy();
     });
+  });
+
+  // Журнал 03.12, второй вход того же класса. Мутация: уровень всегда 'error' → красный.
+  it('сейф уже есть — в журнал предупреждением', async () => {
+    const { EncryptionService } = await import('../../../../core/services/EncryptionService');
+    hasVaultMock.mockReturnValue(false);
+    initializeEncryption.mockRejectedValueOnce(new EncryptionService.VaultAlreadyExistsError());
+    render(<AccountVaultSection userId="u1" />);
+    const inputs = screen.getAllByPlaceholderText(/settings_initialize_password|settings_initialize_confirm/);
+    fireEvent.change(inputs[0]!, { target: { value: 'password123' } });
+    fireEvent.change(inputs[1]!, { target: { value: 'password123' } });
+    fireEvent.click(screen.getByText('settings_initialize_submit'));
+    await waitFor(() => expect(rep).toHaveBeenCalledWith(expect.any(EncryptionService.VaultAlreadyExistsError), expect.objectContaining({ action: 'initializeEncryptionInSettings' }), 'warning'));
   });
 
   it('при настройке сейфа запускает шифрование существующих заметок', async () => {

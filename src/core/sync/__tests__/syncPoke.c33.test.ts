@@ -81,4 +81,19 @@ describe('syncPoke', () => {
     expect(report).toHaveBeenCalledOnce();
     stop();
   });
+
+  // Журнал 03.12: телефон уснул — подписанный канал отваливается и переподключается.
+  // Мутация: убрать `!subscribed` → красный.
+  it('обрыв уже подписанного канала в журнал не идёт', async () => {
+    vi.resetModules();
+    const fresh = await import('../syncPoke');
+    report.mockClear();
+    const stop = fresh.startSyncPoke('u1', vi.fn());
+    const onStatus = h.subscribe.mock.calls.at(-1)![0] as (s: string, e?: Error) => void;
+    onStatus('SUBSCRIBED');
+    onStatus('CHANNEL_ERROR', new Error('обрыв'));
+    onStatus('TIMED_OUT');
+    expect(report).not.toHaveBeenCalled();
+    stop();
+  });
 });

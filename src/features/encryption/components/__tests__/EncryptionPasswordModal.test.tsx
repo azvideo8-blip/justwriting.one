@@ -39,6 +39,12 @@ const { unlockVault, WrongPasswordError } = vi.hoisted(() => {
   };
 });
 
+const rep = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/errors/reportError', async (orig) => ({
+  ...(await orig<typeof import('../../../../shared/errors/reportError')>()),
+  reportError: rep,
+}));
+
 vi.mock('../../../../core/services/EncryptionService', () => ({
   initializeEncryption: (...args: unknown[]) => initializeEncryption(...args),
   migrateNotesAfterSetup: (...args: unknown[]) => migrateNotesAfterSetup(...args),
@@ -101,6 +107,24 @@ describe('EncryptionPasswordModal, режим создания сейфа', () =
     await waitFor(() => expect(migrateNotesAfterSetup).toHaveBeenCalled());
     expect(pendingCode()).toBe('ABCD-EFGH-IJKL-MNOP-QRST-UVWX');
     await act(async () => { finish({ encrypted: 0, total: 0, errors: 0, success: true }); });
+  });
+
+  // Журнал 03.12: «сейф уже есть» (создан на другом устройстве) — ожидаемый отказ,
+  // в журнал предупреждением; прочий сбой — ошибкой. Мутация: уровень всегда
+  // 'error' → красный.
+  it('сейф уже есть — в журнал предупреждением, прочий сбой — ошибкой', async () => {
+    const { VaultAlreadyExistsError } = await import('../../../../core/services/EncryptionService');
+    initializeEncryption.mockRejectedValueOnce(new VaultAlreadyExistsError());
+    const { unmount } = render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={vi.fn()} />);
+    submitSetup();
+    expect(await screen.findByText('enc_setup_vault_exists')).toBeTruthy();
+    expect(rep).toHaveBeenLastCalledWith(expect.any(VaultAlreadyExistsError), expect.objectContaining({ action: 'initializeEncryption' }), 'warning');
+    unmount();
+    initializeEncryption.mockRejectedValueOnce(new Error('boom'));
+    render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={vi.fn()} />);
+    submitSetup();
+    expect(await screen.findByText('error_generic_action')).toBeTruthy();
+    expect(rep).toHaveBeenLastCalledWith(expect.any(Error), expect.objectContaining({ action: 'initializeEncryption' }), 'error');
   });
 
   it('sessionStorage недоступен — окно показывает код само и ждёт подтверждения', async () => {

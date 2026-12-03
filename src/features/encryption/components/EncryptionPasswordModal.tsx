@@ -168,7 +168,8 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
         onDone();
       }
     } catch (err) {
-      reportError(err, { action: 'initializeEncryption', userId });
+      // Журнал 03.12: сейф уже создан на другом устройстве — ожидаемый отказ, не сбой.
+      reportError(err, { action: 'initializeEncryption', userId }, err instanceof VaultAlreadyExistsError ? 'warning' : 'error');
       setError(err instanceof VaultAlreadyExistsError ? t('enc_setup_vault_exists') : t('error_generic_action'));
     } finally {
       setupInFlightRef.current = false;

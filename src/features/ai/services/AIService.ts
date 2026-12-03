@@ -1,7 +1,7 @@
 import type { HypoStats } from '../../../shared/ai/chatShape';
 import { getCurrentUser, getIdToken } from '../../../core/auth';
 import type { NoteScope } from '../../../shared/ai/buildChatPrompt';
-import { reportError } from '../../../shared/errors/reportError';
+import { isNetworkFailure, reportError } from '../../../shared/errors/reportError';
 import { withTimeout } from '../../../shared/utils/withTimeout';
 import type { AnchorCandidate, PickedId } from '../../../shared/ai/anchorPickPrompt';
 import { callAi, type CallAiOptions } from '../../../core/ai/callAi';
@@ -63,6 +63,9 @@ export function mapAIError(e: unknown): AIErrorCode {
   if (code === 'internal' && message.trim().toLowerCase() === 'internal') return 'NETWORK';
   if (code === 'deadline-exceeded' || message === 'deadline-exceeded' || message === 'Timeout' || (e as { isTimeout?: boolean }).isTimeout) return 'NETWORK';
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'NETWORK';
+  // Журнал 03.12: «Failed to fetch»/«Load failed» при onLine=true (сеть мигнула,
+  // VPN) уходили в SERVER_ERROR уровнем error. Тот же признак, что у reportError.
+  if (isNetworkFailure(e)) return 'NETWORK';
   if (
     code?.toLowerCase() === 'unauthenticated' ||
     message.toUpperCase() === 'AUTH_REQUIRED' ||

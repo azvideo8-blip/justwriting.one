@@ -117,7 +117,8 @@ export function AccountVaultSection({ userId }: AccountVaultSectionProps) {
       await refreshProfile();
       setNewGeneratedRecoveryCode(recoveryCode);
     } catch (err) {
-      reportError(err, { action: 'initializeEncryptionInSettings', userId });
+      // Журнал 03.12: сейф уже создан на другом устройстве — ожидаемый отказ, не сбой.
+      reportError(err, { action: 'initializeEncryptionInSettings', userId }, err instanceof EncryptionService.VaultAlreadyExistsError ? 'warning' : 'error');
       setVaultError(err instanceof EncryptionService.VaultAlreadyExistsError ? t('enc_setup_vault_exists') : t('error_generic_action'));
     } finally {
       setVaultBusy(false);
