@@ -27,6 +27,7 @@ export const settingsTranslations: Translations = {
   settings_sync_derived_button: { ru: 'Отправить разбор и диалоги в облако', en: 'Upload analysis and dialogues to cloud' },
   settings_sync_derived_progress: { ru: 'Отправка разборов и диалогов...', en: 'Uploading analysis and dialogues...' },
   settings_sync_derived_done: { ru: 'Синхронизировано: {summaries} разборов, {embeddings} векторов, {stores} записей', en: 'Synced: {summaries} summaries, {embeddings} vectors, {stores} records' },
+  settings_sync_derived_yielded: { ru: 'Не удалено: {yielded} — запись тем временем изменили на другом устройстве, она вернётся с этой правкой', en: 'Not deleted: {yielded} — the record was changed on another device meanwhile and will come back with that change' },
   settings_sync_derived_orphaned: { ru: 'Пропущено разборов без заметки: {orphaned} — сами заметки удалены', en: 'Skipped analyses with no note: {orphaned} — those notes were deleted' },
   settings_drift_title: { ru: 'Данные ИИ: устройство и облако', en: 'AI data: device and cloud' },
   settings_drift_desc: { ru: 'Разборы заметок, поисковые векторы и память ИИ создаются на устройстве и копируются в облако. Сверка показывает, всё ли доехало.', en: 'Note analyses, search vectors and AI memory are made on the device and copied to the cloud. The check shows whether everything arrived.' },
