@@ -59,6 +59,8 @@ export const archiveTranslations: Translations = {
   archive_copied_toast: { ru: 'Скопировано в буфер', en: 'Copied to clipboard' },
   archive_copy_failed: { ru: 'Не удалось скопировать — браузер не дал доступ к буферу обмена', en: 'Couldn’t copy — the browser blocked clipboard access' },
   archive_tags_label: { ru: 'Теги/Метки', en: 'Tags/Labels' },
+  archive_tags_empty: { ru: 'Тегов и меток пока нет. Теги ставятся в заметке, метку можно создать здесь.', en: 'No tags or labels yet. Tags are added in a note; you can create a label here.' },
+  archive_tags_hold_hint: { ru: 'Удержите тег или метку — переименовать или удалить.', en: 'Press and hold a tag or label to rename or delete it.' },
   archive_tags_reset: { ru: 'сбросить', en: 'reset' },
   archive_continue_writing: { ru: 'Продолжить писать', en: 'Continue writing' },
   archive_export: { ru: 'Экспортировать', en: 'Export' },

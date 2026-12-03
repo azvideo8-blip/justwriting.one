@@ -6,6 +6,9 @@ import { LABEL_PRESET_COLORS } from '../../../core/constants/labelColors';
 import { Button } from '../../../shared/components/Button';
 import { IconButton } from '../../../shared/components/IconButton';
 import { SECTION_LABEL } from '../../../shared/components/ModalShell';
+import { useState } from 'react';
+import { useHoldPress } from '../../../shared/hooks/useHoldPress';
+import { ChipActionsSheet } from './ChipActionsSheet';
 
 interface ArchiveLabelBarProps {
   labels: Label[];
@@ -51,7 +54,12 @@ export function ArchiveLabelBar({
   const sheet = variant === 'sheet';
   const { t: hookT } = useLanguage();
   const t = propT ?? hookT;
-  if (labels.length === 0 && !showControls) return null;
+  // Аудит 03.12 обл. 8 Н-2: на телефоне (sheet) — удержание фишки открывает действия,
+  // «+ Новая метка» есть всегда; наведения и кнопок 16 px там нет.
+  const hold = useHoldPress();
+  const [actionsFor, setActionsFor] = useState<Label | null>(null);
+  const canEdit = showControls || sheet;
+  if (labels.length === 0 && !canEdit) return null;
 
   return (
     <div className="flex items-center gap-2 py-3 flex-wrap border-b border-border-subtle" >
@@ -69,7 +77,7 @@ export function ArchiveLabelBar({
                 onChange={e => setEditLabelName(e.target.value)}
                 autoFocus
                 aria-label={t('archive_label_name_aria')}
-                className="w-24 bg-transparent text-[12px] text-text-main outline-none"
+                className={cn("bg-transparent text-text-main outline-none", sheet ? "w-32 min-h-11 text-[16px]" : "w-24 text-[12px]")}
                 onKeyDown={e => {
                   if (e.key === 'Enter') onUpdateLabel(label.id);
                   if (e.key === 'Escape') setEditingLabelId(null);
@@ -99,10 +107,11 @@ export function ArchiveLabelBar({
         return (
           <div key={label.id} className="group/label relative flex items-center">
             <Button
-              onClick={() => onToggleLabel(label.id)}
+              {...(sheet ? hold.handlers(() => setActionsFor(label)) : {})}
+              onClick={() => { if (sheet && hold.swallowClick()) return; onToggleLabel(label.id); }}
               title={label.name === '…' ? t('archive_labels_vault_locked') : undefined}
               className={cn(
-                sheet ? "min-h-11 gap-1.5 px-3 text-[14px] font-medium" : "gap-1 px-2 py-0.5 text-[10px] font-mono",
+                sheet ? "min-h-11 gap-1.5 px-3 text-[14px] font-medium select-none [-webkit-touch-callout:none]" : "gap-1 px-2 py-0.5 text-[10px] font-mono",
                 "flex items-center rounded-full transition-colors border",
                 active ? "border-transparent text-white" : "bg-transparent border-border-subtle text-text-main/60 hover:text-text-main/70"
               )}
@@ -147,15 +156,15 @@ export function ArchiveLabelBar({
         </Button>
       )}
       {/* Метку правили, а её удалили на другом устройстве — формы уже нет, кнопка нужна. */}
-      {showControls && !addingLabel && !labels.some(l => l.id === editingLabelId) && (
+      {canEdit && !addingLabel && !labels.some(l => l.id === editingLabelId) && (
         <Button
           onClick={() => setAddingLabel(true)}
-           className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-text-main/60 hover:text-text-main border border-dashed border-border-subtle transition-colors"
+           className={cn("flex items-center gap-1 rounded-full text-text-main/60 hover:text-text-main border border-dashed border-border-subtle transition-colors", sheet ? "min-h-11 px-3 text-[14px] font-medium" : "px-2 py-0.5 text-[10px] font-mono")}
         >
           + {t('archive_add_label')}
         </Button>
       )}
-      {showControls && addingLabel && (
+      {canEdit && addingLabel && (
         <div className="flex items-center gap-2 px-2 py-1 rounded-xl border border-border-subtle bg-surface-card">
           <input
             value={newLabelName}
@@ -164,7 +173,7 @@ export function ArchiveLabelBar({
             placeholder={t('archive_label_name_placeholder')}
             aria-label={t('archive_label_name_placeholder')}
             autoFocus
-            className="w-28 bg-transparent text-[12px] text-text-main outline-none placeholder:text-text-main/40"
+            className={cn("bg-transparent text-text-main outline-none placeholder:text-text-main/40", sheet ? "w-36 min-h-11 text-[16px]" : "w-28 text-[12px]")}
             onKeyDown={e => {
               if (e.key === 'Enter') onAddLabel();
               if (e.key === 'Escape') { setAddingLabel(false); setNewLabelName(''); }
@@ -205,6 +214,16 @@ export function ArchiveLabelBar({
             ✕
           </Button>
         </div>
+      )}
+      {actionsFor !== null && (
+        <ChipActionsSheet
+          title={actionsFor.name}
+          onClose={() => setActionsFor(null)}
+          actions={[
+            { key: 'edit', label: t('archive_label_rename'), onSelect: () => { setEditingLabelId(actionsFor.id); setEditLabelName(actionsFor.name); setEditLabelColor(actionsFor.color); } },
+            { key: 'delete', label: t('archive_label_delete'), destructive: true, onSelect: () => onDeleteLabel(actionsFor.id) },
+          ]}
+        />
       )}
     </div>
   );

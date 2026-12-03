@@ -5,6 +5,9 @@ import { cn } from '../../../core/utils/utils';
 import { Button } from '../../../shared/components/Button';
 import { IconButton } from '../../../shared/components/IconButton';
 import { SECTION_LABEL } from '../../../shared/components/ModalShell';
+import { useState } from 'react';
+import { useHoldPress } from '../../../shared/hooks/useHoldPress';
+import { ChipActionsSheet } from './ChipActionsSheet';
 
 interface ArchiveTagBarProps {
   allTags: string[];
@@ -36,6 +39,9 @@ export function ArchiveTagBar({
   const sheet = variant === 'sheet';
   const { t: hookT } = useLanguage();
   const t = propT ?? hookT;
+  // Аудит 03.12 обл. 8 Н-2: на телефоне правка тега — удержанием фишки (наведения нет).
+  const hold = useHoldPress();
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
   if (allTags.length === 0) return null;
 
   return (
@@ -54,7 +60,7 @@ export function ArchiveTagBar({
                  onChange={e => setRenameTagValue(e.target.value)}
                  autoFocus
                  aria-label={t('archive_rename_tag_aria')}
-                 className="w-20 bg-transparent text-[12px] text-text-main outline-none"
+                 className={cn("bg-transparent text-text-main outline-none", sheet ? "w-32 min-h-11 text-[16px]" : "w-20 text-[12px]")}
                  onKeyDown={e => {
                    if (e.key === 'Enter') void onRenameSubmit(tag, renameTagValue);
                    if (e.key === 'Escape') onRenameCancel();
@@ -69,9 +75,10 @@ export function ArchiveTagBar({
             <motion.button
               layout
               transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-              onClick={() => onToggleTag(tag)}
+              {...(sheet ? hold.handlers(() => setActionsFor(tag)) : {})}
+              onClick={() => { if (sheet && hold.swallowClick()) return; onToggleTag(tag); }}
               className={cn(
-                sheet ? "min-h-11 gap-1.5 px-3 text-[14px] font-medium" : "px-2 py-0.5 text-[10px] font-mono gap-1",
+                sheet ? "min-h-11 gap-1.5 px-3 text-[14px] font-medium select-none [-webkit-touch-callout:none]" : "px-2 py-0.5 text-[10px] font-mono gap-1",
                 "rounded-full transition-colors border flex items-center",
                 active
                   ? "bg-brand-soft/15 border-brand-soft/40 text-brand-soft"
@@ -114,6 +121,16 @@ export function ArchiveTagBar({
         >
           {t('archive_tags_reset')} ✕
         </Button>
+      )}
+      {actionsFor !== null && (
+        <ChipActionsSheet
+          title={`#${actionsFor}`}
+          onClose={() => setActionsFor(null)}
+          actions={[
+            { key: 'rename', label: t('archive_tag_rename'), onSelect: () => onStartRename(actionsFor) },
+            { key: 'delete', label: t('archive_tag_delete'), destructive: true, onSelect: () => onDeleteTag(actionsFor) },
+          ]}
+        />
       )}
     </div>
   );
