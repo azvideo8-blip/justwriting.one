@@ -110,16 +110,17 @@ describe('SB-2: постановка удаления облачной копи�
     expect(await deleteTasks()).toHaveLength(1);
   });
 
-  it('A-3.1: the pre-read throws, the note has linkedCloudId -> after deletion a delete task for that cloud id exists', async () => {
+  // EC-4 (исследование 03.12): предварительное чтение связи упало — «нет ответа». Прежде
+  // удаление шло дальше мимо стража «восстановили на другом устройстве»; теперь отказ
+  // cloudUnreadable, ничего не стёрто, задача не поставлена — повтор позже.
+  it('A-3.1/EC-4: the pre-read throws -> refused, nothing deleted, no task', async () => {
     vi.spyOn(LocalStorageService, 'getDocument').mockRejectedValueOnce(new Error('IDB pre-read fail'));
 
     const res = await StorageService.deleteDocument('u1', LOCAL);
 
-    expect(res.cloudSynced).toBe(false);
+    expect(res).toMatchObject({ cloudSynced: false, applied: false, cloudUnreadable: true });
     expect(removeCloudCopy).not.toHaveBeenCalled();
-    const tasks = await deleteTasks();
-    expect(tasks).toHaveLength(1);
-    expect(tasks[0]!.documentId).toBe(CLOUD);
+    expect(await deleteTasks()).toHaveLength(0);
   });
 
   it('A-3.1: removeLocalCopy -> no delete task queued', async () => {

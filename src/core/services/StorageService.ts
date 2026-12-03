@@ -134,7 +134,13 @@ type RemovalRefusal = { cloudSynced: boolean; derivativesOk: true; applied: fals
  * removalGateEntries.test.ts).
  */
 async function restoredElsewhereGate(userId: string, localId: string | undefined, targetCloudId: string | undefined, lookupFailed: boolean, fromTrash: boolean): Promise<RemovalRefusal | null> {
-  if (!targetCloudId || lookupFailed) return null;
+  // EC-4 (исследование 03.12, R5): связь с облаком не прочиталась — «нет ответа», не
+  // «облачной копии нет»: дальше локальная строка стиралась без задачи облаку.
+  if (lookupFailed) {
+    reportError(new Error('Removal refused: cloud link unreadable'), { action: 'deleteDocument_linkUnreadable', documentId: localId }, 'warning');
+    return { cloudSynced: false, derivativesOk: true, applied: false, cloudUnreadable: true };
+  }
+  if (!targetCloudId) return null;
   let trashSynced = fromTrash;
   if (!trashSynced && localId) {
     try {
