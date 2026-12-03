@@ -16,11 +16,11 @@ import { StorageService } from '../StorageService';
 const U = 'u_d30';
 const ID = 'loc_d30';
 
-async function seed(over: { queued?: boolean; tooLarge?: boolean; behind?: boolean; locked?: boolean } = {}) {
+async function seed(over: { queued?: boolean; tooLarge?: boolean; behind?: boolean; locked?: boolean; unlinked?: boolean } = {}) {
   const db = await getLocalDb(U);
   for (const s of ['documents', 'versions', 'syncQueue'] as const) await db.clear(s);
   await db.put('documents', {
-    id: ID, guestId: U, title: 't', linkedCloudId: 'cloud_d30', currentVersion: 2, totalWords: 3, totalDuration: 0,
+    id: ID, guestId: U, title: 't', linkedCloudId: over.unlinked ? '' : 'cloud_d30', currentVersion: 2, totalWords: 3, totalDuration: 0,
     sessionsCount: 1, firstSessionAt: 1, lastSessionAt: 2, tags: [], lastSyncedCloudVersion: over.behind ? 1 : 2, ...(over.tooLarge ? { isTooLargeForSync: true } : {}),
   } as never);
   await db.put('versions', { id: 'v2', documentId: ID, guestId: U, version: 2, content: 'MARKER_D30_UNSENT', wordCount: 1, duration: 1, wpm: 1, savedAt: 2, sessionStartedAt: 2 } as never);
@@ -54,6 +54,16 @@ describe('Н-1: локальная копия убирается, только �
     await seed(over);
     const res = await StorageService.removeLocalCopy(ID, U);
     expect(res.refused).toBe('local_ahead');
+    expect((await (await getLocalDb(U)).get('versions', 'v2'))?.content).toBe('MARKER_D30_UNSENT');
+  });
+
+  // EC-2 (исследование 03.12, Т-1): облачную копию убрали в другой вкладке (unlinkFromCloud:
+  // linkedCloudId '') или забор принёс надгробие, пока открыт диалог, — копия последняя.
+  // Мутация: снять проверку linkedCloudId в removeLocalCopy — красный.
+  it('облачной копии больше нет — отказ last_copy, текст на месте', async () => {
+    await seed({ unlinked: true });
+    const res = await StorageService.removeLocalCopy(ID, U);
+    expect(res.refused).toBe('last_copy');
     expect((await (await getLocalDb(U)).get('versions', 'v2'))?.content).toBe('MARKER_D30_UNSENT');
   });
 

@@ -235,7 +235,7 @@ export function useNoteStorageActions({
         }
         case 'delete-local': {
           const res = await StorageService.removeLocalCopy(doc.localId!, userId);
-          if (res.refused) showToast(t(res.refused === 'too_large' ? 'storage_remove_local_too_large' : 'storage_remove_local_unsynced'), 'warning');
+          if (res.refused) showToast(t(res.refused === 'too_large' ? 'storage_remove_local_too_large' : res.refused === 'last_copy' ? 'storage_remove_local_last_copy' : 'storage_remove_local_unsynced'), 'warning');
           else if (!res.removed) showToast(t('error_generic_action'), 'error');
           // Дейлик 01.12 Н-4: копия уже убрана — недобранная уборка разборов не «ошибка действия».
           else if (res.derivativesOk) showToast(t('storage_deleted_local'), 'success');
