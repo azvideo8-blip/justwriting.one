@@ -15,6 +15,19 @@ const MAX_EXCERPTS = 14;
 const EXCERPT_CHARS = 2_000;
 const LLM_DELAY_MS = 200;
 
+/** Дейлик 03.12 Н-1: повтор упавшего вызова несёт выдержки, собранные до первого
+ *  запроса. Заметку могли скрыть или убрать в корзину, пока он шёл, — тогда повтора
+ *  нет, грань остаётся несвежей. Сбой чтения видимости — тоже без повтора. */
+async function retryStillVisible(noteIds: readonly string[], before: ReadonlySet<string>): Promise<boolean> {
+  try {
+    const now = await loadVisibleNoteKeys();
+    return noteIds.every(id => !before.has(id) || now.has(id));
+  } catch (e) {
+    reportError(e, { action: 'facet_summarize_visibility_recheck' });
+    return false;
+  }
+}
+
 export const AIProfileFacetSummarizer = {
   async resummarizeDirty(onProgress?: (p: FacetBuildProgress) => void, opts?: CallAiOptions): Promise<{ count: number; failed: number }> {
     return writeFacetStore(async (facetStore) => {
@@ -62,7 +75,9 @@ export const AIProfileFacetSummarizer = {
           let res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
           if (!res.ok || (!res.label && !res.summary)) {
             await new Promise(r => setTimeout(r, 300));
-            res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
+            if (await retryStillVisible(f.noteIds, visibleKeys)) {
+              res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
+            }
           }
           if (res.ok && res.summary) {
             f.summary = res.summary;
@@ -136,7 +151,9 @@ export const AIProfileFacetSummarizer = {
           let res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
           if (!res.ok || (!res.label && !res.summary)) {
             await new Promise(r => setTimeout(r, 300));
-            res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
+            if (await retryStillVisible(f.noteIds, visibleKeys)) {
+              res = await AIService.summarizeFacet({ notes: excerpts, focus }, ...(opts ? [opts] : []));
+            }
           }
           if (res.ok && res.summary) {
             f.summary = res.summary;
