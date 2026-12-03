@@ -10,7 +10,7 @@ import { executeMigrationBatch } from '../providers/drafts';
 const UID = 'u_migration_upsert';
 const DOC = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeee0004';
 
-describe('executeMigrationBatch: upsert версии с суррогатным первичным ключом', () => {
+describe('executeMigrationBatch: перешифровка версии — UPDATE по (document_uuid, version)', () => {
   let interceptor: FaultInterceptor;
 
   beforeEach(() => {
@@ -54,7 +54,10 @@ describe('executeMigrationBatch: upsert версии с суррогатным �
     expect(rows[0]!._encrypted).toBe(true);
   });
 
-  it('новая версия той же заметки вставляется отдельным рядом', async () => {
+  // Пакет 0.11.37 (A36-6 п. 2): перешифровка шифрует только прочитанные строки —
+  // версии, которой в облаке уже нет, она не создаёт (удалили за время прохода).
+  // Мутация: вернуть upsert → красный.
+  it('версии, которой в облаке нет, перешифровка не вставляет', async () => {
     await executeMigrationBatch([{
       type: 'version',
       userId: UID,
@@ -63,8 +66,7 @@ describe('executeMigrationBatch: upsert версии с суррогатным �
       data: { version: 2, content: 'synthetic-ciphertext-2', _encrypted: true, wordCount: 3 },
     }]);
     const rows = interceptor.postgres.getRows('versions');
-    expect(rows).toHaveLength(2);
-    expect(rows.find(r => r.version === 1)?.content).toBe('synthetic-plaintext');
-    expect(rows.find(r => r.version === 2)?.content).toBe('synthetic-ciphertext-2');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.content).toBe('synthetic-plaintext');
   });
 });

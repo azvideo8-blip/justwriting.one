@@ -400,11 +400,15 @@ describe('SupabaseDataProvider', () => {
     // Вызывающий (encryptMigration) после возврата помечает батч мигрированным
     // и стирает чекпоинт. Молчаливый отказ записи = незашифрованная заметка
     // остаётся в облаке, а миграция отчитывается «готово».
-    it.each([
-      ['version', { type: 'version' as const, userId: 'u1', documentId: 'd1', versionId: 'v1', data: {} }],
-    ])('пробрасывает ошибку upsert для %s', async (_name, op) => {
-      mockQueryBuilder.upsert.mockResolvedValue({ data: null, error: { message: 'RLS denied' } });
-      await expect(SupabaseDataProvider.executeMigrationBatch([op])).rejects.toMatchObject({ message: 'RLS denied' });
+    it('пробрасывает ошибку update для version', async () => {
+      // Пакет 0.11.37: версия — UPDATE по (user_id, document_uuid, version), третье eq — конец цепочки.
+      mockQueryBuilder.eq
+        .mockReturnValueOnce(mockQueryBuilder)
+        .mockReturnValueOnce(mockQueryBuilder)
+        .mockResolvedValueOnce({ data: null, error: { message: 'RLS denied' } });
+      await expect(SupabaseDataProvider.executeMigrationBatch([
+        { type: 'version', userId: 'u1', documentId: 'd1', versionId: 'v1', data: { version: 1 } },
+      ])).rejects.toMatchObject({ message: 'RLS denied' });
     });
 
     it('пробрасывает ошибку update для draft (условие «не запечатан»)', async () => {
