@@ -44,6 +44,9 @@ export async function deleteUserRows(client: Pick<PoolClient, 'query'>, uid: str
   // local_store_records (AI dialogues, chat memory, portrait, facets, life
   // story) has a cascading foreign key since 0032; the explicit delete stays
   // so a database restored from an older dump is still cleaned.
+  // 0053: транзакция помечена — триггер журнала удалений не пишет отметок по каждой
+  // строке (их тут же унёс бы каскад; на крупном аккаунте это O(n²)).
+  await client.query("select set_config('jw.account_purge', $1, true)", [uid]);
   await client.query('delete from public.local_store_records where user_id = $1', [uid]);
 
   // The remaining tables reference public.users(uid) with ON DELETE CASCADE,

@@ -13,6 +13,8 @@
 --   4. Клиент журнал только читает, своё; чужое не видит.
 --   5. sync_head отдаёт del_at и двигает его удалением.
 --   6. Удаление аккаунта уносит журнал.
+--   7. (0053) Удаление аккаунта с пометкой транзакции — отметок нет вовсе; отметки
+--      старше 90 дней снимаются при новой; префиксный индекс есть.
 
 \set ON_ERROR_STOP on
 
@@ -106,6 +108,38 @@ begin
   delete from public.users where uid in (ua, ub);
   select count(*) into n from public.local_store_deletions where user_id in (ua, ub);
   if n <> 0 then raise exception 'FAIL: 6: журнал пережил удаление аккаунта (%)', n; end if;
+end $$;
+
+-- 7. 0053: пометка транзакции и уборка старых отметок.
+DO $$
+declare
+  uc constant uuid := '00000000-0000-0000-0000-000000000d53';
+  n int;
+begin
+  delete from public.users where uid = uc;
+  insert into public.users (uid, email, nickname, role) values (uc, 'lsd-c@test.local', 'LSD C', 'user');
+  insert into public.local_store_records (user_id, store, key, payload) values
+    (uc, 'aiChatMemory', 'a', '{}'), (uc, 'aiChatMemory', 'b', '{}');
+  -- Удаление аккаунта как deleteUserRows: пометка, записи, профиль — в одной транзакции.
+  perform set_config('jw.account_purge', uc::text, true);
+  delete from public.local_store_records where user_id = uc;
+  select count(*) into n from public.local_store_deletions where user_id = uc;
+  if n <> 0 then raise exception 'FAIL: 7: при удалении аккаунта триггер писал отметки (%)', n; end if;
+  perform set_config('jw.account_purge', '', true);
+
+  -- Старая отметка (91 день) уходит, когда встаёт новая.
+  insert into public.local_store_deletions (user_id, store, key, stamped_at)
+    values (uc, 'aiChatMemory', 'stale', now() - interval '91 days');
+  insert into public.local_store_records (user_id, store, key, payload) values (uc, 'aiChatMemory', 'c', '{}');
+  delete from public.local_store_records where user_id = uc and key = 'c';
+  select count(*) into n from public.local_store_deletions where user_id = uc and key = 'stale';
+  if n <> 0 then raise exception 'FAIL: 7: отметка старше 90 дней не убрана'; end if;
+  select count(*) into n from public.local_store_deletions where user_id = uc and key = 'c';
+  if n <> 1 then raise exception 'FAIL: 7: новая отметка не встала'; end if;
+
+  select count(*) into n from pg_indexes where indexname = 'local_store_records_key_pattern';
+  if n <> 1 then raise exception 'FAIL: 7: нет префиксного индекса'; end if;
+  delete from public.users where uid = uc;
 end $$;
 
 select 'local_store_deletions: все проверки прошли';
