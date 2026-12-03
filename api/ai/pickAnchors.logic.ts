@@ -47,7 +47,8 @@ export async function pickAnchorsLogic(ctx: AiContext, uid: string, data: unknow
   const userMessage = buildAnchorPickUserMessage(sanitizeAiInput(message), candidates);
 
   const callRes = await chargeCall(ctx, uid, 'bulk', 'pick_anchors');
-  const inputEstimate = estimateInputTokens([userMessage]);
+  // Аудит 03.12 обл. 5: системный промпт тоже вход — резерв котла его не считал.
+  const inputEstimate = estimateInputTokens([userMessage, ANCHOR_PICK_SYSTEM_PROMPT]);
   const reservation = await ctx.tryReserveGlobalRequest(ANCHOR_PICK_MAX_TOKENS + inputEstimate);
   if (reservation && 'error' in reservation) {
     await callRes.settle('failed');
