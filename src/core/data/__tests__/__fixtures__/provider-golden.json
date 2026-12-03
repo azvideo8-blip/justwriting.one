@@ -1097,20 +1097,20 @@
       {
         "table": "documents",
         "chain": [
-          "update([{\"title\":\"T9\",\"uuid\":\"doc_1\",\"user_id\":\"u1\"}])"
+          "update([{\"_encrypted\":true,\"title\":\"T9\"}])"
         ],
         "payload": {
-          "title": "T9",
-          "uuid": "doc_1",
-          "user_id": "u1"
+          "_encrypted": true,
+          "title": "T9"
         }
       },
       {
         "table": "documents",
         "chain": [
-          "update([{\"title\":\"T9\",\"uuid\":\"doc_1\",\"user_id\":\"u1\"}])",
+          "update([{\"_encrypted\":true,\"title\":\"T9\"}])",
           "eq([\"user_id\",\"u1\"])",
           "eq([\"uuid\",\"doc_1\"])",
+          "not([\"_encrypted\",\"is\",true])",
           "<await>"
         ]
       }

@@ -61,6 +61,9 @@ export async function getMigrationDrafts(userId: string): Promise<{ id: string; 
   return ownRows(data ?? [], userId).map(d => ({ id: d.user_id as string, data: fromDb(DRAFT_REV, d) }));
 }
 
+/** Поля строки заметки, которые шифрует encryptMigration (title, mood — строки; tags — массив). */
+const SEALED_DOCUMENT_FIELDS = ['title', 'mood', 'tags'] as const;
+
 export async function executeMigrationBatch(ops: {
   type: 'version' | 'draft' | 'document';
   userId: string;
@@ -87,9 +90,15 @@ export async function executeMigrationBatch(ops: {
       const { error } = await getSupabase().from('drafts').upsert(payload);
       if (error != null) throw error;
     } else if (op.type === 'document' && op.documentId) {
-      const payload = toDb(DOCUMENT_FIELDS, { ...op.data, uuid: op.documentId, userId: op.userId });
-      delete payload.id;
-      const { error } = await getSupabase().from('documents').update(payload).eq('user_id', op.userId).eq('uuid', op.documentId);
+      // Аудит 03.12 правило 5 Н-1: перешифровка пишет только то, что шифрует, и только
+      // поверх ещё не запечатанной строки. Прежде — все колонки снимка начала прохода:
+      // переименование, скрытие от ИИ, корзина за время прохода откатывались. Правка за
+      // это время запечатала строку целиком (writeDocumentPatch) — проход её не трогает.
+      const sealed: Record<string, unknown> = { _encrypted: true };
+      for (const f of SEALED_DOCUMENT_FIELDS) if (op.data[f] !== undefined) sealed[f] = op.data[f];
+      const payload = toDb(DOCUMENT_FIELDS, sealed);
+      const { error } = await getSupabase().from('documents').update(payload)
+        .eq('user_id', op.userId).eq('uuid', op.documentId).not('_encrypted', 'is', true);
       if (error != null) throw error;
     }
   }

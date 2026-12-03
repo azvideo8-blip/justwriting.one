@@ -658,7 +658,8 @@ export class InMemoryPostgres {
           break;
         case 'not':
           if (f.operator === 'is') {
-            if (f.value === null && (val === null || val === undefined)) return false;
+            // `is not null` / `is not true|false` (как в Postgres: null — не true).
+            if (f.value === null ? (val === null || val === undefined) : val === f.value) return false;
           } else if (val === f.value) {
             return false;
           }

@@ -41,6 +41,7 @@ describe('SupabaseDataProvider', () => {
       eq: vi.fn().mockReturnThis(),
       like: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
+      not: vi.fn().mockReturnThis(),
       in: vi.fn().mockResolvedValue({ data: null, error: null }),
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
@@ -407,8 +408,8 @@ describe('SupabaseDataProvider', () => {
     });
 
     it('пробрасывает ошибку update для document', async () => {
-      mockQueryBuilder.eq.mockReturnValueOnce(mockQueryBuilder);
-      mockQueryBuilder.eq.mockResolvedValueOnce({ data: null, error: { message: 'RLS denied' } });
+      // Правило 5 Н-1 (03.12): цепочка кончается условием «строка ещё не запечатана».
+      mockQueryBuilder.not.mockResolvedValueOnce({ data: null, error: { message: 'RLS denied' } });
       await expect(SupabaseDataProvider.executeMigrationBatch([
         { type: 'document', userId: 'u1', documentId: 'd1', data: {} },
       ])).rejects.toMatchObject({ message: 'RLS denied' });

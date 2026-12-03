@@ -3,6 +3,7 @@ import { maybeEncrypt, isKnownMoodEmoji } from './cryptoHelpers';
 import { DataProvider } from '../data';
 import { reportError } from '../../shared/errors/reportError';
 import { getLocalDb } from '../storage/localDb';
+import { PAGE_TEXT_FIELDS } from '../services/localStorePages';
 
 // NARROW-4 / CHOKE-4: `core/` must not import from `features/` (ARCHITECTURE.md,
 // enforced by import/no-restricted-paths).
@@ -464,17 +465,28 @@ async function _encryptAllExistingNotesInner(
       }
 
       try {
-        const dataStr = typeof payload?.data === 'string' ? payload.data : JSON.stringify(payload ?? {});
-        const encrypted = await maybeEncrypt(
-          {
-            data: dataStr,
-            updatedAt: payload?.updatedAt ?? Date.now(),
-          },
-          ['data'],
-          [],
-          true
-        );
-        await DataProvider.saveLocalStoreRecord(userId, rec.store, rec.key, encrypted);
+        // Аудит 03.12 правило 5 Н-3: служебные поля строки (page, totalPages, manifest,
+        // nonce) остаются открытыми — без них страничная запись больше не собиралась.
+        // Шифруется поле текста (`data` или `chunk`); строка без него — как прежде, целиком в `data`.
+        const textField = PAGE_TEXT_FIELDS.find(f => typeof payload?.[f] === 'string');
+        const envelope = textField
+          ? { ...payload, updatedAt: payload?.updatedAt ?? Date.now() }
+          : { data: JSON.stringify(payload ?? {}), updatedAt: payload?.updatedAt ?? Date.now() };
+        const encrypted = await maybeEncrypt(envelope, [textField ?? 'data'], [], true);
+        // Правило 5 Н-1: запись поверх той версии, что прочитана (серверная отметка), —
+        // строку, переписанную другим устройством за время прохода, проход не затирает.
+        // stamped_at у строки есть всегда (0037: not null default now()).
+        const res = await DataProvider.saveLocalStoreRecordIfUnstamped(userId, rec.store, rec.key, encrypted, rec.stamped_at ?? null);
+        if (!res.written) {
+          const now = await DataProvider.getLocalStoreRecord(userId, rec.store, rec.key);
+          if (now && !(now.payload as Record<string, unknown> | undefined)?._encrypted) throw new Error(`encryptMigration: ${rec.store}/${rec.key} changed during the pass, still open`);
+          // Строку переписали уже запечатанной (или удалили) — шифровать нечего.
+          checkpoint.add(ck);
+          saveCheckpoint(userId, checkpoint);
+          progress.processed++;
+          report();
+          continue;
+        }
         checkpoint.add(ck);
         saveCheckpoint(userId, checkpoint);
         progress.encrypted++;
