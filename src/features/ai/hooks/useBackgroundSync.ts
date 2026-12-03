@@ -139,7 +139,10 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
       localStorage.setItem(pullKey, String(nextPullCursor(startedAt, last, pulled.maxUpdatedAt)));
       // Удержанный отказом курсор — забор неполный: голову не запоминаем, тик повторит.
       aiClean = (pulled.failed ?? 0) === 0 && !pulled.cursorHeld;
-      if (aiClean && rewind !== null) clearPullRewind(uid, rewind);
+      // EC-8 (исследование 03.12, W-4): заявка «с начала» (отметка неизвестна) исполняется
+      // один раз — полный проход прошёл, дальше неполное держит обычный курсор. Иначе
+      // любая стойко отказывающая запись делала полный перечит каждым тиком 15 с.
+      if (rewind !== null && (aiClean || rewind === 0)) clearPullRewind(uid, rewind);
     }
   } catch (e) {
     reportError(e, { action: 'backgroundSync_pullAIData' });

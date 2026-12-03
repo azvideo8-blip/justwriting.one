@@ -35,7 +35,9 @@ export function peekPullRewind(uid: string): number | null {
 /** Снять заявку после чистого забора — только ту, что исполнили (новую не трогаем). */
 export function clearPullRewind(uid: string, served: number): void {
   try {
-    if (localStorage.getItem(keyOf(uid)) === String(served)) localStorage.removeItem(keyOf(uid));
+    // EC-8: нечисловое значение peek читает как 0 — его и снимаем, иначе оно жило вечно.
+    const raw = localStorage.getItem(keyOf(uid));
+    if (raw !== null && (raw === String(served) || !Number.isFinite(Number(raw)))) localStorage.removeItem(keyOf(uid));
   } catch (e) {
     reportError(e, { action: 'pullRewind_clear' }, 'warning');
   }
