@@ -15,6 +15,7 @@ import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';
 // `--text-muted` (≥ 4,5:1 во всех темах), а не text-main/40 (≈ 3,4:1).
 const FIELD = 'px-4 py-3 outline-none bg-surface-base/5 border border-border-subtle text-text-main text-base md:text-sm focus:ring-2 focus:ring-brand-soft/40 placeholder:text-text-muted';
 import { RecoveryCodeDisplayModal } from '../../../shared/components/RecoveryCodeDisplayModal';
+import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
 import {
   initializeEncryption,
   migrateNotesAfterSetup,
@@ -41,6 +42,17 @@ interface EncryptionPasswordModalProps {
 }
 
 
+
+/** Код восстановления — в sessionStorage, откуда его показывает RecoveryCodeGate. */
+function handOffRecoveryCode(userId: string, code: string): boolean {
+  try {
+    sessionStorage.setItem(STORAGE_KEYS.PENDING_RECOVERY_CODE(userId), code);
+    window.dispatchEvent(new CustomEvent('pending_recovery_code_updated'));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose }: EncryptionPasswordModalProps) {
   const { t } = useLanguage();
@@ -143,7 +155,11 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
       }
       setPassword('');
       setConfirmPassword('');
-      if (created) {
+      // Аудит 03.12 обл. 4 Н-1: окно из AppShell закрывается собственным успехом
+      // (сейф открыт → режим 'none') раньше, чем покажет код. Код уходит в общий путь
+      // показа — RecoveryCodeGate, как при входе (AuthService); не записался — окно
+      // показывает его само.
+      if (created && !handOffRecoveryCode(userId, created)) {
         setCreatedRecoveryCode(created);
       } else {
         onDone();
