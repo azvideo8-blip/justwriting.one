@@ -16,6 +16,8 @@ import { useNavigate } from 'react-router-dom';
 import { MobilePageHeader } from '../../shared/components/MobilePageHeader';
 import { MeAccountSection } from './MeAccountSection';
 import { DialogueInsights } from '../../features/ai/components/DialogueInsights';
+import { LifeStoryTimeline } from '../../features/ai/components/LifeStoryTimeline';
+import { CollapsibleSection } from '../../features/profile/components/CollapsibleSection';
 import { useLoginModal } from '../useLoginModal';
 import { LoadingSkeleton } from '../../shared/components/LoadingSkeleton';
 import { LoadStateView, LoadNotice } from '../../shared/components/LoadStateView';
@@ -228,6 +230,12 @@ export function MobileMeScreen({ user, profile }: MobileMeScreenProps) {
               >
                 {statsBody}
               </LoadStateView>
+
+              {/* Аудит 03.12 обл. 8 Н-1: «История жизни» — как на десктопе (ProfilePage),
+                  свёрнута по умолчанию; на телефоне её не было нигде. */}
+              <CollapsibleSection title={t('profile_sec_life_story')} storageKey="profile_sec_life_story_v3" defaultOpen={false}>
+                <LifeStoryTimeline />
+              </CollapsibleSection>
             </div>
           )
         )}
