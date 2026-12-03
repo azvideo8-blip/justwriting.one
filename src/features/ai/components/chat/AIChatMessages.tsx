@@ -56,7 +56,6 @@ export interface AIChatMessagesProps {
   onCreateNote: (text: string) => void;
   onForcedSearch: (query: string) => void;
   dailyLimitRemaining: number;
-  followUps: string[];
   onSuggestion: (s: string) => void;
   starters: string[];
   /** UX-6: «Собеседник видит N из M заметок» — ссылка в архив на неразобранные (нет — без ссылки). */
@@ -322,7 +321,6 @@ export function AIChatMessages(props: AIChatMessagesProps) {
     onCreateNote,
     onForcedSearch,
     dailyLimitRemaining,
-    followUps,
     onSuggestion,
     starters,
     onOpenUnanalysed,
@@ -619,21 +617,8 @@ export function AIChatMessages(props: AIChatMessagesProps) {
             </div>
           )}
 
-          {!isLoading && streamingMessage === null && !error && !consentRequired && lastAssistantIdx === displayMessages.length - 1 && displayMessages.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {followUps.map(s => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => onSuggestion(s)}
-                  disabled={dailyLimitRemaining === 0}
-                  className={cn("px-3 py-1.5 rounded-full bg-surface-card border border-border-subtle text-xs text-text-main/70 hover:border-brand-soft/40 hover:text-text-main transition-colors disabled:opacity-40", isMobile && "min-h-11")}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Владелец 03.12: чипы-подсказки под ответом убраны — следующий вопрос стоит
+              полупрозрачной подсказкой в строке ввода (AIChatComposer, Tab вставляет). */}
           {!isLoading && streamingMessage === null && !error && lastTurnScope === 'wide' && lastAssistantIdx === displayMessages.length - 1 && displayMessages.length > 0 && (
             <AICoverageLine refreshKey={displayMessages.length} onOpenUnanalysed={onOpenUnanalysed} />
           )}

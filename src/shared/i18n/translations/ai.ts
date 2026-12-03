@@ -60,6 +60,8 @@ export const aiTranslations: Translations = {
   ai_note_do_relate: { ru: 'Связать с другими записями', en: 'Relate to other entries' },
   ai_note_look_wider: { ru: 'Посмотреть в других записях', en: 'Look in other entries' },
   // UX-7: подпись чипа; уходит в ответ каноническая русская фраза (HYPOTHESIS_ASK_PHRASE).
+  ai_ghost_hint: { ru: 'Tab — вставить подсказку', en: 'Tab inserts the suggestion' },
+  ai_ghost_accept: { ru: 'Вставить подсказку', en: 'Insert suggestion' },
   ai_ask_hypotheses_chip: { ru: 'Какие тут могут быть версии?', en: 'What could be going on here?' },
   ai_write_placeholder: { ru: 'Написать…', en: 'Write…' },
   ai_send: { ru: 'Отправить', en: 'Send' },
@@ -126,9 +128,6 @@ export const aiTranslations: Translations = {
   ai_starter_theme_creative: { ru: 'Помоги развить творческие идеи из этой записи', en: 'Help me develop the creative ideas from this entry' },
   ai_starter_theme_anxiety: { ru: 'Помоги разобраться с тревогой и страхами в этом тексте', en: 'Help me sort out the anxiety and fears in this text' },
   ai_starter_theme_generic: { ru: 'Давай обсудим тему «{theme}» из этой заметки', en: 'Let’s talk about “{theme}” from this note' },
-  ai_followup_more: { ru: 'Расскажи об этом подробнее', en: 'Tell me more about this' },
-  ai_followup_what_to_do: { ru: 'А что мне с этим делать?', en: 'What should I do about it?' },
-  ai_followup_angle: { ru: 'Помоги увидеть это под другим углом', en: 'Help me see this from another angle' },
   ai_feedback_up_ok: { ru: 'Учту — продолжу в этом стиле', en: 'Noted — I’ll keep this style' },
   ai_feedback_down_ok: { ru: 'Учту — скорректирую стиль', en: 'Noted — I’ll adjust the style' },
   ai_feedback_down_reason_ok: { ru: 'Учту: меньше «{reason}»', en: 'Noted: less “{reason}”' },

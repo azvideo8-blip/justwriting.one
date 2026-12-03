@@ -43,7 +43,6 @@ function renderTwoAnsweredTurns() {
         onCreateNote={() => {}}
         onForcedSearch={() => {}}
         dailyLimitRemaining={10}
-        followUps={[]}
         onSuggestion={() => {}}
         starters={[]}
         activeDialogueId="d1"

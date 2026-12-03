@@ -61,7 +61,6 @@ function renderChat(answer: DialogueMessage, onPreview: (s: ArchiveSession) => v
         onCreateNote={() => {}}
         onForcedSearch={() => {}}
         dailyLimitRemaining={10}
-        followUps={[]}
         onSuggestion={() => {}}
         starters={[]}
         activeDialogueId="d1"

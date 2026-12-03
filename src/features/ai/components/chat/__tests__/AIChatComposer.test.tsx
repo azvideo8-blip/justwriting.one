@@ -251,3 +251,30 @@ describe('AIChatComposer: чип версий (UX-7)', () => {
     expect(screen.queryByTestId('ai-ask-hypotheses')).toBeNull();
   });
 });
+
+// Владелец 03.12: вопрос, углубляющий ответ, — полупрозрачной подсказкой в пустой строке;
+// Tab вставляет. Мутации: убрать ветку Tab → красный «Tab вставляет»; показывать
+// подсказку поверх набранного → красный «набранное не трогает».
+describe('AIChatComposer ghost suggestion', () => {
+  const Q = 'А что изменилось бы, если сказать ей прямо?';
+  it('пустая строка: подсказка — плейсхолдер, Tab вставляет', () => {
+    const setInputText = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} inputText="" setInputText={setInputText} ghostSuggestion={Q} />);
+    const input = screen.getByTestId('ai-composer-input');
+    expect(input.getAttribute('placeholder')).toBe(Q);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(setInputText).toHaveBeenCalledWith(Q);
+  });
+  it('набранное не трогает: ни плейсхолдера, ни вставки по Tab', () => {
+    const setInputText = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} inputText="своё" setInputText={setInputText} ghostSuggestion={Q} />);
+    fireEvent.keyDown(screen.getByTestId('ai-composer-input'), { key: 'Tab' });
+    expect(setInputText).not.toHaveBeenCalled();
+  });
+  it('телефон: кнопка «вставить» вместо Tab', () => {
+    const setInputText = vi.fn();
+    renderWithProviders(<AIChatComposer {...defaultProps} isMobile inputText="" setInputText={setInputText} ghostSuggestion={Q} />);
+    fireEvent.click(screen.getByTestId('ai-ghost-accept'));
+    expect(setInputText).toHaveBeenCalledWith(Q);
+  });
+});

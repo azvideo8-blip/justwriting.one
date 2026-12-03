@@ -54,7 +54,6 @@ function renderChat(personaId: string, answer: string = POST, dialogueDocumentId
         onCreateNote={() => {}}
         onForcedSearch={() => {}}
         dailyLimitRemaining={10}
-        followUps={[]}
         onSuggestion={() => {}}
         starters={[]}
         activeDialogueId="d1"

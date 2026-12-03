@@ -70,7 +70,7 @@ export function AIPage() {
     responseLength,
     reasoning,
     proactiveHint,
-    followUps,
+    nextQuestion,
     starters,
     allPersonas, openPersonaDetail,
     displayMessages,
@@ -201,7 +201,6 @@ export function AIPage() {
           onCreateNote={(text) => { void handleCreateNote(text); }}
           onForcedSearch={(query) => { void triggerForcedSearch(query); }}
           dailyLimitRemaining={dailyLimit.remaining}
-          followUps={followUps}
           onSuggestion={handleSuggestion}
           starters={starters}
           activeDialogueId={activeDialogueId}
@@ -236,6 +235,7 @@ export function AIPage() {
           onAnalyzeNote={handleAnalyzeNote}
           onRelateNote={handleRelateNote}
           onLookWider={lastTurnScope === 'note' ? handleLookWider : undefined}
+          ghostSuggestion={nextQuestion}
           onAskHypotheses={hypothesisChipAllowed(selectedPersonaId, crisisActive, (dialogue?.messages ?? []).some(m => m.role === 'assistant' && m.type !== 'system')) ? handleAskHypotheses : undefined}
           attachMenuOpen={attachMenuOpen}
           setAttachMenuOpen={setAttachMenuOpen}
