@@ -71,6 +71,17 @@ export interface WritingSessionContextValue {
 
 const WritingSessionContext = createContext<WritingSessionContextValue | null>(null);
 
+/**
+ * Серия в окне «Завершить»: «+1», если сегодня сессии ещё не было и сохранять есть что.
+ * Аудит 03.12 обл. 7 (подозрение 3): журнал не прочитался или ещё грузится — «сессии
+ * сегодня нет» не доказано, «+1» не обещаем (класс «сбой чтения = пусто»).
+ */
+export function streakForFinish(streakDays: number, groupDates: ReadonlyArray<string | number | Date>, hasContent: boolean, journalKnown: boolean): number {
+  if (!journalKnown || !hasContent) return streakDays;
+  const todayStr = new Date().toDateString();
+  return groupDates.some(d => new Date(d).toDateString() === todayStr) ? streakDays : streakDays + 1;
+}
+
 export function useWritingSessionContext() {
   const ctx = useContext(WritingSessionContext);
   if (!ctx) throw new Error('useWritingSessionContext must be used inside WritingSessionProvider');
@@ -187,22 +198,17 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     }
   }, [sessionToContinue, actions, navigate, location.pathname]);
 
-  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog } = useLifeLog(userId, isGuest);
+  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog, cloudUnknown: lifeLogUnknown, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
   const streakView = useStreak(lifeLogGroups, userId);
   const streakDays = streakView.days;
   const streakFreezeUsed = streakView.freezeUsed;
 
   const streakForModal = React.useMemo(() => {
     if (!isFinishModalOpen) return streakDays;
-    const todayStr = new Date().toDateString();
-    const hasSessionToday = lifeLogGroups.some(g =>
-      new Date(g.date).toDateString() === todayStr
-    );
-    // DA-16: «+1» — только если сессию есть что сохранять: пустая сессия
-    // серию не продлевает, и обещать её в окне завершения нельзя.
+    // DA-16: «+1» — только если сессию есть что сохранять.
     const hasContent = useContentStore.getState().content.trim().length > 0;
-    return hasSessionToday || !hasContent ? streakDays : streakDays + 1;
-  }, [streakDays, lifeLogGroups, isFinishModalOpen]);
+    return streakForFinish(streakDays, lifeLogGroups.map(g => g.date), hasContent, !lifeLogUnknown && !lifeLogLoading);
+  }, [streakDays, lifeLogGroups, isFinishModalOpen, lifeLogUnknown, lifeLogLoading]);
 
   const onFinishClick = React.useCallback(() => {
     actions.handleFinish(keystrokeTrackerRef);
