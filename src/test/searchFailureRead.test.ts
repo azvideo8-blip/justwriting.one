@@ -18,20 +18,37 @@ const walk = (d: string) => {
 };
 walk(ROOT);
 
-const sites: Array<[string, string]> = [];
+const sites: Array<[string, string, string | null]> = [];
+const plainSites: Array<[string, string]> = [];
 for (const f of files) {
   const lines = readFileSync(f, 'utf8').split('\n');
+  const rel = relative(ROOT, f).split('\\').join('/');
   lines.forEach((l, i) => {
-    if (!/\bsearchNotesMulti\(/.test(l) || /function searchNotesMulti|export \{|import /.test(l)) return;
-    sites.push([`${relative(ROOT, f)}:${i + 1}`, lines.slice(i, i + 30).join('\n')]);
+    if (/function searchNotes(Multi)?\b|export \{|import /.test(l)) return;
+    if (/\bsearchNotesMulti\s*\(/.test(l)) {
+      // EC-7: `.failed` — у того объекта, куда лёг результат (не у соседнего).
+      const v = /(?:const|let)\s+(\w+)\s*=\s*await\s+searchNotesMulti\(/.exec(l)?.[1] ?? null;
+      sites.push([`${rel}:${i + 1}`, lines.slice(i, i + 30).join('\n'), v]);
+    } else if (/\bsearchNotes\(/.test(l) && !rel.endsWith('searchNotesMulti.ts')) {
+      plainSites.push([`${rel}:${i + 1}`, l]);
+    }
   });
 }
+
+/** EC-7: searchNotes отдаёт список; сбой вектора — только через onRerankMeta(embedFailed). */
+const BENCH = new Set(['features/ai/pages/RerankBenchPage.tsx']);
 
 describe('каждый вызов searchNotesMulti читает failed', () => {
   it('скан не слепой: вызовов не меньше трёх', () => {
     expect(sites.length).toBeGreaterThanOrEqual(3);
   });
-  it.each(sites)('%s', (_site, text) => {
-    expect(text).toMatch(/\.failed\b/);
+  it.each(sites)('%s', (_site, text, v) => {
+    expect(text).toMatch(v ? new RegExp(`\\b${v}\\.failed\\b`) : /\.failed\b/);
+  });
+  // EC-7 (исследование 03.12, W-3): и прямой searchNotes — читает embedFailed, кроме стенда.
+  it.each(plainSites.filter(([site]) => !BENCH.has(site.replace(/:\d+$/, ''))).length > 0
+    ? plainSites.filter(([site]) => !BENCH.has(site.replace(/:\d+$/, '')))
+    : [['нет вызовов', 'onRerankMeta'] as [string, string]])('searchNotes %s читает сбой вектора', (_site, text) => {
+    expect(text, 'вызов без onRerankMeta — сбой вектора не узнать').toMatch(/onRerankMeta/);
   });
 });
