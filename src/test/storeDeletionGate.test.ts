@@ -12,6 +12,10 @@ import { join, sep } from 'node:path';
 const READERS_ALLOWED = new Set([
   'src/features/ai/services/AIRestoreService.ts', // забор — применяет журнал
   'src/core/crypto/encryptMigration.ts', // перешифровка своих строк, не забор
+  // EC-7 (исследование 03.12, W-3): и одиночные чтения, и страницы — getLocalStoreRecord*.
+  'src/core/services/LocalStoreSyncService.ts', // сверка перед своей записью/удалением (CAS), не забор: строки не применяются к базе
+  'src/features/ai/services/AIDerivedDataSyncService.ts', // опись для «Синхронизировать данные ИИ», без применения к базе
+  'src/core/utils/streakFreeze.ts', // одна строка заморозок, объединение с локальной — удалений у неё нет
 ]);
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -26,7 +30,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe('SYS-5: забор ИИ-записей применяет журнал удалений', () => {
   it('записи облака читают только известные входы', () => {
-    const readers = walk('src').filter(f => /\bgetLocalStoreRecords\(/.test(readFileSync(f, 'utf8'))
+    const readers = walk('src').filter(f => /\bgetLocalStoreRecord\w*\s*\(/.test(readFileSync(f, 'utf8'))
       && !f.startsWith('src/core/data/'));
     expect(readers.filter(f => !READERS_ALLOWED.has(f))).toEqual([]);
   });
