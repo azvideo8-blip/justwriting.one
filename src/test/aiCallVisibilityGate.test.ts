@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { PRIVACY_POLICY } from '../features/navigation/pages/legalContent';
 
 // HA-4 (дейлик 26.11, Н-1): вызов модели с текстом заметки без проверки видимости
 // краснеет. TH-3 (`aiStoreVisibilityGate`) смотрит на чтения `ai*`-сторов, а ИИ-панель
@@ -46,7 +47,24 @@ interface Caller {
   reason: string;
   /** Файл без примитива видимости — только с этой отметкой (транспорт, выдержки граней). */
   noPrimitive?: true;
+  /**
+   * Пакет 0.11.37 (A36-4): каким пунктом §5 политики назван этот запрос к поставщику.
+   * `owner` — политика его не называет, решение за владельцем (наблюдение, не красный).
+   */
+  policy: PolicyClause | 'owner';
 }
+
+/**
+ * Пункты §5 политики, которыми названы запросы к поставщику ИИ. Каждый — фраза из текста
+ * (ru). Мутация: убрать фразу из legalContent.ts — красный «пункт политики пропал».
+ */
+const POLICY_CLAUSES = {
+  analyze: /при нажатии кнопки разбора у конкретной записи/,
+  chat_question: /при отправке вопроса в диалоге/,
+  chat_service: /служебные запросы к тем же сведениям, обслуживающие разговор: название и краткий итог разговора, подсказка следующего вопроса, сохранение памяти собеседника, отбор и сверка выводов/,
+  dictation: /по окончании диктовки на главном экране/,
+} as const;
+type PolicyClause = keyof typeof POLICY_CLAUSES;
 
 const callName = (m: string) => m.replace(/\s*\($/, '').replace(/<[^>]*>/, '').replace(/\(\s*['"]/, ':').replace(/['"]$/, '');
 
@@ -82,41 +100,41 @@ const MODEL_CALL_ALL = new RegExp(MODEL_CALL.source, 'g');
 
 /** Все места вызова модели. Текст заметки по её номеру — только NoteAnalysisService. */
 const CALLERS: Readonly<Record<string, Caller>> = {
-  'src/features/ai/services/NoteAnalysisService.ts': { methods: ['AIService.summarize'],
+  'src/features/ai/services/NoteAnalysisService.ts': { methods: ['AIService.summarize'], policy: 'analyze',
     reason: 'единственный разбор заметки по номеру: строка перечитывается до вызова, перед записью свода и в транзакции' },
-  'src/features/ai/hooks/useSyncDiagnostics.tsx': { methods: ['AIService.summarize'],
+  'src/features/ai/hooks/useSyncDiagnostics.tsx': { methods: ['AIService.summarize'], policy: 'owner',
     reason: 'облачная копия в Диагностике (HA-2): noteHiddenFromAI перед чтением версий и вызовом' },
-  'src/features/ai/components/AIPanel.tsx': { methods: ['AIService.process'],
+  'src/features/ai/components/AIPanel.tsx': { methods: ['AIService.process'], policy: 'owner',
     reason: 'буфер редактора (HA-1): noteHiddenFromAI прямо перед вызовом; нет id — несохранённый текст' },
-  'src/features/ai/services/punctuateDictation.ts': { methods: ['AIService.process'],
+  'src/features/ai/services/punctuateDictation.ts': { methods: ['AIService.process'], policy: 'dictation',
     reason: 'кусок диктовки: isDictationNoteHidden → noteHiddenFromAI перед вызовом' },
-  'src/features/ai/hooks/useAIChat.ts': { methods: ['AIService.chat', 'streamChat', 'callableChat'],
+  'src/features/ai/hooks/useAIChat.ts': { methods: ['AIService.chat', 'streamChat', 'callableChat'], policy: 'chat_question',
     reason: 'ход чата: контекст от aiChatContext (hideExcludedNotes), вложения — prepareAttachment с isExcludedFromAI, история — hiddenNoteIdsFromDocs' },
-  'src/features/ai/utils/aiChatTransport.ts': { methods: ['streamChat', 'callableChat', 'AIService.chat'], noPrimitive: true,
+  'src/features/ai/utils/aiChatTransport.ts': { methods: ['streamChat', 'callableChat', 'AIService.chat'], policy: 'chat_question', noPrimitive: true,
     reason: 'транспорт чата: текст ему передаёт useAIChat после сборки контекста' },
-  'src/features/ai/hooks/useAIPageData.ts': { methods: ['AIService.chat'],
+  'src/features/ai/hooks/useAIPageData.ts': { methods: ['AIService.chat'], policy: 'chat_service',
     reason: 'подсказки после ответа: citesHiddenNote и legacyNoteHidden перед вызовом, сбой чтения — не шлём' },
-  'src/features/ai/services/AIDialogueService.ts': { methods: ['AIService.chat'],
+  'src/features/ai/services/AIDialogueService.ts': { methods: ['AIService.chat'], policy: 'chat_service',
     reason: 'итог диалога: hiddenNoteIdsFromDocs перед вызовом, ответ с цитатой скрытой уходит заглушкой' },
-  'src/features/ai/hooks/useSaveInsight.ts': { methods: ['AIService.pickInsight'],
+  'src/features/ai/hooks/useSaveInsight.ts': { methods: ['AIService.pickInsight'], policy: 'chat_service',
     reason: 'кнопка «сохранить вывод»: реплики диалога, цитаты скрытых — hiddenNoteIdsFromDocs' },
-  'src/features/ai/services/insightCapture.ts': { methods: ['AIService.pickInsight'],
+  'src/features/ai/services/insightCapture.ts': { methods: ['AIService.pickInsight'], policy: 'chat_service',
     reason: 'сбор вывода из диалога: тема-заметка проверяется isExcludedFromAI' },
-  'src/features/ai/services/aiChatContext.ts': { methods: ['AIService.matchInsight', 'AIService.pickAnchors'],
+  'src/features/ai/services/aiChatContext.ts': { methods: ['AIService.matchInsight', 'AIService.pickAnchors'], policy: 'chat_service',
     reason: 'сверка выводов в ходе: dialogueFacetVisible/hideExcludedNotes; pickAnchors передаётся ссылкой в buildHypothesisBlock (hypothesisTurn.ts), кандидаты там перечитываются перед вызовом' },
-  'src/features/ai/services/AIChatMemoryService.ts': { methods: ['AIService.extractChatMemory'],
+  'src/features/ai/services/AIChatMemoryService.ts': { methods: ['AIService.extractChatMemory'], policy: 'chat_service',
     reason: 'память из диалога: тема-заметка isExcludedFromAI, память — usableMemories' },
-  'src/features/ai/services/AIProfileService.ts': { methods: ['AIService.chat'],
+  'src/features/ai/services/AIProfileService.ts': { methods: ['AIService.chat'], policy: 'owner',
     reason: 'портрет: своды только видимых заметок (loadVisibleNoteKeys), память — usableMemories' },
-  'src/features/ai/services/AIProfileFacetSummarizer.ts': { methods: ['AIService.summarizeFacet'],
+  'src/features/ai/services/AIProfileFacetSummarizer.ts': { methods: ['AIService.summarizeFacet'], policy: 'owner',
     reason: 'описание грани: выдержки только видимых заметок (loadVisibleNoteKeys)' },
-  'src/features/ai/services/AIMonthlyDigestService.ts': { methods: ['AIService.summarizeFacet'],
+  'src/features/ai/services/AIMonthlyDigestService.ts': { methods: ['AIService.summarizeFacet'], policy: 'owner',
     reason: 'дайджест месяца: coversOnlyLiveNotes перед вызовом' },
-  'src/features/ai/services/AIFacetJudgeService.ts': { methods: ['AIService.judgeFacets', 'AIService.summarizeFacet'], noPrimitive: true,
+  'src/features/ai/services/AIFacetJudgeService.ts': { methods: ['AIService.judgeFacets', 'AIService.summarizeFacet'], policy: 'owner', noPrimitive: true,
     reason: 'судья граней: выдержки граней, список уже отфильтрован AIProfileFacetService.getAll (TH-3)' },
-  'src/features/ai/utils/retrieval/searchNotes.ts': { methods: ['AIService.rerank'],
+  'src/features/ai/utils/retrieval/searchNotes.ts': { methods: ['AIService.rerank'], policy: 'chat_question',
     reason: 'переранжирование: кандидаты только видимые (loadVisibleNoteKeys/hiddenNoteIdsFromDocs)' },
-  'src/features/ai/utils/retrieval/searchNotesMulti.ts': { methods: ['AIService.rerank'],
+  'src/features/ai/utils/retrieval/searchNotesMulti.ts': { methods: ['AIService.rerank'], policy: 'chat_question',
     reason: 'переранжирование нескольких запросов: те же фильтры, что searchNotes' },
 };
 
@@ -189,7 +207,7 @@ describe('HA-4/DA-5: каждый вызов модели — в CALLERS с пу
   });
 
   it('самопроверка: новый метод в вписанном файле, протухший метод, пропавший примитив, пустая причина', () => {
-    const entry = { methods: ['AIService.chat'], reason: 'причина' };
+    const entry = { methods: ['AIService.chat'], reason: 'причина', policy: 'chat_question' as const };
     const ok = 'if (await noteHiddenFromAI(id)) return; await AIService.chat({});';
     expect(evaluateCallGate([{ path: 'src/x.ts', text: ok }], { 'src/x.ts': entry })).toEqual([]);
     expect(evaluateCallGate([{ path: 'src/x.ts', text: ok + ' await AIService.summarize({});' }], { 'src/x.ts': entry })).toEqual(['src/x.ts: метод AIService.summarize не вписан в CALLERS']);
@@ -221,4 +239,17 @@ describe('HA-4/DA-5: каждый вызов модели — в CALLERS с пу
     expect(embedders).toEqual(Object.keys(EMBEDDERS).sort());
   });
 
+  // Пакет 0.11.37 (A36-4): новый запрос к поставщику без пункта политики не проходит молча.
+  // Новый файл уже краснеет выше (CALLERS); здесь — что его пункт есть в тексте политики.
+  // Мутация: убрать «подсказка следующего вопроса» из legalContent.ts — красный.
+  it('каждый вызов модели назван пунктом политики, пункты есть в её тексте', () => {
+    const ru = PRIVACY_POLICY.ru.sections.flatMap(s => s.paragraphs).join('\n');
+    const missing = Object.entries(POLICY_CLAUSES).filter(([, re]) => !re.test(ru)).map(([k]) => k);
+    expect(missing, 'пункт политики пропал из текста').toEqual([]);
+    const used = new Set(Object.values(CALLERS).map(c => c.policy));
+    expect(Object.keys(POLICY_CLAUSES).filter(k => !used.has(k as PolicyClause)), 'пункт без вызова — убери').toEqual([]);
+    // Наблюдение (правило новых ворот): что политика не называет — в журнал, решение за владельцем.
+    const pending = Object.entries(CALLERS).filter(([, c]) => c.policy === 'owner').map(([p]) => p);
+    if (pending.length > 0) console.warn(`[policy-gate] политика не называет (ждёт владельца): ${pending.join(', ')}`);
+  });
 });

@@ -595,6 +595,11 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // видит отметки, вставшие уже после чтения записей, и курсор за ними перепрыгнул бы
     // записи, которых проход не видел. Повторное применение в следующем проходе безвредно.
     const applyDeletion = async (d: (typeof deletions)[number], countStamp = true): Promise<void> => {
+        // Разговоры журнал не ведёт (триггер 0053 их пропускает): удаление разговора —
+        // надгробие `deletedAt` в голове, оно приходит обычной строкой и побеждает при
+        // слиянии (S-58). Твёрдое удаление строки — только уборка надгробия старше
+        // 90 дней, пустой разговор и «Удалить все данные ИИ» (отметка 0054).
+        // Остаток (пакет 0.11.37, разбор): устройство вне сети дольше 90 дней не узнает.
         if (d.store === 'aiDialogues' || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)
           || !(db.objectStoreNames as unknown as { contains(s: string): boolean }).contains(d.store)) {
           if (countStamp) appliedStamps.push(d.stamped_at);
