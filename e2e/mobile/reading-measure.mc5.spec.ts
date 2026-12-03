@@ -83,9 +83,9 @@ for (const { w, h } of [{ w: 390, h: 844 }]) {
       expect(m!.size, `размер шрифта ответа ${m!.size}`).toBe(16);
       expect(m!.borderLeft, 'у ответа остался левый бордер').toBe('0px');
       expect(m!.pl, 'у ответа остался отступ под аватар').toBe(0);
-      // Ряд действий: четыре цели по 44 px.
-      const targets = await page.getByRole('button', { name: /копировать|создать заметку|Полезный ответ|Ещё/ }).count();
-      expect(targets, 'ряд действий ответа не собран из иконок').toBeGreaterThanOrEqual(4);
+      // Ряд действий (владелец 03.12): копировать, иначе, «⋯» — цели по 44 px.
+      const targets = await page.getByRole('button', { name: /копировать|иначе|Действия с ответом/ }).count();
+      expect(targets, 'ряд действий ответа не собран из иконок').toBeGreaterThanOrEqual(3);
       await shot(page, `mc5-ai-answer-${w}`);
     });
   });

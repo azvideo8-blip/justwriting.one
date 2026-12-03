@@ -45,7 +45,7 @@ export interface AIChatMessagesProps {
   convVisual: PersonaVisual;
   onCopyMessage: (content: string) => void;
   onDeleteMessage: (index: number) => void;
-  onFeedback: (value: 'up' | 'down') => void;
+  onFeedback: (value: 'down') => void;
   /** DI-5: индекс ответа в displayMessages; нет пропа — кнопки нет. */
   onSaveInsight?: ((messageIndex: number) => void) | undefined;
   saveInsightBusy?: boolean | undefined;

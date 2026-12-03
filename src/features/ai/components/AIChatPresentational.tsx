@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, File, Paperclip, Copy, Trash2, RefreshCw, ThumbsUp, ThumbsDown, ChevronLeft, ChevronRight, FilePlus, MoreHorizontal, Bookmark } from 'lucide-react';
+import { Sparkles, ChevronDown, ChevronUp, File, Paperclip, Copy, Trash2, RefreshCw, ThumbsDown, ChevronLeft, ChevronRight, FilePlus, MoreHorizontal, Bookmark } from 'lucide-react';
 import { Button } from '../../../shared/components/Button';
 import { IconButton } from '../../../shared/components/IconButton';
 import { ModalShell, SheetTitle } from '../../../shared/components/ModalShell';
 import { useLanguage } from '../../../shared/i18n';
+import { Menu, type MenuAnchor, type MenuEntry } from '../../../shared/components/Menu';
 
 const ATTACHED_NOTE_RE = /^(?:\[#[^\]]*\]\s*)?\[Прикреплена заметка: "([^"]+)"\]/;
 const ATTACHED_NOTE_SUMMARY_RE = /^(?:\[#[^\]]*\]\s*)?\[Прикреплено саммари заметки: "([^"]+)"\]/;
@@ -173,7 +174,7 @@ export const AssistantTurn = React.memo(
     onCopy?: () => void;
     onDelete?: () => void;
     onRegenerate?: (() => void) | undefined;
-    onFeedback?: ((value: 'up' | 'down') => void) | undefined;
+    onFeedback?: ((value: 'down') => void) | undefined;
     /** DI-5: «Сохранить вывод» — передаётся только при включённом флаге и персоне гипотез. */
     onSaveInsight?: (() => void) | undefined;
     saveInsightBusy?: boolean | undefined;
@@ -186,9 +187,16 @@ export const AssistantTurn = React.memo(
   }) {
   const { t } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  const desktopAction = 'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-text-main/35 hover:text-text-main/70 hover:bg-text-main/5 transition-colors font-mono text-[10px] tracking-wide';
+  const desktopMenu: MenuEntry[] = [
+    ...(onCreateNote ? [{ kind: 'item' as const, key: 'note', label: t('ai_action_create_note'), icon: <FilePlus size={14} aria-hidden="true" />, onSelect: onCreateNote }] : []),
+    ...(onFeedback ? [{ kind: 'item' as const, key: 'down', label: t('ai_action_thumbs_down'), icon: <ThumbsDown size={14} aria-hidden="true" />, onSelect: () => onFeedback('down') }] : []),
+    ...(onDelete ? [{ kind: 'item' as const, key: 'delete', label: t('ai_action_delete'), icon: <Trash2 size={14} aria-hidden="true" />, destructive: true, onSelect: onDelete }] : []),
+  ];
   const borderStyle = isMobile ? undefined : { borderLeft: `2px solid ${color}40` };
   const iconAction = 'h-11 w-11 rounded-xl';
-  const moreActions = [onRegenerate, onSwitchVariant, onFeedback, onDelete].some(Boolean);
+  const moreActions = [onCreateNote, onSwitchVariant, onFeedback, onDelete].some(Boolean);
   return (
     <div className="flex gap-4 w-full self-start">
       {!isMobile && <Monogram color={color} mono={mono} size={36} />}
@@ -210,16 +218,15 @@ export const AssistantTurn = React.memo(
         >
           {children}
         </div>
+        {/* Владелец 03.12: под ответом — только частые действия (копировать, иначе,
+            сохранить вывод); редкие — в «⋯». 👍 убран: писал в память пустой факт. */}
         {isMobile && (onCopy || onCreateNote || onFeedback || onRegenerate || onDelete || onSaveInsight) && (
           <div className="mt-1 flex items-center gap-1">
             {onCopy && (
               <IconButton onClick={onCopy} label={t('ai_action_copy')} className={iconAction} icon={<Copy size={18} aria-hidden="true" />} />
             )}
-            {onCreateNote && (
-              <IconButton onClick={onCreateNote} label={t('ai_action_create_note')} className={iconAction} icon={<FilePlus size={18} aria-hidden="true" />} />
-            )}
-            {onFeedback && (
-              <IconButton onClick={() => onFeedback('up')} label={t('ai_action_thumbs_up')} className={iconAction} icon={<ThumbsUp size={18} aria-hidden="true" />} />
+            {onRegenerate && (
+              <IconButton onClick={onRegenerate} label={t('ai_action_regenerate')} className={iconAction} icon={<RefreshCw size={18} aria-hidden="true" />} />
             )}
             {onSaveInsight && (
               <IconButton onClick={onSaveInsight} disabled={saveInsightBusy} label={t('ai_action_save_insight')} className={iconAction} icon={<Bookmark size={18} aria-hidden="true" />} />
@@ -230,30 +237,15 @@ export const AssistantTurn = React.memo(
           </div>
         )}
         {!isMobile && (onCopy || onDelete || onRegenerate || onFeedback || onCreateNote || onSaveInsight) && (
-          <div className="flex gap-1 mt-3 -ml-2 flex-wrap">
+          <div className="flex gap-1 mt-3 -ml-2 flex-wrap items-center">
             {onCopy && (
-              <Button
-                onClick={onCopy}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-text-main/35 hover:text-text-main/70 hover:bg-text-main/5 transition-colors font-mono text-[10px] tracking-wide"
-              >
+              <Button onClick={onCopy} className={desktopAction}>
                 <Copy size={11} aria-hidden="true" />
                 {t('ai_action_copy')}
               </Button>
             )}
-            {onCreateNote && (
-              <Button
-                onClick={onCreateNote}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-text-main/35 hover:text-text-main/70 hover:bg-text-main/5 transition-colors font-mono text-[10px] tracking-wide"
-              >
-                <FilePlus size={11} aria-hidden="true" />
-                {t('ai_action_create_note')}
-              </Button>
-            )}
             {onRegenerate && (
-              <Button
-                onClick={onRegenerate}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-text-main/35 hover:text-text-main/70 hover:bg-text-main/5 transition-colors font-mono text-[10px] tracking-wide"
-              >
+              <Button onClick={onRegenerate} className={desktopAction}>
                 <RefreshCw size={11} aria-hidden="true" />
                 {t('ai_action_regenerate')}
               </Button>
@@ -279,43 +271,28 @@ export const AssistantTurn = React.memo(
                 </button>
               </div>
             )}
-            {onFeedback && (
-              <>
-                <Button
-                  onClick={() => onFeedback('up')}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-md text-text-main/35 hover:text-brand-soft hover:bg-brand-soft/10 transition-colors"
-                  aria-label={t('ai_action_thumbs_up')}
-                >
-                  <ThumbsUp size={11} aria-hidden="true" />
-                </Button>
-                <Button
-                  onClick={() => onFeedback('down')}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-md text-text-main/35 hover:text-accent-danger hover:bg-accent-danger/10 transition-colors"
-                  aria-label={t('ai_action_thumbs_down')}
-                >
-                  <ThumbsDown size={11} aria-hidden="true" />
-                </Button>
-              </>
-            )}
             {onSaveInsight && (
-              <Button
-                onClick={onSaveInsight}
-                disabled={saveInsightBusy}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-text-main/35 hover:text-text-main/70 hover:bg-text-main/5 transition-colors font-mono text-[10px] tracking-wide"
-                aria-label={t('ai_action_save_insight')}
-              >
+              <Button onClick={onSaveInsight} disabled={saveInsightBusy} className={desktopAction} aria-label={t('ai_action_save_insight')}>
                 <Bookmark size={11} aria-hidden="true" />
                 {t('ai_action_save_insight')}
               </Button>
             )}
-            {onDelete && (
+            {desktopMenu.length > 0 && (
               <Button
-                onClick={onDelete}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-text-main/35 hover:text-accent-danger hover:bg-accent-danger/10 transition-colors font-mono text-[10px] tracking-wide"
+                onClick={e => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenuAnchor({ kind: 'trigger', rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }, trigger: e.currentTarget });
+                }}
+                aria-haspopup="menu"
+                aria-expanded={menuAnchor !== null}
+                aria-label={t('ai_action_more')}
+                className={desktopAction}
               >
-                <Trash2 size={11} aria-hidden="true" />
-                {t('ai_action_delete')}
+                <MoreHorizontal size={12} aria-hidden="true" />
               </Button>
+            )}
+            {menuAnchor !== null && (
+              <Menu entries={desktopMenu} anchor={menuAnchor} onClose={() => setMenuAnchor(null)} label={t('ai_action_more')} />
             )}
           </div>
         )}
@@ -324,12 +301,12 @@ export const AssistantTurn = React.memo(
           <ModalShell open onClose={() => setMoreOpen(false)} labelId="assistant-turn-more-title" variant="sheet">
             <div className="p-4 space-y-2 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
               <SheetTitle id="assistant-turn-more-title">{t('ai_action_more')}</SheetTitle>
-              {onRegenerate && (
+              {onCreateNote && (
                 <Button
-                  onClick={() => { onRegenerate(); setMoreOpen(false); }}
+                  onClick={() => { onCreateNote(); setMoreOpen(false); }}
                   className="min-h-11 w-full justify-start gap-2 rounded-xl border border-border-subtle px-3 text-[15px] text-text-main"
                 >
-                  <RefreshCw size={16} aria-hidden="true" /> {t('ai_action_regenerate')}
+                  <FilePlus size={16} aria-hidden="true" /> {t('ai_action_create_note')}
                 </Button>
               )}
               {onSwitchVariant && variants && variants.length > 1 && (
