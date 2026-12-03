@@ -64,11 +64,11 @@ export function saveFrozenDates(dates: Set<string>, userId?: string | null): voi
     localStorage.setItem(key, JSON.stringify([...dates]));
     const uid = resolveUid(userId);
     if (uid && !uid.startsWith('guest') && cloudSyncEnabled(uid)) {
-      // A locked vault throws ENCRYPT_REQUIRED here; the local copy is already
-      // written and the next syncStreakFreezesWithCloud pushes it.
-      void writeCloudDates(uid, dates).catch(err => {
-        reportError(err, { action: 'saveFrozenDates_cloud', userId: uid });
-      });
+      // Аудит 03.12 правило 5 Н-4: только объединением с облаком, прочитанным в этом
+      // же шаге — слепая запись стирала день, закрытый на другом устройстве. Сбой
+      // чтения — записи нет (sync ловит и пишет в журнал); запертый сейф — то же,
+      // локальная копия уже лежит, следующий sync её дошлёт.
+      void syncStreakFreezesWithCloud(uid);
     }
   } catch {
     // ignore
