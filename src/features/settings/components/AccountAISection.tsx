@@ -19,6 +19,7 @@ import { useLanguage } from '../../../shared/i18n';
 import { SUPPORTED_LOCAL_STORES } from '../../../core/services/LocalStoreSyncService';
 import { writeFacetStore } from '../../../core/services/facetLock';
 import { clearAiDerivedLocalCaches } from '../../auth/services/accountScopedKeys';
+import { markAiWipeSeen } from '../../../core/ai/aiWipeSeen';
 
 interface AccountAISectionProps {
   userId: string;
@@ -167,6 +168,9 @@ export function AccountAISection({ userId, onIndexPending }: AccountAISectionPro
       await DataProvider.updateProfile(userId, {
         aiPortrait: null,
       });
+      // 0054: другие устройства по этой отметке стирают свои сводки и векторы и не
+      // выгружают их обратно. Сбой здесь — «частично», кнопка повторяема.
+      markAiWipeSeen(userId, await DataProvider.updateAiWipeMark());
 
       // 2. Local IndexedDB deletes SECOND
       const db = await getLocalDb();

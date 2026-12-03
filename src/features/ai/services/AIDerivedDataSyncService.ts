@@ -12,6 +12,7 @@ import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
+import { applyAiWipeMark } from './aiWipeMark';
 
 export interface DerivedSyncProgress {
   phase: 'summaries' | 'embeddings' | 'stores';
@@ -239,6 +240,10 @@ export const AIDerivedDataSyncService = {
       result.skippedLocked = true;
       return finish();
     }
+
+    // 0054: разборы, стёртые «Удалить все данные ИИ» на другом устройстве, не
+    // выгружаются обратно — сначала сверка отметки. Нет ответа — отказ, не выгрузка.
+    if (!(await applyAiWipeMark(userId))) throw new Error('AI_WIPE_MARK_UNKNOWN');
 
     // 1. Sync summaries
     const summariesRes = await this.syncAllSummaries(userId, (cur, tot) => {

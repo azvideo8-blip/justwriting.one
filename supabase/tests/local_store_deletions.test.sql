@@ -15,6 +15,8 @@
 --   6. Удаление аккаунта уносит журнал.
 --   7. (0053) Удаление аккаунта с пометкой транзакции — отметок нет вовсе; отметки
 --      старше 90 дней снимаются при новой; префиксный индекс есть.
+--   8. (0054) mark_ai_wiped ставит отметку стирания только себе, sync_head отдаёт её
+--      полем wiped_at той же строкой, что вернула mark_ai_wiped; anon её не вызовет.
 
 \set ON_ERROR_STOP on
 
@@ -140,6 +142,40 @@ begin
   select count(*) into n from pg_indexes where indexname = 'local_store_records_key_pattern';
   if n <> 1 then raise exception 'FAIL: 7: нет префиксного индекса'; end if;
   delete from public.users where uid = uc;
+end $$;
+
+-- 8. 0054: отметка «данные ИИ стёрты».
+DO $$
+declare
+  ue constant uuid := '00000000-0000-0000-0000-000000000d54';
+  uf constant uuid := '00000000-0000-0000-0000-000000000d55';
+begin
+  delete from public.users where uid in (ue, uf);
+  insert into public.users (uid, email, nickname, role) values
+    (ue, 'wipe-e@test.local', 'W E', 'user'), (uf, 'wipe-f@test.local', 'W F', 'user');
+end $$;
+SET request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000d54"}';
+SET role = 'authenticated';
+DO $$
+declare
+  h0 jsonb; m jsonb; h1 jsonb;
+begin
+  h0 := public.sync_head();
+  if h0 ? 'wiped_at' is not true or h0->>'wiped_at' is not null then raise exception 'FAIL: 8: до стирания wiped_at должен быть null (%)', h0; end if;
+  m := public.mark_ai_wiped();
+  if m->>'wiped_at' is null then raise exception 'FAIL: 8: mark_ai_wiped ничего не вернул'; end if;
+  h1 := public.sync_head();
+  if h1->'wiped_at' is distinct from m->'wiped_at' then raise exception 'FAIL: 8: голова (%) и отметка (%) расходятся', h1->'wiped_at', m->'wiped_at'; end if;
+end $$;
+RESET role;
+RESET request.jwt.claims;
+DO $$
+declare n int;
+begin
+  select count(*) into n from public.users where uid = '00000000-0000-0000-0000-000000000d55' and ai_wiped_at is not null;
+  if n <> 0 then raise exception 'FAIL: 8: отметка встала чужому аккаунту'; end if;
+  if has_function_privilege('anon', 'public.mark_ai_wiped()', 'execute') then raise exception 'FAIL: 8: anon может вызвать mark_ai_wiped'; end if;
+  delete from public.users where uid in ('00000000-0000-0000-0000-000000000d54', '00000000-0000-0000-0000-000000000d55');
 end $$;
 
 select 'local_store_deletions: все проверки прошли';

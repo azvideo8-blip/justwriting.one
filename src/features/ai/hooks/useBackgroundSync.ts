@@ -66,6 +66,16 @@ export async function fastPull(uid: string, notes: boolean, countHolds: boolean)
   }
   // SYS-5: удаление уступило чужой версии — облако не двинулось, но здешнюю копию
   // надо вернуть: заявка отменяет ранний выход и откатывает курсор ИИ-данных.
+  // 0054: стирание данных ИИ на другом устройстве — стереть здешние разборы и
+  // поставить заявку «перечитать с начала» до её чтения ниже.
+  if (head !== null) {
+    try {
+      const { applyAiWipeMark } = await import('../services/aiWipeMark');
+      await applyAiWipeMark(uid, head);
+    } catch (e) {
+      reportError(e, { action: 'backgroundSync_aiWipeMark' });
+    }
+  }
   const rewind = peekPullRewind(uid);
   if (rewind === null && head !== null && head === localStorage.getItem(headKey)) return;
   // Отпечаток запоминается, только когда оба забора прошли чисто и заметки тоже

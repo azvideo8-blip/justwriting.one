@@ -306,6 +306,13 @@ export const AIEmbeddingService = {
   // облака. Без них «всё уже синхронизировано» при оставшихся (диагностика).
   async syncPendingToCloud(): Promise<{ synced: number; pending: number; locked: boolean; failed: number; waiting: number }> {
     const uid = getCurrentUser()?.uid;
+    // 0054: до сверки отметки «данные ИИ стёрты» ничего не выгружаем — иначе векторы,
+    // стёртые на другом устройстве, вернулись бы в облако. Сверка стирает их здесь же,
+    // поэтому список отставших берётся после неё. Нет ответа — проход позже.
+    if (uid) {
+      const { applyAiWipeMark } = await import('./aiWipeMark');
+      if (!(await applyAiWipeMark(uid))) return { synced: 0, pending: 0, locked: false, failed: 0, waiting: 0 };
+    }
     const db = await getLocalDb();
     // Полный getAll здесь десериализовал векторы и чанк-тексты ВСЕХ заметок
     // на каждый фоновый проход ради пары отставших. Свежесть берём из

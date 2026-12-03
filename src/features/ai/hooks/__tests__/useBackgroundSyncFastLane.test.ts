@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   flushPending: vi.fn(),
   syncPending: vi.fn(),
   head: vi.fn(),
+  wipeMark: vi.fn(async (_uid: unknown, _head?: unknown) => true),
   pokeOn: false,
   startPoke: vi.fn(),
   stopPoke: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('../../services/AIRestoreService', () => ({
   reattachOrphanedAnalysis: vi.fn().mockResolvedValue(undefined),
   continueEmbeddingDownload: vi.fn().mockResolvedValue({ embeddings: 0, failed: 0, markedSynced: 0, finished: true }),
 }));
+vi.mock('../../services/aiWipeMark', () => ({ applyAiWipeMark: (uid: unknown, head?: unknown) => h.wipeMark(uid, head) }));
 vi.mock('../../services/AIEmbeddingService', () => ({ AIEmbeddingService: { syncPendingToCloud: vi.fn().mockResolvedValue(undefined) } }));
 vi.mock('../../../../core/services/CloudSyncService', () => ({ CloudSyncService: { restoreMissingDocuments: (...a: unknown[]) => h.restoreDocs(...a) } }));
 vi.mock('../../../../core/services/SyncService', () => ({
@@ -151,6 +153,22 @@ describe('быстрая полоса', () => {
     h.head.mockRejectedValue(new Error('сеть'));
     await vi.advanceTimersByTimeAsync(15_000);
     expect(incremental(), 'нет ответа — не «ничего не изменилось»').toBe(first + 2);
+  });
+
+  // 0054. Мутация: сверять отметку после peekPullRewind (или не сверять) → красный:
+  // голова та же, ранний выход, перечитка после стирания на другом устройстве не идёт.
+  it('отметка «стёрто» сверяется до заявки перечитки: та же голова, но заявка — забор', async () => {
+    h.head.mockResolvedValue('{"rev":1,"wiped_at":null}');
+    renderHook(() => useBackgroundSync());
+    await vi.advanceTimersByTimeAsync(5_100);
+    const first = incremental();
+    h.wipeMark.mockImplementationOnce(async (uid: unknown) => {
+      localStorage.setItem(`ai_pull_rewind_${String(uid)}`, '0');
+      return true;
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.wipeMark).toHaveBeenCalledWith('u_fast', '{"rev":1,"wiped_at":null}');
+    expect(incremental(), 'голова та же, но стирание поставило перечитку').toBe(first + 1);
   });
 
   // Шаг 2. Мутация: не звать startPoke / не останавливать на hidden → красный.

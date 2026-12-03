@@ -89,6 +89,8 @@ export interface IDataProvider {
   getProfileLabels(userId: string): Promise<{ labels: unknown; version: string } | null>;
   /** LB-1: запись меток, только если версия строки та же; false — строку уже записали. */
   replaceProfileLabels(userId: string, version: string, next: unknown[]): Promise<boolean>;
+  /** 0054: поставить отметку «данные ИИ стёрты» (время сервера); ответ — значение `wiped_at`. */
+  updateAiWipeMark(): Promise<string>;
   subscribeToProfile(userId: string, onUpdate: (data: ProviderRecord | null, unavailable?: boolean) => void): () => void;
   getUsers(limitCount: number): Promise<ProviderRecord[]>;
 

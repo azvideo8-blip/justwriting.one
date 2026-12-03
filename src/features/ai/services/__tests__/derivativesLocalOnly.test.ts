@@ -15,6 +15,8 @@ import 'fake-indexeddb/auto';
 const saveSummary = vi.fn().mockResolvedValue(undefined);
 const saveEmbedding = vi.fn().mockResolvedValue(undefined);
 
+// 0054: выгрузка разборов сверяет отметку «данные ИИ стёрты»; здесь сервер её не ставил.
+vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: async () => '{}' }));
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('../../../../core/auth', () => ({ getCurrentUser: () => ({ uid: 'u1' }) }));
 vi.mock('../../../../core/sync/cloudSyncEnabled', () => ({ cloudSyncEnabled: () => true }));

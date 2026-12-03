@@ -39,6 +39,8 @@ vi.mock('../../../../core/data', () => ({
     deleteAllSummaries: (...args: unknown[]) => mockDeleteAllSummaries(...args),
     deleteLocalStoreRecordsByStores: (...args: unknown[]) => mockDeleteLocalStoreRecordsByStores(...args),
     updateProfile: (...args: unknown[]) => mockUpdateProfile(...args),
+    // 0054: отметка «данные ИИ стёрты» для других устройств.
+    updateAiWipeMark: async () => { executionLog.push('updateAiWipeMark'); return '2026-12-03T12:00:00.123456+00:00'; },
   },
 }));
 
@@ -135,6 +137,11 @@ describe('AccountAISection — «Удалить все данные ИИ» (WT-2
     expect(executionLog.indexOf('deleteAllSummaries')).toBeLessThan(firstClear);
     expect(executionLog.indexOf('deleteLocalStoreRecordsByStores')).toBeLessThan(firstClear);
     expect(executionLog.indexOf('updateProfile')).toBeLessThan(firstClear);
+    // 0054. Мутация: не ставить отметку → красный (другие устройства вернули бы стёртое).
+    const mark = executionLog.indexOf('updateAiWipeMark');
+    expect(mark).toBeGreaterThan(executionLog.indexOf('deleteAllSummaries'));
+    expect(mark).toBeLessThan(firstClear);
+    expect(localStorage.getItem(`ai_wiped_seen_${userId}`)).toBe('2026-12-03T12:00:00.123456+00:00');
   });
 
   // Дейлик 30.11 (подозрение 5): сбой после первого удаления — часть стёрта; тост это

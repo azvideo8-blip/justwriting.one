@@ -112,6 +112,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     `sync_head_seen_${uid}`,
     // SYS-5: заявка «перечитать ИИ-данные с отметки» после уступившего удаления
     `ai_pull_rewind_${uid}`,
+    // 0054: увиденная отметка «данные ИИ стёрты».
+    `ai_wiped_seen_${uid}`,
     // DE-2: сколько проходов осиротевший head диалога уже держит курсор забора
     `ai_incomplete_holds_${uid}`,
     // выключатель подсказок и памяти ИИ (EA-18)
