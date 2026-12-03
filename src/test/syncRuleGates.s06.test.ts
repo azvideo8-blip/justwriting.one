@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
 
 // S0-6: гейты, чтобы найденные классы не возвращались.
@@ -192,6 +192,19 @@ const STAMP_COMPARE_BASELINE: Record<string, string[]> = {
   ],
 };
 
+/**
+ * Аудит 03.12-3 Н-5: чтения часов в каталоге синка (`core/sync/*`, `core/services/*Sync*`).
+ * Счёт на файл — храповик в обе стороны; рядом — зачем часы, если не для спора копий.
+ */
+const CLOCK_BASELINE: Record<string, [number, string]> = {
+  'core/services/CloudSyncService.ts': [17, 'метки времени заметок, отметка отправки, журнал; спор копий — размеченные правила выше'],
+  'core/services/LocalStoreSyncService.ts': [6, 'updatedAt своих записей, задержка повторов; спор — по серверной отметке (размечено)'],
+  'core/services/SyncService.ts': [3, 'сколько задача висит без сети — для предупреждения, не для спора'],
+  'core/sync/requeueDocumentTask.ts': [4, 'createdAt/updatedAt задачи очереди'],
+  'core/sync/syncPoke.ts': [1, 'частота тычков'],
+  'core/sync/withDocumentLock.ts': [3, 'возраст замка заметки (протухший замок)'],
+};
+
 /** Текст без комментариев и строковых литералов: фильтры вида `payload->>updatedAt`
  *  не должны притворяться сравнениями. */
 function codeOnly(src: string): string {
@@ -347,5 +360,30 @@ describe('S0-6: гейты классов синхронизации', () => {
       const found = stampComparisonLines(read(f));
       expect(found, `${f}: здесь сравнений штампов быть не должно, найдено ${found.length}: ${found.join(' | ')}`).toEqual([]);
     }
+  });
+
+  // Аудит 03.12-3 Н-5: правило видело только размеченные файлы и базовую линию —
+  // новое решение по часам в src/core/sync/** проходило. Теперь весь каталог синка:
+  // чтения часов — храповик по числу на файл (с причиной), сравнения штампов вне
+  // STAMP_COMPARE_BASELINE — ноль. Мутации аудитора в pullRewind.ts
+  // (`performance.now()` в решении; `row.stamped_at < Date.now()`) — красные.
+  it('каталог синка: часы и сравнения штампов только из базовой линии', () => {
+    const scope = [
+      ...readdirSync(join(SRC, 'core', 'sync')).filter(n => /\.tsx?$/.test(n)).map(n => `core/sync/${n}`),
+      ...readdirSync(join(SRC, 'core', 'services')).filter(n => /Sync[^/]*\.ts$/.test(n)).map(n => `core/services/${n}`),
+    ];
+    expect(scope.length).toBeGreaterThan(15);
+    const clockFound: Record<string, number> = {};
+    for (const f of scope) {
+      const n = locate(read(f), CLOCK_READS).length;
+      if (n > 0) clockFound[f] = n;
+      if (!(f in STAMP_COMPARE_BASELINE)) {
+        const found = stampComparisonLines(read(f));
+        expect(found, `${f}: сравнение штампов вне базовой линии: ${found.join(' | ')}`).toEqual([]);
+      }
+    }
+    expect(clockFound, 'чтения часов в каталоге синка разошлись с CLOCK_BASELINE — новое впиши с причиной').toEqual(
+      Object.fromEntries(Object.entries(CLOCK_BASELINE).map(([f, [n]]) => [f, n])),
+    );
   });
 });
