@@ -14,6 +14,7 @@ import { useProfile } from '../../features/auth/contexts/ProfileContext';
 import { useLayoutMode } from '../../shared/hooks/useLayoutMode';
 import { cn } from '../../core/utils/utils';
 import { useAIPageData } from '../../features/ai/hooks/useAIPageData';
+import { ChatDictationMic } from './ChatDictationMic';
 import { AIChatSidebar } from '../../features/ai/components/chat/AIChatSidebar';
 import { AIChatHeader } from '../../features/ai/components/chat/AIChatHeader';
 import { MobileDialogueListSheet } from '../../features/ai/components/chat/MobileDialogueListSheet';
@@ -252,6 +253,7 @@ export function AIPage() {
           maxInputChars={MAX_INPUT_CHARS}
           crisisActive={crisisActive}
           dismissCrisis={dismissCrisis}
+          micSlot={<ChatDictationMic isMobile={isMobile} setInputText={setInputText} />}
         />
       </div>
 

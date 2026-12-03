@@ -1,4 +1,4 @@
-import { useEffect, type RefObject, type ChangeEvent } from 'react';
+import { useEffect, type RefObject, type ChangeEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 // File — вернуть вместе с пунктом «Загрузить файл» ниже.
 import { Paperclip, Plus, ArrowRight, Square, X, CornerDownLeft } from 'lucide-react';
@@ -58,6 +58,8 @@ export interface AIChatComposerProps {
   maxInputChars: number;
   crisisActive: boolean;
   dismissCrisis: () => void;
+  /** Владелец 03.12: микрофон диктовки (собирает app-слой — ai не импортирует writing). */
+  micSlot?: ReactNode;
 }
 
 // The server keys the daily quota by UTC date (postgresAiContext.ts `today()`),
@@ -126,6 +128,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
     maxInputChars,
     crisisActive,
     dismissCrisis,
+    micSlot,
   } = props;
   const { t, tp, language } = useLanguage();
   const keyboard = useKeyboardState();
@@ -386,6 +389,7 @@ export function AIChatComposer(props: AIChatComposerProps) {
                 <kbd aria-hidden="true" className="shrink-0 self-center px-1.5 py-0.5 rounded border border-border-subtle text-[10px] font-mono text-text-main/40">Tab</kbd>
               )
             )}
+            {micSlot}
             {isLoading ? (
               <Button
                 onClick={onStop}
