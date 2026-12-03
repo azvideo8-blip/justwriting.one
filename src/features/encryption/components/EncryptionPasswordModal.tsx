@@ -144,6 +144,9 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
     }
     try {
       const { recoveryCode: created } = await initializeEncryption(userId, password);
+      // Ревью 0.11.36: код уходит в общий путь показа сразу — перешифровка ниже идёт
+      // минутами, и закрытая посреди неё вкладка теряла код навсегда.
+      const handedOff = created ? handOffRecoveryCode(userId, created) : true;
       await refreshProfile();
       const mig = await migrateNotesAfterSetup(userId);
       if (mig.errors > 0) {
@@ -159,7 +162,7 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
       // (сейф открыт → режим 'none') раньше, чем покажет код. Код уходит в общий путь
       // показа — RecoveryCodeGate, как при входе (AuthService); не записался — окно
       // показывает его само.
-      if (created && !handOffRecoveryCode(userId, created)) {
+      if (created && !handedOff) {
         setCreatedRecoveryCode(created);
       } else {
         onDone();

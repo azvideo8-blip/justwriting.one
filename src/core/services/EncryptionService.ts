@@ -96,7 +96,6 @@ export class WrongRecoveryCodeError extends Error {
   }
 }
 
-/** Сейф восстановлен кодом, но пароль входа не обновился (отказ auth-провайдера). */
 /** Аудит 03.12 обл. 4 Н-2: пароль входа уже новый, а сейф не перешифровался (сбой
  *  сети). Сейф открывается прежним паролем и сведётся к новому при разблокировке (D-28). */
 export class VaultPasswordPendingError extends Error {
@@ -106,6 +105,7 @@ export class VaultPasswordPendingError extends Error {
   }
 }
 
+/** Сейф восстановлен кодом, но пароль входа не обновился (отказ auth-провайдера). */
 export class LoginPasswordNotUpdatedError extends Error {
   constructor() {
     super('LOGIN_PASSWORD_NOT_UPDATED');

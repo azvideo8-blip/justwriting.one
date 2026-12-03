@@ -2,7 +2,7 @@
 // держала полный забор ИИ-данных каждым тиком, пока проход не станет чистым; мусор в
 // заявке не снимался никогда. Мутации: вернуть `aiClean &&` без `rewind === 0` — красный
 // первый кейс; вернуть сравнение строк в clearPullRewind — красный третий.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fastPull } from '../useBackgroundSync';
 
 const h = vi.hoisted(() => ({

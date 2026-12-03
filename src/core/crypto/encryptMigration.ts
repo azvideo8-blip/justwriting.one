@@ -4,6 +4,8 @@ import { DataProvider } from '../data';
 import { reportError } from '../../shared/errors/reportError';
 import { getLocalDb } from '../storage/localDb';
 import { PAGE_TEXT_FIELDS } from '../services/localStorePages';
+import { SEALED_STRINGS, SEALED_ARRAYS } from '../data/providers/documents';
+import { HEAD_TEXT_FIELDS, SEGMENT_TEXT_FIELDS } from '../services/dialogueSegments';
 
 // NARROW-4 / CHOKE-4: `core/` must not import from `features/` (ARCHITECTURE.md,
 // enforced by import/no-restricted-paths).
@@ -114,6 +116,22 @@ async function flushPending(ops: PendingOp[]): Promise<void> {
 // [A-09] добавлен signal для отмены: предотвращает частичное шифрование при закрытии вкладки
 const _migrationInProgress = new Set<string>();
 
+/**
+ * Поля текста строки ИИ-стора по её форме — те же списки, что у писателей
+ * (LocalStoreSyncService): head разговора — HEAD_TEXT_FIELDS, сегмент — `messages`,
+ * страница и обычная запись — `chunk`/`data`. `[]` — манифест (текста нет),
+ * `null` — форма неизвестна.
+ */
+export function storeRowTextFields(payload: Record<string, unknown> | undefined): string[] | null {
+  if (!payload) return null;
+  if (payload.head === true) return HEAD_TEXT_FIELDS.filter(f => typeof payload[f] === 'string');
+  if (typeof payload.messages === 'string') return [...SEGMENT_TEXT_FIELDS];
+  const page = PAGE_TEXT_FIELDS.find(f => typeof payload[f] === 'string');
+  if (page) return [page];
+  if (payload.manifest === true) return [];
+  return null;
+}
+
 export async function encryptAllExistingNotes(
   userId: string,
   onProgress?: (p: MigrationProgress) => void,
@@ -176,8 +194,8 @@ async function _encryptAllExistingNotesInner(
         try {
           const encryptedDoc = await maybeEncrypt(
             documentDoc as Record<string, unknown>,
-            ['title', 'mood'],
-            ['tags'],
+            [...SEALED_STRINGS],
+            [...SEALED_ARRAYS],
             true
           );
           const cleanDoc = Object.fromEntries(
@@ -493,14 +511,22 @@ async function _encryptAllExistingNotesInner(
       }
 
       try {
-        // Аудит 03.12 правило 5 Н-3: служебные поля строки (page, totalPages, manifest,
-        // nonce) остаются открытыми — без них страничная запись больше не собиралась.
-        // Шифруется поле текста (`data` или `chunk`); строка без него — как прежде, целиком в `data`.
-        const textField = PAGE_TEXT_FIELDS.find(f => typeof payload?.[f] === 'string');
-        const envelope = textField
+        // Аудит 03.12 правило 5 Н-3 и ревью 0.11.36: строка шифруется своими полями текста
+        // (те же списки, что у писателей), служебные поля остаются открытыми — иначе
+        // читатель не узнаёт форму (страницы, head разговора, сегмент). Манифест текста
+        // не несёт — его не трогаем. Строка неизвестной формы — как прежде, целиком в `data`.
+        const fields = storeRowTextFields(payload);
+        if (fields !== null && fields.length === 0) {
+          checkpoint.add(ck);
+          saveCheckpoint(userId, checkpoint);
+          progress.processed++;
+          report();
+          continue;
+        }
+        const envelope = fields
           ? { ...payload, updatedAt: payload?.updatedAt ?? Date.now() }
           : { data: JSON.stringify(payload ?? {}), updatedAt: payload?.updatedAt ?? Date.now() };
-        const encrypted = await maybeEncrypt(envelope, [textField ?? 'data'], [], true);
+        const encrypted = await maybeEncrypt(envelope, fields ?? ['data'], [], true);
         // Правило 5 Н-1: запись поверх той версии, что прочитана (серверная отметка), —
         // строку, переписанную другим устройством за время прохода, проход не затирает.
         // stamped_at у строки есть всегда (0037: not null default now()).
@@ -563,8 +589,8 @@ export async function encryptSingleDocument(
       try {
         const encryptedDoc = await maybeEncrypt(
           doc as Record<string, unknown>,
-          ['title', 'mood'],
-          ['tags'],
+          [...SEALED_STRINGS],
+          [...SEALED_ARRAYS],
           true
         );
         const cleanDoc = Object.fromEntries(

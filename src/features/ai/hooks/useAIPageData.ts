@@ -673,8 +673,11 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
     const { key, lastAssistant, fresh } = followUpKey(displayMessages);
     if (key === lastFollowUpKeyRef.current) return;
     lastFollowUpKeyRef.current = key;
+    // Ревью 0.11.36: подсказка прошлого ответа не висит над новым — снимается сразу,
+    // новая придёт с ответом служебного запроса (или не придёт, если подсказки выключены).
+    void Promise.resolve().then(() => setNextQuestion(null));
     if (!lastAssistant) return;
-    if (!fresh) { void Promise.resolve().then(() => setNextQuestion(null)); return; }
+    if (!fresh) return;
     // EA-18: служебный запрос подсказок — только если человек их не выключил.
     if (!getChatExtrasEnabled(getCurrentUser()?.uid)) return;
     // Приёмка ai-privacy (security-review, Vuln 3): подсказки шлют модели начало

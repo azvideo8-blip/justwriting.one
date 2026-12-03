@@ -106,9 +106,11 @@ export async function getUserDocuments(userId: string): Promise<ProviderRecord[]
   return ownRows(allRows, userId).map(row => fromDb(DOCUMENT_REV, row as Record<string, unknown>));
 }
 
-// Поля строки заметки, которые уходят в облако шифротекстом.
-const SEALED_STRINGS = ['title', 'mood'];
-const SEALED_ARRAYS = ['tags'];
+// Поля строки заметки, которые уходят в облако шифротекстом. Один список на все
+// писатели: правка (writeDocumentPatch), перешифровка (encryptMigration) и её батч
+// (drafts.executeMigrationBatch) — ревью 0.11.36: три списка могли разойтись.
+export const SEALED_STRINGS = ['title', 'mood'];
+export const SEALED_ARRAYS = ['tags'];
 
 /**
  * Единственная запись правки в строку заметки.

@@ -90,6 +90,19 @@ describe('EncryptionPasswordModal, режим создания сейфа', () =
     window.removeEventListener('pending_recovery_code_updated', seen);
   });
 
+  // Ревью 0.11.36: код уходит в общий путь показа до перешифровки (она идёт минутами).
+  // Мутация: перенести handOffRecoveryCode после migrateNotesAfterSetup — красный.
+  it('код уже отдан, пока перешифровка ещё идёт', async () => {
+    sessionStorage.clear();
+    let finish: (v: unknown) => void = () => {};
+    migrateNotesAfterSetup.mockImplementationOnce(() => new Promise(r => { finish = r; }));
+    render(<EncryptionPasswordModal mode="setup" userId="u1" onDone={vi.fn()} />);
+    submitSetup();
+    await waitFor(() => expect(migrateNotesAfterSetup).toHaveBeenCalled());
+    expect(pendingCode()).toBe('ABCD-EFGH-IJKL-MNOP-QRST-UVWX');
+    await act(async () => { finish({ encrypted: 0, total: 0, errors: 0, success: true }); });
+  });
+
   it('sessionStorage недоступен — окно показывает код само и ждёт подтверждения', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceeded'); });
     const onDone = vi.fn();

@@ -250,8 +250,9 @@ describe('W-4: места печати сбоя провайдера', () => {
   });
 
   it('обычный ход: onError поставщика получает только форму ошибки', async () => {
-    streamTextMock.mockImplementation((opts: { onError?: (e: unknown) => void }) => {
-      opts.onError?.(new Error(echo(M_NOTE)));
+    // SDK зовёт onError событием `{ error }` (аудит 03.12 обл. 5 Н-4).
+    streamTextMock.mockImplementation((opts: { onError?: (e: { error: unknown }) => void }) => {
+      opts.onError?.({ error: new Error(echo(M_NOTE)) });
       return { pipeTextStreamToResponse: vi.fn() };
     });
     await sendStream();
