@@ -1,3 +1,4 @@
+import { cutQuotedFragments } from '../errors/piiScrub';
 import { create } from 'zustand';
 import { scrubPii } from '../errors/piiScrub';
 
@@ -95,9 +96,10 @@ function saveEntries(entries: ActivityLogItem[]): void {
 const MAX_MESSAGE_LENGTH = 200;
 
 export function scrubMessage(raw: string): string {
-  return raw
-    // строки в кавычках — почти всегда прилетевшее значение, а не текст ошибки
-    .replace(/"[^"]{20,}"|'[^']{20,}'|«[^»]{20,}»/g, match => `${match[0]}…${match[match.length - 1]}`)
+  // Аудит 03.12 обл. 6 Н-1: строка в кавычках — прилетевшее значение, а не текст
+  // ошибки, любой длины: V8 вставляет ~10 знаков (`"Свидетель_"... is not valid
+  // JSON`), а порог в 20 знаков их пропускал. Та же резка, что у контекста (N1-2).
+  return cutQuotedFragments(raw)
     // base64-подобные простыни: шифротекст, ключи, вложения
     .replace(/[A-Za-z0-9+/=]{40,}/g, '[data]')
     .slice(0, MAX_MESSAGE_LENGTH);
