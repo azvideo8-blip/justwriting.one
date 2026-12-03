@@ -52,6 +52,9 @@ export const STORAGE_KEYS = {
   /** Предупреждение диктовки в чате ИИ (без пунктуации) — своя отметка: согласием на
    *  пунктуацию на главной (V2) она не считается, V2 же чату засчитывается. */
   DICTATION_NOTICE_SEEN_CHAT: (uid: string) => `jw_dictation_notice_seen_chat_${uid}`,
+  /** A36-5: «Больше не показывать» в чате — своя отметка: лист главной говорит о цене
+   *  пунктуации, и галочка под текстом чата его не гасит. Галочка главной чату засчитывается. */
+  DICTATION_NOTICE_DISMISSED_CHAT: (uid: string) => `jw_dictation_notice_dismissed_chat_${uid}`,
   PENDING_RECOVERY_CODE: (uid: string) => `pending_recovery_code_${uid}`,
   /** V-1.1: шаг мастера приглашения по хэшу токена из ссылки (sessionStorage). */
   INVITE_WIZARD_STATE: (tokenHash: string) => `jw_invite_wizard_${tokenHash}`,

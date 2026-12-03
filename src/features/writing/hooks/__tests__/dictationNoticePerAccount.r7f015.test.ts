@@ -43,7 +43,7 @@ vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: (k: string) => k }),
 }));
 
-import { useGuardedSpeechInput, voiceNoticeDecision } from '../useGuardedSpeechInput';
+import { dismissVoiceNotice, useGuardedSpeechInput, voiceNoticeDecision } from '../useGuardedSpeechInput';
 
 const A = 'uid-first';
 const B = 'uid-second';
@@ -130,6 +130,15 @@ describe('R7F-015: предупреждение о диктовке — по а�
       mockConfirm.mockClear();
       toggle();
       await vi.waitFor(() => expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'voice_confirm_desc' })));
+    });
+
+    // A36-5: «Больше не показывать» в чате не гасит лист главной (там — цена пунктуации).
+    // Мутация: dismissVoiceNotice пишет общий ключ для чата → красный 3.
+    it('3. галочка «не показывать» в чате — только для чата', () => {
+      localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(A), '1');
+      dismissVoiceNotice(A, 'chat');
+      expect(voiceNoticeDecision(A, false, 'chat')).toBe('start');
+      expect(voiceNoticeDecision(A, false), 'главная видела, но галочки не ставила').toBe('sheet');
     });
 
     it('2. полное предупреждение с главной чату засчитывается', async () => {

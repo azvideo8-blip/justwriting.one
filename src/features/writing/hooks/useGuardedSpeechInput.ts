@@ -113,14 +113,16 @@ export function voiceNoticeDecision(uid: string | null, vault: boolean, variant:
   if (vault) return 'vault';
   try {
     if (!uid || !noticeSeenFor(uid, variant)) return 'sheet';
-    if (uid && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid)) === '1') return 'start';
+    if (localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid)) === '1') return 'start';
+    if (variant === 'chat' && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_CHAT(uid)) === '1') return 'start';
   } catch {
     // приватный режим: лист показывается, запись не ломается
   }
   return 'sheet';
 }
 
-export function dismissVoiceNotice(uid: string | null): void {
+export function dismissVoiceNotice(uid: string | null, variant: DictationVariant = 'note'): void {
   if (!uid) return;
-  try { localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid), '1'); } catch { /* приватный режим */ }
+  const key = variant === 'chat' ? STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_CHAT(uid) : STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid);
+  try { localStorage.setItem(key, '1'); } catch { /* приватный режим */ }
 }

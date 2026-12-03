@@ -134,7 +134,8 @@ export async function getUserEmbeddings(userId: string): Promise<ProviderRecord[
       .order('document_id', { ascending: true })
       .range(from, to),
   );
-  return ownRows(allRows, userId).map(row => fromDb(AI_EMBEDDING_REV, row as Record<string, unknown>));
+  // A36-6: отметка нужна «Зашифровать всё» для условной записи (sealEmbeddingIfStamped).
+  return ownRows(allRows, userId).map(row => withStamp(fromDb(AI_EMBEDDING_REV, row as Record<string, unknown>), row));
 }
 
 /** Число векторов в облаке без выкачивания строк — см. `countSummaries`. */

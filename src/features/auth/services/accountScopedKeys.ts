@@ -103,6 +103,7 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     `jw_dictation_notice_seen_v2_${uid}`,
     // то же для диктовки в чате ИИ (03.12)
     `jw_dictation_notice_seen_chat_${uid}`,
+    `jw_dictation_notice_dismissed_chat_${uid}`,
     // R7F-015: сам факт, что предупреждение о диктовке показано, — тоже по
     // аккаунту: на втором человеке оно обязано появиться заново.
 

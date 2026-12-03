@@ -58,4 +58,20 @@ describe('r5s: сводки при перешифровке против убо�
     expect(progress.errors).toBe(0);
     expect(ic.postgres.getRows('ai_summaries').every(r => r._encrypted === true)).toBe(true);
   });
+
+  // A36-8: заметка под надгробием, её сводка открыта. Условная UPDATE под политикой 0035
+  // (`d.deleted_at is null`) задевает 0 строк без ошибки — здесь это отметка, ушедшая
+  // вперёд на втором UPDATE. Мутация: убрать сверку надгробия в ветке «не запечатано» → красный.
+  it('сводка удалённой заметки: запечатать нельзя — удаляется, ошибок нет', async () => {
+    ic.postgres.setRows('documents', [doc('doc-s1'), { ...doc('doc-s2'), deleted_at: STAMP }]);
+    let updates = 0;
+    ic.onBeforeRequest = (table, op) => {
+      if (table !== 'ai_summaries' || op !== 'update' || ++updates !== 2) return;
+      ic.postgres.setRows('ai_summaries', ic.postgres.getRows('ai_summaries').map(r => (r.document_id === 'doc-s2' ? { ...r, stamped_at: '2026-12-02T00:00:00.000Z' } : r)));
+    };
+    const progress = await encryptAllExistingNotes(uid);
+    expect(updates).toBeGreaterThanOrEqual(2);
+    expect(progress.errors).toBe(0);
+    expect(ic.postgres.getRows('ai_summaries').map(r => r.document_id)).toEqual(['doc-s1']);
+  });
 });

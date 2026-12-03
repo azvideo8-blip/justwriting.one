@@ -50,7 +50,7 @@ export function ChatDictationMic({ isMobile, setInputText }: {
     setNotice({ vault: decision === 'vault', remaining: null, chat: true });
   };
   const onRecord = (dismiss: boolean) => {
-    if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null);
+    if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null, 'chat');
     setNotice(null);
     void session.toggleListening({ noticeHandled: true });
   };

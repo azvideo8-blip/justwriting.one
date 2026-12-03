@@ -371,8 +371,14 @@ async function _encryptAllExistingNotesInner(
           const stamp = s.documentId === canonicalId && typeof s.stampedAt === 'number' ? s.stampedAt : null;
           if (stamp !== null && !(await DataProvider.sealSummaryIfStamped(userId, canonicalId, clean, stamp))) {
             const now = await DataProvider.getSummary(userId, canonicalId);
-            if (now && !now._encrypted) throw new Error(`encryptMigration: summary ${canonicalId} changed during the pass, still open`);
-            // Изменилась уже запечатанной или удалена — шифровать нечего.
+            if (now && !now._encrypted) {
+              // A36-8: условная UPDATE под надгробием (0035) молча задевает 0 строк, а
+              // чтение строку видит — открытую копию удалённой заметки удаляем, как S-23.
+              const doc = await DataProvider.getDocumentWithDeleted(userId, canonicalId);
+              if (!doc?.deletedAt) throw new Error(`encryptMigration: summary ${canonicalId} changed during the pass, still open`);
+              await DataProvider.deleteSummary(userId, canonicalId);
+            }
+            // Изменилась уже запечатанной, удалена или убрана под надгробием — шифровать нечего.
             checkpoint.add(ck);
             saveCheckpoint(userId, checkpoint);
             progress.processed++;
@@ -450,8 +456,14 @@ async function _encryptAllExistingNotesInner(
           const stamp = emb.documentId === canonicalId && typeof emb.stampedAt === 'number' ? emb.stampedAt : null;
           if (stamp !== null && !(await DataProvider.sealEmbeddingIfStamped(userId, canonicalId, clean, stamp))) {
             const now = await DataProvider.getEmbedding(userId, canonicalId);
-            if (now && !now._encrypted) throw new Error(`encryptMigration: embedding ${canonicalId} changed during the pass, still open`);
-            // Изменилась уже запечатанной или удалена — шифровать нечего.
+            if (now && !now._encrypted) {
+              // A36-8: условная UPDATE под надгробием (0035) молча задевает 0 строк, а
+              // чтение строку видит — открытую копию удалённой заметки удаляем, как S-23.
+              const doc = await DataProvider.getDocumentWithDeleted(userId, canonicalId);
+              if (!doc?.deletedAt) throw new Error(`encryptMigration: embedding ${canonicalId} changed during the pass, still open`);
+              await DataProvider.deleteEmbedding(userId, canonicalId);
+            }
+            // Изменилась уже запечатанной, удалена или убрана под надгробием — шифровать нечего.
             checkpoint.add(ck);
             saveCheckpoint(userId, checkpoint);
             progress.processed++;
