@@ -26,7 +26,9 @@ function runGate(sshBody: string): { code: number; out: string } {
   return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
 }
 
-describe('M5: ворота журнала миграций при выкатке', () => {
+// EC-9 (исследование 03.12, W-5): тест исполняет bash/symlink/chmod — на Windows без них
+// не исполняется (не глушится — идёт в CI ubuntu и на macOS).
+describe.skipIf(process.platform === 'win32')('M5: ворота журнала миграций при выкатке', () => {
   it('шаг есть и включён при любом виде выкатки', () => {
     expect(gate?.run).toBeTruthy();
     expect(gate!.if ?? '').not.toMatch(/\bfalse\b/);

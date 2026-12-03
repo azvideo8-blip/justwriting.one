@@ -62,7 +62,9 @@ afterEach(() => {
   for (const dir of sandboxes.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe('K-5/N-93: pull-backup.sh против обрыва и неполного дампа', () => {
+// EC-9 (исследование 03.12, W-5): тест исполняет bash/symlink/chmod — на Windows без них
+// не исполняется (не глушится — идёт в CI ubuntu и на macOS).
+describe.skipIf(process.platform === 'win32')('K-5/N-93: pull-backup.sh против обрыва и неполного дампа', () => {
   it('обрыв ssh посреди передачи не оставляет частичный .dump', () => {
     const { dir, dest } = makeSandbox(`
 if [[ "$*" == *pg-backup.sh* ]]; then exit 0; fi
@@ -126,7 +128,7 @@ exit 0
   });
 });
 
-describe('K-5/N-92: pg-backup.sh --check-toc', () => {
+describe.skipIf(process.platform === 'win32')('K-5/N-92: pg-backup.sh --check-toc', () => {
   const runCheckToc = (toc: string): { status: number; stderr: string } => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jw-pgbackuptoc-'));
     sandboxes.push(dir);

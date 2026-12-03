@@ -8,7 +8,9 @@ import { stripHash } from '../bundle-compare';
 // Изменившийся чанк получает новый хэш. Пока сопоставление шло по полному
 // имени, он не находил пару в базе, уходил в «новый», и порог к нему не
 // применялся — оба гейта размера не срабатывали ни разу.
-describe('stripHash', () => {
+// EC-9 (исследование 03.12, W-5): тест исполняет bash/symlink/chmod — на Windows без них
+// не исполняется (не глушится — идёт в CI ubuntu и на macOS).
+describe.skipIf(process.platform === 'win32')('stripHash', () => {
   it('matches the same chunk across two builds', () => {
     expect(stripHash('index-CSCSaN6_.js')).toBe(stripHash('index-Ab12Cd34.js'));
   });
@@ -40,7 +42,7 @@ describe('stripHash', () => {
 // main?» молча пропускала CLI: выход 0 без сравнения. Без аргументов CLI
 // обязан напечатать Usage и выйти 1.
 // Фальсификация: убрать realpathSync из проверки — статус 0, тест краснеет.
-describe('bundle-compare CLI через симлинк', () => {
+describe.skipIf(process.platform === 'win32')('bundle-compare CLI через симлинк', () => {
   it('запускается и падает на отсутствии аргументов', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bc-link-'));
     try {
