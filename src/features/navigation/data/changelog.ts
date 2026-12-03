@@ -24,6 +24,21 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.36',
+    date: '2026-12-03',
+    announce: false,
+    items: [
+      added('В разговоре с ИИ появился микрофон: сказанное дописывается к набранному, отправляете вы сами.', 'The AI conversation now has a microphone: what you say is added to what you typed, and you send it yourself.'),
+      better('Под ответом собеседника — «копировать», «иначе», «сохранить вывод» и «⋯», а вопрос, углубляющий ответ, приходит подсказкой в строке ввода (Tab вставляет её); «Какие тут могут быть версии?» — только после первого ответа.', 'Under a companion’s answer: “copy”, “another way”, “save takeaway” and “⋯”, and a question that deepens the answer comes as a hint in the input line (Tab inserts it); “What could be behind this?” appears only after the first answer.'),
+      added('На телефоне теги и метки правятся удержанием фишки, а «История жизни» есть на экране «Я».', 'On a phone tags and labels are edited by holding the chip, and “Life story” is on the “Me” screen.'),
+      fix('«Удалить все данные ИИ» доходит до других устройств: там тоже стираются разборы, векторы, портрет и память, и стёртое не возвращается в облако.', '“Delete all AI data” now reaches your other devices: analyses, vectors, the portrait and memory are erased there too, and nothing erased comes back to the cloud.'),
+      fix('Заметка, скрытая от ИИ на этом устройстве, не становится видимой из-за синхронизации — даже если скрыть её во время забора; корзина, выбранная здесь, тоже не снимается.', 'A note hidden from AI on this device no longer becomes visible because of sync — even if hidden during a pull; moving to trash here is not undone either.'),
+      fix('«Зашифровать всё» не откатывает правки и черновики, сделанные за время прохода, и не возвращает стёртое; код восстановления показывается сразу при создании сейфа.', '“Encrypt everything” no longer rolls back edits and drafts made during the pass or brings back erased data; the recovery code is shown right when the vault is created.'),
+      fix('Листы и дзен на iPhone поднимаются над клавиатурой, системное «назад» закрывает дзен, а сказанное в диктовке не теряется при сохранении и уходе со страницы.', 'Sheets and zen mode on iPhone rise above the keyboard, the system “back” closes zen, and dictated words are no longer lost on save or when leaving the page.'),
+      fix('Исправлены мелкие недоработки синхронизации, сейфа и журнала ошибок; в политике конфиденциальности перечислены все служебные запросы к ИИ.', 'Fixed minor issues in sync, the vault and the error log; the privacy policy now lists every service request to the AI.'),
+    ],
+  },
+  {
     version: '0.11.35',
     date: '2026-12-02',
     announce: false,
