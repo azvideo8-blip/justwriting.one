@@ -699,6 +699,7 @@ export async function callableChat(params: {
     // кнопки «стоп», иначе ушедший чат показывал бы ошибку на пустом месте.
     if (params.signal?.aborted) throw new Error('ABORTED');
     if (result.error === 'DAILY_LIMIT') throw new Error('DAILY_LIMIT');
+    if (result.error === 'GLOBAL_LIMIT') throw new Error('GLOBAL_LIMIT');
     if (result.error === 'REASONING_LIMIT') throw new Error('REASONING_LIMIT');
     if (result.error === 'AUTH_REQUIRED') throw new Error('AUTH_REQUIRED');
     if (result.error === 'RATE_LIMIT') throw new Error('RATE_LIMIT');

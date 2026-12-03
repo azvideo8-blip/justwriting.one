@@ -76,6 +76,10 @@ export function mapAIError(e: unknown): AIErrorCode {
     // operations limit reached.», — и точная подстрока 'daily limit' второе из
     // них не ловила: исчерпанный фоновый лимит читался как «подождите минуту»,
     // то есть предлагал повторять до утра.
+    // Аудит 03.12 обл. 5 Н-3: общий потолок приложения на вызываемом пути — тот же
+    // `resource-exhausted` с текстом «app-wide daily …»; «daily» в нём читался как
+    // личный лимит, и человек с 3 из 30 видел «ваш лимит исчерпан».
+    if (errData?.errorType === 'GLOBAL_LIMIT' || message.toLowerCase().includes('app-wide')) return 'GLOBAL_LIMIT';
     if (errData?.errorType === 'BULK_LIMIT' || message.toLowerCase().includes('bulk')) return 'BULK_LIMIT';
     // DY9-12: «Reasoning limit reached.» — суточный лимит рассуждений, не частота.
     if (errData?.errorType === 'REASONING_LIMIT' || message.toLowerCase().includes('reasoning')) return 'REASONING_LIMIT';
@@ -168,7 +172,7 @@ export const AIService = {
       // оно выглядело бы как техническая ошибка.
       // Разбор 18.11: лимит служебного вызова (подсказки, название) — тоже
       // состояние: вызывающий откатывается на запасной вариант, чат работает.
-      const backgroundLimit = params.callType !== undefined && (code === 'DAILY_LIMIT' || code === 'RATE_LIMIT');
+      const backgroundLimit = params.callType !== undefined && (code === 'DAILY_LIMIT' || code === 'GLOBAL_LIMIT' || code === 'RATE_LIMIT');
       if (code !== 'AI_CONSENT_REQUIRED' && code !== 'INDEXING_CONSENT_REQUIRED' && !backgroundLimit) {
         reportError(e, { action: 'chat', personaId: params.personaId, aiError: code }, 'warning');
       }

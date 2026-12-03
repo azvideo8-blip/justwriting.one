@@ -338,11 +338,12 @@ export const NoteAnalysisService = {
         }
         if (res.indexed !== 'ok' && res.indexed !== 'skip') result.missingVectors++;
         rateWaits = 0;
+      } else if (res.error === 'GLOBAL_LIMIT') {
+        // Раньше isDayLimitError — общий потолок называется отдельно (обл. 5 Н-3).
+        result.stopped = 'global';
+        break;
       } else if (isDayLimitError(res.error)) {
         result.stopped = 'daily';
-        break;
-      } else if (res.error === 'GLOBAL_LIMIT') {
-        result.stopped = 'global';
         break;
       } else if (res.error === 'AUTH_REQUIRED') {
         result.stopped = 'auth';
