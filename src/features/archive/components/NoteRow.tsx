@@ -20,6 +20,7 @@ import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';
 import { Button } from '../../../shared/components/Button';
 import { IconButton } from '../../../shared/components/IconButton';
 import { Input } from '../../../shared/components/Input';
+import { useVaultReveal } from '../hooks/useVaultReveal';
 
 interface NoteRowProps {
   session: ArchiveSession;
@@ -46,6 +47,7 @@ interface NoteRowProps {
 function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStorageChange, onTitleChange, onDateChange, onLabelChange, userId, labels, allTags, searchQuery, aiProcessed, aiLoading, onAIClick, aiExclusionLoading, onAIExclusionClick }: NoteRowProps) {
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+  const titleRevealRef = useVaultReveal<HTMLSpanElement>(!!session._locked);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(session.title || '');
   const [editingDateTime, setEditingDateTime] = useState(false);
@@ -346,7 +348,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                 <span className="truncate">{t('archive_decryption_error')}</span>
               </span>
             ) : (
-              <span className="truncate">
+              <span ref={titleRevealRef} className="truncate">
                 {(() => {
                   const isCloudOnly = !session._isLocal && session._hasCloudCopy;
                   const displayTitle = (isMobile ? mobileSplit.title : deriveNoteTitle(session.title, session.content)) || (isCloudOnly ? t('archive_cloud_only_note') : t('session_untitled'));

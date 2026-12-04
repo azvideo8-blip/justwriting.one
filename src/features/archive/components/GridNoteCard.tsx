@@ -21,6 +21,7 @@ import { splitNoteTitle } from './noteTitle';
 import { cn } from '../../../core/utils/utils';
 import { StorageStateIcons } from './StorageStateIcons';
 import { MobileNoteActionsSheet } from '../../../app/components/MobileNoteActionsSheet';
+import { useVaultReveal } from '../hooks/useVaultReveal';
 
 interface GridNoteCardProps {
   session: ArchiveSession;
@@ -66,6 +67,8 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
   const { prompt } = useConfirmDialog();
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+  // MV-4b: одна карточка рисует один из двух заголовков (телефон или десктоп).
+  const titleRevealRef = useVaultReveal<HTMLHeadingElement>(!!session._locked);
   const [tagInputOpen, setTagInputOpen] = useState(false);
   // Владелец 28.11: на телефоне — лист, а не крошечное поле в карточке (iPhone приближал экран).
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
@@ -185,7 +188,7 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
           <div className="flex min-w-0 items-center gap-2">
             {split.title ? (
               /* U-21: название карточки на телефоне — 17 px, как на десктопе (было 15 px). */
-              <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-snug text-text-main">
+              <h2 ref={titleRevealRef} className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-snug text-text-main">
                 {highlightText(split.title, searchQuery)}
               </h2>
             ) : <span className="flex-1" />}
@@ -294,7 +297,7 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
           <span className="truncate">{t('archive_decryption_error')}</span>
         </h4>
       ) : session.title ? (
-        <h4 className="text-[17px] font-semibold text-text-main leading-snug">
+        <h4 ref={titleRevealRef} className="text-[17px] font-semibold text-text-main leading-snug">
           {highlightText(session.title, searchQuery)}
         </h4>
       ) : null}

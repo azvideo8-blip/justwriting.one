@@ -610,6 +610,19 @@ textarea {
   }
 }
 
+/* MV-4b: дужка замка в окне сейфа открывается, когда пароль подошёл. Поворот —
+   вокруг правой ножки (координаты viewBox иконки 24×24). При «уменьшить
+   движение» дужка не поворачивается вовсе. */
+.vault-shackle {
+  transform-origin: 17px 11px;
+  transition: transform 260ms var(--ease-out-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vault-shackle[data-open="true"] {
+    transform: translateY(-2px) rotate(24deg);
+  }
+}
+
 /* MV-3: читалка на телефоне. По мере прокрутки заголовок проявляется в шапке,
    большой гаснет, под шапкой растёт линия прогресса. Только CSS: таймлайн
    прокрутки тела (.reader-scroll) поднят до корня экрана (.reader-scope), чтобы
