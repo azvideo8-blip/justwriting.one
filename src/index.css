@@ -610,6 +610,58 @@ textarea {
   }
 }
 
+/* MV-3: читалка на телефоне. По мере прокрутки заголовок проявляется в шапке,
+   большой гаснет, под шапкой растёт линия прогресса. Только CSS: таймлайн
+   прокрутки тела (.reader-scroll) поднят до корня экрана (.reader-scope), чтобы
+   его видела шапка. База — дубль и линия невидимы: короткая заметка без
+   прокрутки и браузер без поддержки видят то же, что раньше. */
+.reader-bar-title {
+  opacity: 0;
+}
+.reader-bar-title::before {
+  content: attr(data-title);
+}
+.reader-progress {
+  transform: scaleX(0);
+  transform-origin: left;
+}
+@supports (animation-timeline: scroll()) and (timeline-scope: --reader-scroll) {
+  .reader-scope {
+    timeline-scope: --reader-scroll;
+  }
+  .reader-scroll {
+    scroll-timeline-name: --reader-scroll;
+  }
+  .reader-bar-title {
+    animation: reader-bar-in linear both;
+    animation-timeline: --reader-scroll;
+    animation-range: 44px 100px;
+  }
+  .reader-title {
+    animation: reader-title-out linear both;
+    animation-timeline: --reader-scroll;
+    animation-range: 24px 96px;
+  }
+  .reader-progress {
+    animation: reader-progress linear both;
+    animation-timeline: --reader-scroll;
+  }
+}
+@keyframes reader-bar-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes reader-bar-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes reader-title-out {
+  to { opacity: 0; }
+}
+@keyframes reader-progress {
+  to { transform: scaleX(1); }
+}
+
 /* MV-2: текущий штрих следа этапов «дышит» прозрачностью. При «уменьшить
    движение» класс не ставится вовсе (ThinkingIndicator) — штрих ровный. */
 .stage-dash-now {
@@ -644,6 +696,15 @@ textarea {
     transition-property: opacity, color, background-color, border-color, box-shadow, fill, stroke, outline-color, caret-color !important;
     transition-duration: 120ms !important;
     scroll-behavior: auto !important;
+  }
+  /* MV-3: общий глушитель длительности на анимацию от прокрутки не действует
+     (её ход задаёт таймлайн, не время) — поэтому явно: только прозрачность,
+     без сдвига и без линии прогресса. */
+  .reader-bar-title {
+    animation-name: reader-bar-fade;
+  }
+  .reader-progress {
+    animation: none;
   }
   /* MV-1: без каскада — слово проявляется сразу, коротким фейдом глушителя. */
   .md-stream .w {

@@ -167,10 +167,11 @@ export function MobileNoteReader({
       // (тот же путь, что `MobileWriteScreen`, `MobileFocusScreen`,
       // `MobileSessionSetupSheet`); листы «ⓘ» и «⋯» внутри неё идут через
       // `ModalShell`.
-      className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-[var(--bg-base)] text-text-main"
+      // MV-3: reader-scope поднимает таймлайн прокрутки тела до шапки (timeline-scope).
+      className="reader-scope fixed inset-0 z-[var(--z-panel)] flex flex-col bg-[var(--bg-base)] text-text-main"
       data-testid="note-reader"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-2 pt-[env(safe-area-inset-top,0px)]">
+      <header className="relative flex shrink-0 items-center justify-between gap-2 px-2 pt-[env(safe-area-inset-top,0px)]">
         {/* R2 (emil-review, хвост MQ-15): шеврон «‹» обещал «назад вправо», а
             экран приезжал снизу и туда же уходил. Знак теперь показывает,
             куда на самом деле едет экран. */}
@@ -180,6 +181,12 @@ export function MobileNoteReader({
         >
           ▾ {t('nav_notes_short')}
         </Button>
+        {/* MV-3: через экран прокрутки уже не видно, что читаешь, — заголовок
+            проявляется в шапке по мере прокрутки (CSS, `index.css`). Это дубль:
+            для скринридера заголовок — настоящий `h1` ниже; нажатий не ловит.
+            Текст рисует CSS из `data-title`: второго узла с заголовком в DOM нет,
+            и поиск по тексту (тесты, e2e) по-прежнему находит один. */}
+        <span aria-hidden="true" data-testid="reader-bar-title" data-title={title} className="reader-bar-title pointer-events-none min-w-0 flex-1 truncate text-[15px] font-medium text-text-main" />
         <div className="flex items-center gap-1">
           <IconButton
             onClick={() => setInfoOpen(true)}
@@ -194,10 +201,12 @@ export function MobileNoteReader({
             icon={<MoreHorizontal size={20} aria-hidden="true" />}
           />
         </div>
+        {/* MV-3: волосяная линия прогресса чтения под шапкой. */}
+        <span aria-hidden="true" className="reader-progress pointer-events-none absolute inset-x-0 bottom-0 h-px bg-text-main/25" />
       </header>
 
-      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-[var(--reading-gutter)] pb-8 pt-2">
-        <h1 className="text-[24px] font-medium leading-[1.2] tracking-tight text-text-main">{title}</h1>
+      <div className="reader-scroll custom-scrollbar min-h-0 flex-1 overflow-y-auto px-[var(--reading-gutter)] pb-8 pt-2">
+        <h1 className="reader-title text-[24px] font-medium leading-[1.2] tracking-tight text-text-main">{title}</h1>
         {/* SA-17: когда это было — читателю дневника нужно сразу, а не после «Инфо». */}
         <time data-testid="reader-date" dateTime={date.toISOString()} className="mt-1.5 block text-[13px] text-text-subtle">
           {format(date, date.getFullYear() === new Date().getFullYear() ? 'd MMMM, HH:mm' : 'd MMMM yyyy, HH:mm', { locale: getDateLocale(language) })}
