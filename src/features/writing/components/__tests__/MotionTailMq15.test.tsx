@@ -71,8 +71,10 @@ describe('MQ-15: GoalToast как Toast (N-12)', () => {
 });
 
 describe('MQ-15: по исходникам', () => {
-  it('R1: читалка уходит вниз непрозрачной', () => {
-    expect(src('src/features/archive/components/MobileNoteReader.tsx')).toMatch(/exit=\{\{ y: '100%' \}\}/);
+  // MV-8: с флагом note_morph читалка вниз не уходит (кроссфейд/переезд) — правило
+  // держится для ветки без флага (`slide`): уход вниз без затухания.
+  it('R1: без флага note_morph читалка уходит вниз непрозрачной', () => {
+    expect(src('src/features/archive/components/MobileNoteReader.tsx')).toMatch(/exit=\{slide \? \{ y: '100%' \} :/);
   });
   it('N-9: шапка письма после дзена проступает с нуля', () => {
     const s = src('src/features/writing/components/MobileWriteScreen.tsx');
