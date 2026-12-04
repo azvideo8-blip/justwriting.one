@@ -15,7 +15,9 @@
  * Н-2: подметание аккаунта (clearAccountScopedStorage) метку не трогает — она
  * ставится ДО стирания и должна дожить до его конца.
  */
-export const WIPE_MARK_PREFIX = 'jw_signout_wipe_at_';
+import { STORAGE_KEYS } from '../../shared/constants/storageKeys';
+
+export const WIPE_MARK_PREFIX = STORAGE_KEYS.SIGNOUT_WIPE_MARK_PREFIX;
 const WIPE_MARK_TTL_MS = 60_000;
 
 /** Гость этого браузера в момент стирания: новый гость получит другой id. */

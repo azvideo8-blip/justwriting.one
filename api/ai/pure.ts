@@ -127,7 +127,8 @@ export function providerAiError(e: unknown, fallback: string): AiError {
   const failure = classifyProviderFailure(e);
   if (failure.code === 'unavailable') return new AiError('unavailable', failure.reason);
   const msg = e instanceof Error ? e.message : String(e ?? '');
-  if (failure.reason === 'UNKNOWN' && /spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
+  // Ревью 0.11.37: «quota» provider.ts дописывает к любому 4xx (403 с лимитом ключа) — не только к UNKNOWN.
+  if (/spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
     return new AiError('resource-exhausted', 'AI service is temporarily unavailable (quota/spend limit). Try again later.');
   }
   return new AiError('internal', fallback);

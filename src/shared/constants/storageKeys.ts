@@ -4,6 +4,8 @@ export const GUEST_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const STORAGE_KEYS = {
   GUEST_ID: 'jw_guest_id',
+  /** Метка «идёт выход со стиранием» для аккаунта/гостя (core/auth/signOutWipeMark). */
+  SIGNOUT_WIPE_MARK_PREFIX: 'jw_signout_wipe_at_',
   GUEST_DRAFT: 'jw_guest_draft',
   DRAFT: (userId: string) => `draft-${userId}`,
   DRAFT_DELETED: (userId: string) => `draft-deleted-${userId}`,

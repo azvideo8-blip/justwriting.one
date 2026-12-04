@@ -298,7 +298,11 @@ export function clearAccountScopedStorage(uid: string | null | undefined): void 
     if (key.startsWith(WIPE_MARK_PREFIX)) continue;
     // Дейлик 04.12 (подозрение 2): сохранённая сессия supabase-js чужого аккаунта —
     // не данные стираемого (вход в соседней вкладке во время стирания).
-    if (SESSION_TOKEN_KEY.test(key) && sessionTokenOwner(key) !== uid) continue;
+    if (SESSION_TOKEN_KEY.test(key)) {
+      // Ревью 0.11.37: беречь только сессию, чей владелец прочитан и он другой; битая — подметается.
+      const owner = sessionTokenOwner(key);
+      if (owner && owner !== uid) continue;
+    }
     if ((UID_JOURNAL_KEYS as readonly string[]).includes(key)) {
       dropOwnJournalEntries(uid, key);
       continue;

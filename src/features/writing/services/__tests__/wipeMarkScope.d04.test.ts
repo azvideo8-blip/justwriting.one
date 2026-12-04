@@ -13,6 +13,7 @@ import { applyWrite, bumpDraftGeneration, clearEditorTextOwner, getDraftGenerati
 import { skipFlushOnAccountReload } from '../../../../core/auth/accountReload';
 import { signOutWipeMarkFresh } from '../../../../core/auth/signOutWipeMark';
 import { clearAccountScopedStorage } from '../../../auth/services/accountScopedKeys';
+import { getOrCreateGuestId } from '../../../../shared/utils/guestId';
 
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
@@ -25,6 +26,7 @@ describe('Н-1/Н-2: метка стирания — только про сти�
   beforeEach(() => {
     skipFlushOnAccountReload(false, null);
     localStorage.clear();
+    sessionStorage.clear();
     clearEditorTextOwner();
   });
 
@@ -39,6 +41,16 @@ describe('Н-1/Н-2: метка стирания — только про сти�
     skipFlushOnAccountReload(true, 'u_A');
     expect(await write('guest_old', 'MARKER_D04_гость_до'), 'гостевые строки стёрты с аккаунтом — запись вернула бы их').toBe('stale-epoch');
     expect(await write('guest_new', 'MARKER_D04_гость_после'), 'новый гость минуту пишет впустую').toBe('written');
+  });
+
+  it('ревью 0.11.37: соседняя вкладка, бывшая гостевой, не поднимает стёртого гостя из sessionStorage', async () => {
+    localStorage.setItem('jw_guest_id', 'guest_old');
+    sessionStorage.setItem('jw_guest_id', 'guest_old'); // соседняя вкладка; вкладка выхода чистит только свой sessionStorage
+    skipFlushOnAccountReload(true, 'u_A');
+    clearAccountScopedStorage('u_A');
+    const id = getOrCreateGuestId();
+    expect(id, 'новый гость унаследовал стёртый id').not.toBe('guest_old');
+    expect(await write(id, 'MARKER_D04_гость_вкладки'), 'черновик нового гостя минуту не пишется').toBe('written');
   });
 
   it('Н-2: подметание аккаунта не снимает метку, поставленную до стирания', () => {

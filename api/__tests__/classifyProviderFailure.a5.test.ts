@@ -27,6 +27,9 @@ describe('providerAiError — одна точка для всех обработ
     ['OpenRouter embed 402 (quota)', 'unavailable'],
     ['OpenRouter embed 503', 'unavailable'],
     ['spending cap exceeded', 'resource-exhausted'],
+    // ревью 0.11.37: provider.ts дописывает «quota» к любому коду — 403 с лимитом ключа тоже «исчерпано»
+    ['OpenRouter 403 quota', 'resource-exhausted'],
+    ['OpenRouter embed 400 quota', 'resource-exhausted'],
     ['OpenRouter 400: bad', 'internal'],
   ])('%s → %s', (msg, code) => {
     expect(providerAiError(new Error(msg), 'fallback').code).toBe(code);

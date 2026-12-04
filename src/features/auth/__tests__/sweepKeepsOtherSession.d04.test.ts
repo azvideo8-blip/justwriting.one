@@ -23,4 +23,11 @@ describe('подметание и сохранённая сессия', () => {
     clearAccountScopedStorage('u_A');
     expect(localStorage.getItem(TOKEN)).toBeNull();
   });
+
+  // Ревью 0.11.37. Мутация: `if (owner && …)` → `if (owner !== uid)` → красный.
+  it('нечитаемая сессия подметается, а не бережётся как «чужая»', () => {
+    localStorage.setItem(TOKEN, '{битый');
+    clearAccountScopedStorage('u_A');
+    expect(localStorage.getItem(TOKEN)).toBeNull();
+  });
 });

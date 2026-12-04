@@ -48,7 +48,7 @@ async function getActiveModel(): Promise<string> {
  * возвращают фрагмент отправленного запроса (текст заметки, портрет, память,
  * реплики диалога), а `Error.message` печатают шесть внутренних логик.
  * Единственное служебное, что по телю различают, — отказ по квоте: он остаётся
- * словом `quota` в сообщении, и regexp'ы логик продолжают срабатывать.
+ * словом `quota` в сообщении — его читает providerAiError (api/ai/pure.ts).
  */
 const QUOTA_HINT_RE = /spending cap|quota|resource_exhausted|exceeded|too many requests/i;
 const quotaHint = (errBody: string): string => (QUOTA_HINT_RE.test(errBody) ? ' quota' : '');
