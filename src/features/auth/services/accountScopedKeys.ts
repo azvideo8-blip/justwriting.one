@@ -10,6 +10,7 @@
 
 import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
 import { useActivityLogStore } from '../../../shared/activity/useActivityLogStore';
+import { WIPE_MARK_PREFIX } from '../../../core/auth/signOutWipeMark';
 
 export function accountScopedLocalStorageKeys(uid: string): string[] {
   return [
@@ -280,6 +281,10 @@ export function clearAccountScopedStorage(uid: string | null | undefined): void 
     if (DEVICE_SETTINGS_KEYS.has(key)) continue;
     if (belongsToAnotherAccount(key, uid)) continue;
     if (key.startsWith('jw_pending_purge_')) continue;
+    // Дейлик 04.12 Н-2: метка выхода со стиранием ставится ДО подметания и должна
+    // дожить до конца выхода (иначе соседняя вкладка пишет черновик в стёртую базу).
+    // Гаснет сама за минуту или новым входом этого аккаунта.
+    if (key.startsWith(WIPE_MARK_PREFIX)) continue;
     if ((UID_JOURNAL_KEYS as readonly string[]).includes(key)) {
       dropOwnJournalEntries(uid, key);
       continue;

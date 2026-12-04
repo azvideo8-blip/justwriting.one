@@ -129,7 +129,7 @@ export function takeClockSkewWarning(uid: string | null): boolean {
 
 import { reportError } from '../../shared/errors/reportError';
 import { reloadForAccountChange, isAccountReloadPending, setAccountChangeNotice, _resetAccountReloadForTesting } from './accountReload';
-import { clearSignOutWipeMark } from './signOutWipeMark';
+import { clearSignOutWipeMark, sweepStaleSignOutWipeMarks } from './signOutWipeMark';
 
 // Subscribed on first use, never at import time. A top-level call here builds
 // the Supabase client as a side effect of importing this file, which throws
@@ -139,6 +139,7 @@ function ensureSubscribed(): void {
   subscribed = true;
   storedUidAtSubscribe = getStoredSessionUid();
   sweepStaleVoluntarySignoutMarks();
+  sweepStaleSignOutWipeMarks();
   getSupabase().auth.onAuthStateChange((event, session) => {
     const nextUid = session?.user?.id ?? null;
     // CK-1: был ли сохранённый uid на момент подписки. Если был — это
@@ -182,7 +183,7 @@ function ensureSubscribed(): void {
     if (session) sessionSeenThisTab = true;
     // Н-4: новый вход снимает метку прошлого выхода со стиранием — иначе её
     // минута съела бы черновик того, кто вошёл сразу после.
-    if (event === 'SIGNED_IN' && currentUser === null && nextUid) clearSignOutWipeMark();
+    if (event === 'SIGNED_IN' && currentUser === null && nextUid) clearSignOutWipeMark(nextUid);
     storedUidAtSubscribe = null;
     // Аккаунт вкладки сменился (выход, вход другим, ссылка из письма, то же в
     // соседней вкладке) — перезагрузка: память вкладки принадлежит прежнему

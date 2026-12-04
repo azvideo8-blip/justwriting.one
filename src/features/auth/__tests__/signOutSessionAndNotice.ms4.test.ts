@@ -68,6 +68,9 @@ describe('MS-4: выход из аккаунта', () => {
 
   it('выход не состоялся — «Вы вышли» на следующей странице не показывается', async () => {
     signOutUser.mockRejectedValueOnce(new Error('MARKER_MS4_сеть_отказала'));
+    // Сессия на устройстве осталась (отказ до её снятия) — выход правда не состоялся.
+    // Сессию сняли — выход состоялся (дейлик 04.12 Н-3, offlineWipeSignOut.d04).
+    localStorage.setItem('sb-ms4-auth-token', JSON.stringify({ user: { id: USER } }));
     const { AuthService } = await import('../services/AuthService');
 
     await expect(AuthService.signOut()).rejects.toThrow('MARKER_MS4_сеть_отказала');

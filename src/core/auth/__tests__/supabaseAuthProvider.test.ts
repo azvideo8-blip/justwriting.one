@@ -176,7 +176,7 @@ describe('ERR-3: auth session error visibility and token refresh failure', () =>
       const fire2 = subscribe();
       const flushed = vi.fn(async () => {});
       onBeforeAccountReload(flushed);
-      skipFlushOnAccountReload();
+      skipFlushOnAccountReload(true, 'owner');
       fire2('SIGNED_IN', { user: { id: 'owner', email: 'a@example.com' } });
       fire2('SIGNED_OUT', null);
       await vi.waitFor(() => expect(loc.reload).toHaveBeenCalledTimes(2));
