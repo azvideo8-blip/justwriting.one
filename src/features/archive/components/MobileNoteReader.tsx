@@ -67,14 +67,23 @@ interface MobileNoteReaderProps {
   summaryLoadFailed?: boolean | undefined;
   onRetrySummary?: (() => void) | undefined;
   onSelectRelated?: ((documentId: string) => void) | undefined;
+  /**
+   * MV-8 (флаг `note_morph`): как пришла читалка. `slide` — флаг выключен, въезд
+   * снизу, как раньше; `fade` — кроссфейд; `morph` — заголовок строки переехал
+   * переходом (`noteMorph.ts`), своей анимации входа нет.
+   */
+  arrival?: 'slide' | 'fade' | 'morph' | undefined;
+  /** MV-8: кнопка «‹ Заметки» — переезд назад. Системное «назад» идёт через onClose. */
+  onBack?: (() => void) | undefined;
 }
 
 export function MobileNoteReader({
   session, onClose, onContinue, onTagsChange, onLabelChange, labels, allTags,
   onDelete, onStorageChange, summary, analyzing, justFinished, analyzeError, onAnalyze, onClearAnalysis,
   onAddLabel, onTitleChange, relatedNotes, relatedFailed, onRetryRelated, onSelectRelated, onRetryContent,
-  summaryLoadFailed, onRetrySummary,
+  summaryLoadFailed, onRetrySummary, arrival = 'slide', onBack,
 }: MobileNoteReaderProps) {
+  const slide = arrival === 'slide';
   const { t, tp, language } = useLanguage();
   const discuss = useDiscussNote(session);
   // MP-1/Safari: читалка — не окно, поэтому прокрутку страницы за собой не
@@ -158,11 +167,13 @@ export function MobileNoteReader({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      initial={{ opacity: 0, y: '100%' }}
-      animate={{ opacity: 1, y: '0%' }}
-      // MQ-15 (R1): уходя вниз, экран остаётся непрозрачным — без затухания по пути.
-      exit={{ y: '100%' }}
-      transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
+      // MV-8: с флагом `note_morph` читалка снизу не въезжает и вниз не уходит —
+      // кроссфейд (вход 200 мс, выход 140 мс) или переезд заголовка без своего входа.
+      // MQ-15 (R1, «уходя вниз, экран непрозрачен») держится только без флага.
+      initial={slide ? { opacity: 0, y: '100%' } : arrival === 'morph' ? false : { opacity: 0 }}
+      animate={slide ? { opacity: 1, y: '0%' } : { opacity: 1 }}
+      exit={slide ? { y: '100%' } : { opacity: 0, transition: { duration: 0.14, ease: 'easeOut' } }}
+      transition={slide ? { duration: 0.28, ease: [0.32, 0.72, 0, 1] } : { duration: 0.2, ease: 'easeOut' }}
       // not-a-modal: fullscreen mobile screen — читалка не окно, а экран
       // (тот же путь, что `MobileWriteScreen`, `MobileFocusScreen`,
       // `MobileSessionSetupSheet`); листы «ⓘ» и «⋯» внутри неё идут через
@@ -172,14 +183,15 @@ export function MobileNoteReader({
       data-testid="note-reader"
     >
       <header className="relative flex shrink-0 items-center justify-between gap-2 px-2 pt-[env(safe-area-inset-top,0px)]">
-        {/* R2 (emil-review, хвост MQ-15): шеврон «‹» обещал «назад вправо», а
-            экран приезжал снизу и туда же уходил. Знак теперь показывает,
-            куда на самом деле едет экран. */}
+        {/* R2 (emil-review, хвост MQ-15): знак обязан совпадать с движением экрана.
+            Без флага `note_morph` экран едет снизу и вниз — «▾». С флагом (MV-8,
+            решение владельца 04.12) читалка вниз не уходит никогда: заголовок
+            переезжает обратно в строку или экран гаснет — «‹». */}
         <Button
-          onClick={onClose}
+          onClick={onBack ?? onClose}
           className="min-h-11 rounded-xl px-3 text-[15px] text-text-main/70 hover:text-text-main"
         >
-          ▾ {t('nav_notes_short')}
+          {slide ? '▾' : '‹'} {t('nav_notes_short')}
         </Button>
         {/* MV-3: через экран прокрутки уже не видно, что читаешь, — заголовок
             проявляется в шапке по мере прокрутки (CSS, `index.css`). Это дубль:

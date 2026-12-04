@@ -192,7 +192,7 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
           <div className="flex min-w-0 items-center gap-2">
             {split.title ? (
               /* U-21: название карточки на телефоне — 17 px, как на десктопе (было 15 px). */
-              <h2 ref={titleRevealRef} className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-snug text-text-main">
+              <h2 ref={titleRevealRef} data-note-title={session.id} className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-snug text-text-main">
                 {highlightText(split.title, searchQuery)}
               </h2>
             ) : <span className="flex-1" />}

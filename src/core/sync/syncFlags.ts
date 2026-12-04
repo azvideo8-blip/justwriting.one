@@ -19,7 +19,7 @@ const SYNC_PULL_BY_REV_DEFAULT = false;
 
 const cached = new Map<string, { uid: string; value: boolean }>();
 
-async function flagEnabled(flag: string, uid: string, fallback: boolean, action: string): Promise<boolean> {
+export async function flagEnabled(flag: string, uid: string, fallback: boolean, action: string): Promise<boolean> {
   const hit = cached.get(flag);
   if (hit?.uid === uid) return hit.value;
   try {

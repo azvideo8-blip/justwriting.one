@@ -665,6 +665,27 @@ html[data-list-vt]::view-transition-new(*):only-child {
   from { opacity: 0; }
 }
 
+/* MV-8 (флаг `note_morph`, телефон): заголовок строки переезжает в читалку и обратно
+   (`noteMorph.ts`). Под своим атрибутом на <html>, который стоит только на время
+   перехода: группа заголовка 300 мс по `--ease-drawer`, старый экран гаснет 140 мс,
+   новый проявляется 240 мс. Без атрибута корень — кроссфейд смены темы (MO-1). */
+html[data-note-vt]::view-transition-group(note-title) {
+  animation-duration: 300ms;
+  animation-timing-function: var(--ease-drawer);
+}
+html[data-note-vt]::view-transition-old(root) {
+  animation: note-vt-out 140ms ease-out both;
+}
+html[data-note-vt]::view-transition-new(root) {
+  animation: note-vt-in 240ms ease-out both;
+}
+@keyframes note-vt-out {
+  to { opacity: 0; }
+}
+@keyframes note-vt-in {
+  from { opacity: 0; }
+}
+
 /* MV-5: нижняя панель телефона. Равные колонки (`--n`), плашка активной вкладки —
    один слой шириной в колонку, который едет на `--i` колонок; видимая часть —
    `::before` фиксированной ширины по центру колонки. Слой абсолютный: в раскладку
