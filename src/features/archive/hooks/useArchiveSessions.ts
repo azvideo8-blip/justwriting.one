@@ -12,6 +12,8 @@ import {
 } from '../services/archiveCrud';
 import { useEncryptionStore } from '../../../core/crypto/useEncryptionStore';
 import { onDomainEvent } from '../../../core/events/domainEvents';
+import { getActiveEditorDocumentId } from '../../../core/sync/activeEditor';
+import { markPulled, pickPulledRows } from './usePulledMarks';
 import { logger } from '../../../shared/errors/logger';
 import { useToast } from '../../../shared/components/Toast';
 import { rebuildWordCloud } from './useArchiveWordCloud';
@@ -90,8 +92,8 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   }, [fetchSessions, readKey]);
 
   // MV-6a: последний закоммиченный список и итог чтения — для тихого перечитывания.
-  const latestRef = useRef({ sessions, read });
-  useEffect(() => { latestRef.current = { sessions, read }; });
+  const latestRef = useRef({ sessions, read, previewSession });
+  useEffect(() => { latestRef.current = { sessions, read, previewSession }; });
 
   // MV-6a: забор применил заметки с другого устройства — список перечитывается
   // тихо: без «читаем» и без скелета. Сбой чтения или облако не ответило —
@@ -112,6 +114,8 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         const fresh = result.sessions as ArchiveSession[];
         setSessions(prev => (prev === before.sessions ? fresh : prev));
         if (wasPartial) setRead({ status: 'done', cloudFailed: false });
+        // MV-6b: что именно пришло — коротко подсвечивается.
+        markPulled(pickPulledRows(e.ids, before.sessions, fresh, [latestRef.current.previewSession?.id, getActiveEditorDocumentId()]));
       } catch (err) {
         logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
       }

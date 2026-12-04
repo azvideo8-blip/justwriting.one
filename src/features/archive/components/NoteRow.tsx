@@ -22,6 +22,7 @@ import { IconButton } from '../../../shared/components/IconButton';
 import { Input } from '../../../shared/components/Input';
 import { useVaultReveal } from '../hooks/useVaultReveal';
 import { vtRowStyle } from '../utils/listTransition';
+import { PulledGlow, PulledWord } from './PulledMark';
 
 interface NoteRowProps {
   session: ArchiveSession;
@@ -186,7 +187,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
       // обоих устройствах. 2026-09-30 владелец вернул её на десктопе («точку не
       // видно краем глаза»), MC-7 оставил на телефоне только подкраску. Имя метки
       // остаётся: полоса — цвет, слово — смысл.
-      className={cn("grid items-start gap-3 px-3 py-4 pr-3 rounded-xl hover:bg-text-main/[0.025] transition-colors group border border-transparent hover:border-border-subtle grid-cols-[auto_1fr_auto]", "vt-row border-l-2", !label && "border-l-transparent", isMobile && "press min-h-[60px] active:bg-text-main/[0.04]")}
+      className={cn("grid items-start gap-3 px-3 py-4 pr-3 rounded-xl hover:bg-text-main/[0.025] transition-colors group border border-transparent hover:border-border-subtle grid-cols-[auto_1fr_auto]", "vt-row relative border-l-2", !label && "border-l-transparent", isMobile && "press min-h-[60px] active:bg-text-main/[0.04]")}
       style={label ? {
         ...vtRowStyle(session.id),
         borderLeftColor: label.color,
@@ -203,6 +204,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
         setMenuAnchor({ kind: 'point', x: e.clientX, y: e.clientY });
       }}
     >
+      <PulledGlow id={session.id} />
       <div className="shrink-0 relative">
         <div
           className="cursor-pointer"
@@ -358,6 +360,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                 })()}
               </span>
             )}
+            <PulledWord id={session.id} t={t} />
           </div>
         )}
         {/* MF-16: на телефоне у заметки без названия превью идёт после выведенного

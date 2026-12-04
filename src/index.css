@@ -610,6 +610,27 @@ textarea {
   }
 }
 
+/* MV-6b: строка пришла с другого устройства — один слой поверх неё вспыхивает и
+   гаснет (1400 мс), значок облака в строке коротко светится brand-soft и плавно
+   возвращается (кадр без 100 % доигрывает к своему цвету). Слой — первый ребёнок
+   строки (`PulledMark.tsx`), облако найдено через `~`. При «уменьшить движение»
+   общий глушитель гасит оба кадра, а строка вместо света пишет «обновлено». */
+.pulled-glow {
+  background: var(--color-brand-soft);
+  opacity: 0;
+  animation: pulled-glow 1400ms var(--ease-out-strong) both;
+}
+@keyframes pulled-glow {
+  25% { opacity: 0.16; }
+  to { opacity: 0; }
+}
+.pulled-glow ~ * .lucide-cloud {
+  animation: pulled-cloud 1600ms var(--ease-out-strong);
+}
+@keyframes pulled-cloud {
+  0%, 56% { color: var(--color-brand-soft); }
+}
+
 /* MV-7: строка ушла из списка архива или корзины — соседи съезжаются (View
    Transitions, `listTransition.ts`). Всё под атрибутом на <html>, который стоит
    только на время перехода: имена у строк и снятое имя корня. Без атрибута корень

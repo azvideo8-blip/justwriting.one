@@ -2,6 +2,8 @@ import { Translations } from '../types';
 
 export const archiveTranslations: Translations = {
   archive_search_placeholder: { ru: 'Поиск по заметкам...', en: 'Search notes...' },
+  // MV-6b: «уменьшить движение» — вместо света у пришедшей с другого устройства строки.
+  archive_row_updated: { ru: 'обновлено', en: 'updated' },
   // MR-8: мобильная шапка архива — заголовок, поиск и один лист «⋯».
   archive_more: { ru: 'Ещё', en: 'More' },
   archive_menu_view: { ru: 'Вид', en: 'View' },

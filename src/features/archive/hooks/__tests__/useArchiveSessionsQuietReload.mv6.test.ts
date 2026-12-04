@@ -5,12 +5,14 @@
 //  (2) в catch тихого чтения ставить пустой список → второй красный: сбой ≠ «пусто»;
 //  (3) убрать проверку cloudLoadFailed → третий красный: облачные заметки пропали бы;
 //  (4) убрать сверку «список не менялся за время чтения» → четвёртый красный: старый
-//      снимок откатил бы своё действие.
+//      снимок откатил бы своё действие;
+//  (5) MV-6b: не звать markPulled после тихого чтения → «пришедшее помечено» красный.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useArchiveSessions } from '../useArchiveSessions';
 import { emitDomainEvent } from '../../../../core/events/domainEvents';
 import type { ArchiveSession } from '../../types';
+import { usePulledMark } from '../usePulledMarks';
 
 vi.mock('../../../../shared/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../../../../core/crypto/useEncryptionStore', () => ({
@@ -98,6 +100,15 @@ describe('MV-6a: архив тихо перечитывается после з�
     expect(result.current.sessions[0]?.title).toBe('своя правка');
     await act(async () => { slow.resolve({ sessions: [note('b'), note('a')], cloudLoadFailed: false }); await slow.promise; });
     expect(result.current.sessions).toEqual([expect.objectContaining({ id: 'a', title: 'своя правка' })]);
+  });
+
+  it('MV-6b: пришедшее помечено по облачному id, своё старое — нет', async () => {
+    const { result } = await mounted();
+    loadAllSessions.mockResolvedValueOnce({ sessions: [note('loc_b', { _linkedCloudId: 'cloud_b' }), note('a')], cloudLoadFailed: false });
+    await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: UID, ids: ['cloud_b'] }); });
+    await waitFor(() => expect(ids(result)).toEqual(['loc_b', 'a']));
+    expect(renderHook(() => usePulledMark('loc_b')).result.current).toBe('glow');
+    expect(renderHook(() => usePulledMark('a')).result.current).toBeUndefined();
   });
 
   it('событие чужого аккаунта — не перечитывает', async () => {
