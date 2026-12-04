@@ -975,7 +975,9 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
       const cloudDialogueKeys = new Set([...grouped.values()].filter(g => g.store === 'aiDialogues').map(g => g.baseKey));
       const probe = await dropDialoguesErasedInCloud(db, cloudDialogueKeys);
       result.localStoreRecords += probe.dropped;
-      if (probe.failed) result.failed++;
+      // Не «запись не загружена» (failed — счётчик записей в окне восстановления), а раздел
+      // не проверен: проход не чистый, суточная отметка не встаёт.
+      if (probe.failed) result.sectionFailed = true;
     }
 
     // R35-2: отметка, вставшая в журнал между его чтением и чтением записей, иначе

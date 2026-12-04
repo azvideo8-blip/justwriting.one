@@ -128,10 +128,11 @@ describe('Н-1/Н-2: разговор, стёртый на одном устро
     const res = await restoreAIDataFromCloud(uid);
     expect(await live(uid), 'сбой пробы принят за «удалено»').toBe(true);
     // Ревью 0.11.37 (хвост): сбой пробы — не чистый полный проход, иначе суточная
-    // отметка встаёт и повтор только завтра. Мутация: убрать failed++ у пробы → красный.
-    expect(res.failed, 'сбой пробы засчитан как чистый проход').toBeGreaterThan(0);
+    // отметка встаёт и повтор только завтра. Мутация: убрать sectionFailed у пробы → красный.
+    expect(res.sectionFailed, 'сбой пробы засчитан как чистый проход').toBe(true);
+    expect(res.failed, 'проба — не «запись не загружена»').toBe(0);
     push.mockResolvedValue([]);
-    expect((await restoreAIDataFromCloud(uid)).failed, 'ответ не той длины засчитан как чистый').toBeGreaterThan(0);
+    expect((await restoreAIDataFromCloud(uid)).sectionFailed, 'ответ не той длины засчитан как чистый').toBe(true);
     expect(await live(uid)).toBe(true);
   });
 });
