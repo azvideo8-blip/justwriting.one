@@ -213,8 +213,8 @@ export function MobileNoteReader({
             icon={<MoreHorizontal size={20} aria-hidden="true" />}
           />
         </div>
-        {/* MV-3: волосяная линия прогресса чтения под шапкой. */}
-        <span aria-hidden="true" className="reader-progress pointer-events-none absolute inset-x-0 bottom-0 h-px bg-text-main/25" />
+        {/* MV-3: линия прогресса чтения под шапкой. 2 px цветом бренда: волосяная 1 px /25 на iPhone в тёмной теме не замечалась (владелец 04.12). */}
+        <span aria-hidden="true" className="reader-progress pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-brand-soft" />
       </header>
 
       <div className="reader-scroll custom-scrollbar min-h-0 flex-1 overflow-y-auto px-[var(--reading-gutter)] pb-8 pt-2">
