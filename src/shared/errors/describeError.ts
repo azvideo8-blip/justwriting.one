@@ -8,12 +8,6 @@
  * числа вроде размера в байтах совпали бы с кодами ответа.
  */
 const RULES: ReadonlyArray<[RegExp, { ru: string; en: string }]> = [
-  // Журнал 04.12: канал тычка (syncPoke) — не синхронизация; без него изменения
-  // приходят опросом быстрой полосы. Первым: в тексте есть «sync» и «TIMED_OUT».
-  [/sync poke channel/, {
-    ru: 'Быстрое обновление между устройствами не подключилось. Синхронизация идёт как обычно, изменения с других устройств придут в течение 15 секунд.',
-    en: 'Instant updates between devices did not connect. Sync continues as usual; changes from other devices will arrive within 15 seconds.',
-  }],
   [/LOCK_HELD/, {
     ru: 'Эта заметка сейчас синхронизируется в другой вкладке — повторим позже.',
     en: 'This note is currently syncing in another tab — will retry later.',

@@ -82,6 +82,22 @@ describe('syncPoke', () => {
     stop();
   });
 
+  // Журнал 04.12: «sync poke channel TIMED_OUT» в журнале читался «Не удалось синхронизировать».
+  // Мутация: вернуть английский текст `sync poke channel ${status}` → красный.
+  it('сбой канала назван тычком, а не сбоем синхронизации', async () => {
+    vi.resetModules();
+    const fresh = await import('../syncPoke');
+    const { describeError } = await import('../../../shared/errors/describeError');
+    report.mockClear();
+    const stop = fresh.startSyncPoke('u1', vi.fn());
+    const onStatus = h.subscribe.mock.calls.at(-1)![0] as (s: string, e?: Error) => void;
+    onStatus('TIMED_OUT');
+    const msg = (report.mock.calls[0]![0] as Error).message;
+    expect(msg).toMatch(/Быстрое обновление/);
+    expect(describeError(msg), 'журнал подменит текст общим «не удалось синхронизировать»').toBeNull();
+    stop();
+  });
+
   // Журнал 03.12: телефон уснул — подписанный канал отваливается и переподключается.
   // Мутация: убрать `!subscribed` → красный.
   it('обрыв уже подписанного канала в журнал не идёт', async () => {
