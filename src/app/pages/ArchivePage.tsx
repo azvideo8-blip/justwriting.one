@@ -43,9 +43,17 @@ import { NoteAnalysisService } from '../../features/ai/services/NoteAnalysisServ
 import { onlyUnanalysed } from '../../features/archive/utils/unanalysedFilter';
 import { AISummaryService } from '../../features/ai/services/AISummaryService';
 import { findRelatedNotes } from '../../features/ai/utils/relatedNotes';
+import { mayMorph, morph, noteMorphEnabled, rowTitleEl } from '../../features/archive/utils/noteMorph';
 
+type PreviewModule = { default: typeof import('../../features/archive/components/DocumentPreview').DocumentPreview };
+let loadedPreview: PreviewModule | null = null;
+const loadPreview = () =>
+  import('../../features/archive/components/DocumentPreview').then(m => (loadedPreview = { default: m.DocumentPreview }));
+// MV-8: уже загруженный кусок отдаём синхронным thenable — lazy разрешается в том же
+// рендере, без Suspense, и переход (`flushSync` внутри startViewTransition) видит
+// читалку в том же коммите. Не загружен — обычный import().
 const DocumentPreview = lazy(() =>
-  import('../../features/archive/components/DocumentPreview').then(m => ({ default: m.DocumentPreview }))
+  loadedPreview ? ({ then: (ok: (m: PreviewModule) => void) => ok(loadedPreview!) } as unknown as Promise<PreviewModule>) : loadPreview()
 );
 const ArchiveSidebar = lazy(() =>
   import('../../features/archive/components/ArchiveSidebar').then(m => ({ default: m.ArchiveSidebar }))
@@ -107,6 +115,35 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
     sessionsByDate, wordsByDate, wordCloud, maxCount,
     dateLocale,
   } = useArchiveData(user, userId, t, language, profileLabels);
+
+  // MV-8 (флаг владельца `note_morph`, только телефон): заголовок строки переезжает
+  // в читалку. Нельзя переезжать (нет API, «уменьшить движение», кусок не готов,
+  // строки нет на экране) — кроссфейд. Флаг выключен — въезд снизу, как раньше.
+  const [morphOn, setMorphOn] = useState(false);
+  const [morphedId, setMorphedId] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void noteMorphEnabled(user?.uid).then(v => { if (live) setMorphOn(v); });
+    return () => { live = false; };
+  }, [user?.uid]);
+  const morphing = morphOn && isMobile;
+  useEffect(() => {
+    // Кусок читалки — заранее, чтобы первое открытие тоже переезжало.
+    if (morphing) void loadPreview().catch(() => { /* откроется обычным путём */ });
+  }, [morphing]);
+  const openNote = (s: ArchiveSession, fromList: boolean) => {
+    if (morphing && fromList && mayMorph(rowTitleEl(s.id), loadedPreview !== null)) {
+      morph(s.id, true, () => { setMorphedId(s.id); void openPreview(s); });
+      return;
+    }
+    setMorphedId(null);
+    void openPreview(s);
+  };
+  const backFromReader = morphing && previewSession ? () => {
+    const id = previewSession.id;
+    const close = () => setPreviewSession(null);
+    if (mayMorph(rowTitleEl(id), true)) morph(id, false, close); else close();
+  } : undefined;
 
   useEffect(() => {
     if (!unanalysedOnly) return;
@@ -452,7 +489,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
             {listState.status === 'partial' && (
               <LoadNotice variant="row" className="mt-4" text={t('archive_cloud_load_error')} onRetry={listState.retry} />
             )}
-            {activeTab === 'notes' && !searchQuery && <OnThisDayCard sessions={filteredByFilters} userId={userId} onOpen={s => void openPreview(s)} />}
+            {activeTab === 'notes' && !searchQuery && <OnThisDayCard sessions={filteredByFilters} userId={userId} onOpen={s => openNote(s, false)} />}
             </div>
             {activeTab === 'trash' ? (
               <div className="mt-4 flex-1 min-h-0 pr-1">
@@ -479,7 +516,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
                       onRestore={handleRestoreSession}
                       onDeletePermanently={s => void requestPermanentDelete(s)}
                       onEmptyTrash={() => void requestEmptyTrash()}
-                      onOpenPreview={s => void openPreview(s)}
+                      onOpenPreview={s => openNote(s, false)}
                       dateLocale={dateLocale}
                       t={t}
                       tp={tp}
@@ -511,7 +548,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
                   labels={profileLabels} userId={userId} searchQuery={searchQuery}
                   hasActiveFilter={hasActiveFilter}
                   isGroupedByDate={isGroupedByDate}
-                  onOpen={s => void openPreview(s)} onDelete={s => void requestTrash(s)}
+                  onOpen={s => openNote(s, true)} onDelete={s => void requestTrash(s)}
                   onTagsChange={(s, tags) => void handleTagsChange(s, tags)} onTitleChange={(s, title) => void handleTitleChange(s, title)}
                   onDateChange={(s, date) => void handleDateChange(s, date)} onLabelChange={(s, label) => void handleLabelChange(s, label)}
                   onStorageChange={() => void fetchSessions()} t={t} language={language}
@@ -555,6 +592,8 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
               <Suspense fallback={null}>
                 <DocumentPreview
                 session={previewSession} onClose={() => setPreviewSession(null)}
+                arrival={!morphOn ? 'slide' : previewSession.id === morphedId ? 'morph' : 'fade'}
+                onBack={backFromReader}
                 context={previewContext}
                 onContinue={s => closePanelsForNavigation(() => void navigate('/', { state: { sessionToContinue: s } }))}
                 onTagsChange={(s, tags) => void handleTagsChange(s, tags)} onLabelChange={(s, label) => void handleLabelChange(s, label)}

@@ -198,6 +198,12 @@ test.describe('MV-3: заголовок складывается в шапку',
     const supported = await page.evaluate(() => CSS.supports('animation-timeline: scroll()') && CSS.supports('timeline-scope: --a'));
     await expect.poll(opacity, { message: 'после прокрутки на 200 px заголовок в шапке не проявился' }).toBe(supported ? 1 : 0);
 
+    // Линия прогресса заметна (владелец 04.12: волосяную 1 px /25 на iPhone не видел):
+    // 2 px и непрозрачная. Мутация: вернуть `h-px bg-text-main/25` → красный.
+    const line = reader.locator('.reader-progress');
+    expect(await line.evaluate(el => el.getBoundingClientRect().height), 'линия прогресса тоньше 2 px').toBeGreaterThanOrEqual(2);
+    expect(await line.evaluate(el => getComputedStyle(el).backgroundColor), 'линия прогресса полупрозрачная').not.toMatch(/rgba\(.*, 0\.\d+\)|\/ 0\.\d+\)/);
+
     // Дубль — не цель: нажатий не ловит и скринридеру не читается (заголовок — настоящий h1).
     expect(await bar.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none');
     expect(await bar.getAttribute('aria-hidden')).toBe('true');

@@ -50,7 +50,7 @@ onDomainEvent(e => {
 
 export function DocumentPreview({
   session: propSession, onClose, onContinue, onTagsChange, onLabelChange, onAddLabel, onTitleChange, labels, allTags, onAttach,
-  onAnalyzeNote, onClearAnalysis, fetchSummary, fetchRelatedNotes, context, onDelete, onStorageChange,
+  onAnalyzeNote, onClearAnalysis, fetchSummary, fetchRelatedNotes, context, onDelete, onStorageChange, arrival, onBack,
 }: {
   session: ArchiveSession | null;
   onClose: () => void;
@@ -72,6 +72,9 @@ export function DocumentPreview({
   /** MP-1: лист «⋯» в читалке должен уметь то же, что строка заметки. */
   onDelete?: ((session: ArchiveSession) => void) | undefined;
   onStorageChange?: (() => void) | undefined;
+  /** MV-8: только телефон — как пришла читалка и куда ведёт «‹ Заметки». */
+  arrival?: 'slide' | 'fade' | 'morph' | undefined;
+  onBack?: (() => void) | undefined;
 }) {
   const [session, setSession] = useState<ArchiveSession | null>(propSession);
 
@@ -518,6 +521,8 @@ export function DocumentPreview({
         onRetryRelated={retryRelated}
         onSelectRelated={id => void handleSelectRelatedNote(id)}
         onRetryContent={() => void retryContent()}
+        arrival={arrival}
+        onBack={onBack}
       />
     );
   }

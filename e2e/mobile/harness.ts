@@ -115,6 +115,16 @@ export function revokeChatInsightsFlag(): void {
   psql(`delete from public.feature_flags where name = 'chat_insights';`);
 }
 
+/** MV-8: флаг note_morph (переезд заголовка в читалку) — тем же путём, что chat_insights. */
+export function grantNoteMorphFlag(): void {
+  psql(`insert into public.feature_flags (name, enabled_for) values ('note_morph', 'owner')
+on conflict (name) do update set enabled_for = 'owner', updated_at = now();`);
+}
+
+export function revokeNoteMorphFlag(): void {
+  psql(`delete from public.feature_flags where name = 'note_morph';`);
+}
+
 /**
  * Клик с запасным dispatchEvent: на 320 px часть целей онбординга перекрывают
  * нижняя панель и чипы (F-18, F-27 — правки следующего batches), и обычный клик

@@ -352,7 +352,8 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                 <span className="truncate">{t('archive_decryption_error')}</span>
               </span>
             ) : (
-              <span ref={titleRevealRef} className="truncate">
+              // MV-8: data-note-title — откуда переезжает заголовок в читалку (`noteMorph.ts`).
+              <span ref={titleRevealRef} data-note-title={session.id} className="truncate">
                 {(() => {
                   const isCloudOnly = !session._isLocal && session._hasCloudCopy;
                   const displayTitle = (isMobile ? mobileSplit.title : deriveNoteTitle(session.title, session.content)) || (isCloudOnly ? t('archive_cloud_only_note') : t('session_untitled'));

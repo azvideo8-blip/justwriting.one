@@ -24,6 +24,14 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.40',
+    date: '2026-12-04',
+    announce: false,
+    items: [
+      better('Линия прочитанного под шапкой читалки на телефоне стала заметнее.', 'The reading progress line under the reader header on a phone is now easier to see.'),
+    ],
+  },
+  {
     version: '0.11.39',
     date: '2026-12-04',
     items: [
