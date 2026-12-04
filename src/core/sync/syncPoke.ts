@@ -37,7 +37,8 @@ export function startSyncPoke(uid: string, onPoke: () => void): () => void {
     if (status === 'SUBSCRIBED') subscribed = true;
     if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !subscribed && !errorReported) {
       errorReported = true;
-      reportError(err ?? new Error(`sync poke channel ${status}`), { action: 'syncPoke_subscribe', status }, 'warning');
+      // Своё сообщение всегда: по нему журнал называет сбой тычком, а не синхронизацией.
+      reportError(new Error(`sync poke channel ${status}`), { action: 'syncPoke_subscribe', status, ...(err ? { cause: err.message } : {}) }, 'warning');
     }
   });
   channel = ch;

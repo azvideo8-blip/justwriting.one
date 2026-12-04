@@ -23,6 +23,17 @@ describe('ошибки в журнале — по-русски, исходник
     expect(describeError('Something odd', { bytes: 512, attempts: 403 })).toMatch(/Техническая ошибка/);
   });
 
+  // Журнал 04.12: «sync poke channel TIMED_OUT» читался как «Не удалось синхронизировать» —
+  // а это канал быстрого обновления; синхронизация идёт опросом, данные не задеты.
+  // Мутация: убрать правило тычка из RULES → красный.
+  it('сбой канала быстрого обновления — не «не удалось синхронизировать»', () => {
+    for (const status of ['TIMED_OUT', 'CHANNEL_ERROR']) {
+      const text = describeError(`sync poke channel ${status}`, { action: 'syncPoke_subscribe', status });
+      expect(text).toMatch(/Быстрое обновление/);
+      expect(text).not.toMatch(/Не удалось синхронизировать/);
+    }
+  });
+
   it('русский текст не переводится', () => {
     expect(describeError('заметка удалена навсегда')).toBeNull();
   });
