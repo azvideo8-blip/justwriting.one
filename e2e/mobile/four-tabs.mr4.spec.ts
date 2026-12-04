@@ -65,6 +65,21 @@ test.describe('N-2: нижняя панель гостя', () => {
       expect(box && box.height, `вкладка «${label}» ниже 44 px`).toBeGreaterThanOrEqual(44);
     }
 
+    // MV-5: плашка активной вкладки — один слой панели; после нажатия он стоит под
+    // новой активной вкладкой (центр слоя = центр кнопки), а не создаётся в кнопке.
+    const plate = nav.locator(':scope > span');
+    await expect(plate, 'плашка активной вкладки — не один слой панели').toHaveCount(1);
+    const offCentre = async (label: string) => {
+      const tab = await nav.getByRole('button', { name: label }).boundingBox();
+      const layer = await plate.boundingBox();
+      return tab && layer ? Math.abs(layer.x + layer.width / 2 - (tab.x + tab.width / 2)) : 999;
+    };
+    expect(await offCentre('Писать'), 'плашка не под «Писать»').toBeLessThan(2);
+    await nav.getByRole('button', { name: 'Заметки' }).click();
+    await expect.poll(() => offCentre('Заметки'), { timeout: 5_000, message: 'плашка не доехала под «Заметки»' }).toBeLessThan(2);
+    await nav.getByRole('button', { name: 'Писать' }).click();
+    await expect.poll(() => offCentre('Писать'), { timeout: 5_000, message: 'плашка не вернулась под «Писать»' }).toBeLessThan(2);
+
     await nav.getByRole('button', { name: 'Войти' }).click();
     await expect(page.getByRole('dialog'), '«Войти» не открыло модалку входа').toBeVisible({ timeout: 10_000 });
     expect(page.url(), '«Войти» ушло на отдельную страницу').toMatch(/\/$/);

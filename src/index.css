@@ -610,6 +610,48 @@ textarea {
   }
 }
 
+/* MV-5: нижняя панель телефона. Равные колонки (`--n`), плашка активной вкладки —
+   один слой шириной в колонку, который едет на `--i` колонок; видимая часть —
+   `::before` фиксированной ширины по центру колонки. Слой абсолютный: в раскладку
+   кнопок не входит, его рамка — первая ячейка сетки. При «уменьшить движение»
+   общий глушитель оставляет переходы только у цвета — плашка перескакивает сама.
+   Слой и вкладки выбраны по месту в панели (`> span`, `> button`), а не классом:
+   имена классов легли бы в стартовый кусок JS, а он без запаса. */
+.bnav {
+  display: grid;
+  grid-template: auto / repeat(var(--n, 4), minmax(0, 1fr));
+  justify-items: center;
+}
+.bnav > span {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  justify-self: stretch;
+  pointer-events: none;
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform 240ms var(--ease-out-strong);
+}
+.bnav > span::before {
+  content: '';
+  display: block;
+  width: 4.5rem;
+  height: 100%;
+  margin-inline: auto;
+  border-radius: 0.75rem;
+  background: var(--color-text-main);
+}
+/* Подпись цвета фона читается только на плашке, поэтому цвет идёт в такт езде, а
+   не своим темпом. Уходящая вкладка светлеет за те кадры, пока плашка с неё
+   съезжает; приходящая темнеет, пока плашка на неё наезжает. Ход цвета линейный:
+   на середине подпись серая и читается и на плашке, и на панели — с резким
+   ease-out она успевала бы слиться с тем, что под ней. */
+.bnav > button {
+  transition: color 25ms linear, transform 160ms var(--ease-out-strong);
+}
+.bnav > button[aria-current] {
+  transition: color 95ms linear 20ms, transform 160ms var(--ease-out-strong);
+}
+
 /* MV-4b: дужка замка в окне сейфа открывается, когда пароль подошёл. Поворот —
    вокруг правой ножки (координаты viewBox иконки 24×24). При «уменьшить
    движение» дужка не поворачивается вовсе. */
@@ -718,6 +760,10 @@ textarea {
   }
   .reader-progress {
     animation: none;
+  }
+  /* MV-5: плашка перескакивает сразу — подпись меняет цвет вместе с ней, без задержки. */
+  .bnav > button {
+    transition-delay: 0ms !important;
   }
   /* MV-1: без каскада — слово проявляется сразу, коротким фейдом глушителя. */
   .md-stream .w {

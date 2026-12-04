@@ -106,15 +106,20 @@ export function BottomNav() {
     if (tab.id === 'write') return location.pathname === '/';
     return location.pathname === tab.path;
   };
+  // MV-5: плашка активной вкладки — один слой на всю панель; под вкладку его ставит
+  // CSS по номеру `--i` и числу колонок `--n` (`.bnav` в index.css). −1 — активной нет.
+  const activeIndex = tabs.findIndex(isActive);
 
   return (
     <nav
       data-testid="mobile-bottom-nav"
       className={cn(
-        'fixed bottom-0 left-0 right-0 z-[var(--z-sidebar)] bg-surface-popup border-t border-border-subtle flex justify-around pt-2 pb-safe',
+        'fixed bottom-0 left-0 right-0 z-[var(--z-sidebar)] bg-surface-popup border-t border-border-subtle bnav pt-2 pb-safe',
         hidesForKeyboard && 'translate-y-full',
       )}
       style={{
+        ['--n' as string]: tabs.length,
+        ['--i' as string]: activeIndex,
         // SA-8: `translate-y-full` в Tailwind v4 меняет свойство `translate`, не `transform` —
         // переход по `transform` его не видел, и панель прыгала.
         transitionProperty: 'translate',
@@ -124,8 +129,12 @@ export function BottomNav() {
       aria-label={t('nav_aria_label')}
       aria-hidden={hidesForKeyboard ? true : undefined}
     >
-      {tabs.map(tab => {
-        const active = isActive(tab);
+      {/* Плашка: единственный <span> прямо в панели — так его и находит CSS (`.bnav > span`).
+          Число вкладок сменилось (вход стал известен) — слой создаётся заново и
+          встаёт на место сразу, без езды: переход идёт только между вкладками. */}
+      <span key={tabs.length} aria-hidden="true" hidden={activeIndex < 0} />
+      {tabs.map((tab, i) => {
+        const active = i === activeIndex;
         return (
           <Button
             key={tab.id}
@@ -135,14 +144,12 @@ export function BottomNav() {
             data-tour={tab.id === 'archive' ? 'tab-archive' : undefined}
             className={cn(
               // U-35 (решение владельца 2026-10-18, Q-6): активная вкладка — плашка-инверсия,
-              // как активный пункт `Sidebar`, а не только жирная подпись.
-              "relative flex min-w-16 flex-col items-center gap-[3px] py-1 px-2 rounded-xl bg-transparent border-none cursor-pointer transition-colors duration-150",
+              // как активный пункт `Sidebar`, а не только жирная подпись. Цвет подписи
+              // меняется в такт езде плашки (`.bnav > button`), а не своим темпом.
+              "relative flex min-w-16 flex-col items-center gap-[3px] py-1 px-2 rounded-xl bg-transparent border-none cursor-pointer",
               active ? "text-surface-base font-semibold" : "text-text-main/60 hover:text-text-main"
             )}
           >
-            {active && (
-              <span aria-hidden="true" className="absolute inset-0 rounded-xl bg-text-main" />
-            )}
             <span className="relative z-10 flex items-center justify-center">{tab.icon}</span>
             {tab.id === 'me' && showAlertDot && (
               <span
