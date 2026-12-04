@@ -118,12 +118,13 @@ export async function cloudVectorMatchesNote(decoded: AIDocumentEmbedding): Prom
  * Аудит 03.12-3 Н-2: точная проверка строки-надгробия. `recreate` с базой, которой не
  * бывает (-1), ничего не пишет и возвращает текущую строку (`conflict`) с признаком
  * `deleted`. Нет ответа — «не знаем», копию не трогаем. Строка жива или её нет вовсе —
- * тоже не трогаем: стирает только надгробие. Возвращает число убранных разговоров.
+ * тоже не трогаем: стирает только надгробие. `failed` — проба не получила ответа
+ * (сбой, ответ не той длины): проход не чистый, суточная отметка не встаёт.
  */
 export async function dropDialoguesErasedInCloud(
   db: Awaited<ReturnType<typeof getLocalDb>>,
   cloudKeys: ReadonlySet<string>,
-): Promise<number> {
+): Promise<{ dropped: number; failed: boolean }> {
   const candidates = (await db.getAll('aiDialogues')).filter(d => !d.deletedAt && !cloudKeys.has(d.id)).map(d => d.id);
   let dropped = 0;
   for (let i = 0; i < candidates.length; i += 100) {
@@ -135,9 +136,12 @@ export async function dropDialoguesErasedInCloud(
       })));
     } catch (e) {
       reportError(e, { action: 'restoreAIData_dialogueTombstoneProbe' }, 'warning');
-      return dropped;
+      return { dropped, failed: true };
     }
-    if (!Array.isArray(res) || res.length !== chunk.length) return dropped;
+    if (!Array.isArray(res) || res.length !== chunk.length) {
+      reportError(new Error('tombstone probe: unexpected reply length'), { action: 'restoreAIData_dialogueTombstoneProbe', sent: chunk.length, got: Array.isArray(res) ? res.length : -1 }, 'warning');
+      return { dropped, failed: true };
+    }
     for (let j = 0; j < chunk.length; j++) {
       if (res[j]?.status !== 'conflict' || res[j]?.row?.deleted !== true) continue;
       const tx = db.transaction('aiDialogues', 'readwrite');
@@ -147,7 +151,7 @@ export async function dropDialoguesErasedInCloud(
     }
   }
   if (dropped > 0 && typeof window !== 'undefined') window.dispatchEvent(new Event('dialogue-updated'));
-  return dropped;
+  return { dropped, failed: false };
 }
 
 /** Контекст одного прохода догрузки: что уже есть локально и что нельзя принимать. */
@@ -969,7 +973,11 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // решает точный ответ сервера (`deleted = true`), а не отсутствие в списке.
     if (sinceMs === undefined) {
       const cloudDialogueKeys = new Set([...grouped.values()].filter(g => g.store === 'aiDialogues').map(g => g.baseKey));
-      result.localStoreRecords += await dropDialoguesErasedInCloud(db, cloudDialogueKeys);
+      const probe = await dropDialoguesErasedInCloud(db, cloudDialogueKeys);
+      result.localStoreRecords += probe.dropped;
+      // Не «запись не загружена» (failed — счётчик записей в окне восстановления), а раздел
+      // не проверен: проход не чистый, суточная отметка не встаёт.
+      if (probe.failed) result.sectionFailed = true;
     }
 
     // R35-2: отметка, вставшая в журнал между его чтением и чтением записей, иначе

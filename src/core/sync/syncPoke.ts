@@ -20,6 +20,7 @@ const SEND_GAP_MS = 1_000;
 const MAX_BURST = 10;
 let burst = 0;
 let errorReported = false;
+export const POKE_FAILED = 'Быстрое обновление между устройствами не подключилось. Синхронизация идёт как обычно, изменения с других устройств придут в течение 15 секунд.';
 const resetBurst = () => { burst = 0; };
 
 export function startSyncPoke(uid: string, onPoke: () => void): () => void {
@@ -37,7 +38,10 @@ export function startSyncPoke(uid: string, onPoke: () => void): () => void {
     if (status === 'SUBSCRIBED') subscribed = true;
     if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !subscribed && !errorReported) {
       errorReported = true;
-      reportError(err ?? new Error(`sync poke channel ${status}`), { action: 'syncPoke_subscribe', status }, 'warning');
+      // Журнал 04.12: «sync poke channel TIMED_OUT» describeError читал как «Не удалось
+      // синхронизировать», а синхронизация шла опросом. Текст здесь, по-русски (describeError
+      // его не переводит): правило в describeError раздувало стартовый чанк сверх бюджета.
+      reportError(new Error(POKE_FAILED), { action: 'syncPoke_subscribe', status, ...(err ? { cause: err.message } : {}) }, 'warning');
     }
   });
   channel = ch;

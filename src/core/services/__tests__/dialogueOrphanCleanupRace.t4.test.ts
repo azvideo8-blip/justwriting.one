@@ -80,6 +80,9 @@ vi.mock('../../data', async () => {
       deleteLocalStoreRecord: async (_uid: string, store: string, key: string) => {
         cloud.delete(rowKey(store, key));
       },
+      // Проба надгробия полного прохода (0.11.37 Н-2): надгробий этот мок не держит —
+      // `recreate` с base_rev -1 отвечает conflict без строки, как 0047 для отсутствующей.
+      syncPush: async (items: unknown[]) => items.map(() => ({ status: 'conflict' as const, row: null })),
     },
   };
 });
