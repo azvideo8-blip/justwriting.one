@@ -261,6 +261,17 @@ function dropOwnJournalEntries(uid: string, key: string): void {
   else localStorage.setItem(key, JSON.stringify(kept));
 }
 
+const SESSION_TOKEN_KEY = /^sb-.+-auth-token$/;
+
+function sessionTokenOwner(key: string): string | null {
+  try {
+    const id = (JSON.parse(localStorage.getItem(key) ?? '') as { user?: { id?: unknown } } | null)?.user?.id;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Удаляет все ключи текущего аккаунта из localStorage/sessionStorage. */
 export function clearAccountScopedStorage(uid: string | null | undefined): void {
   if (!uid) return;
@@ -285,6 +296,9 @@ export function clearAccountScopedStorage(uid: string | null | undefined): void 
     // дожить до конца выхода (иначе соседняя вкладка пишет черновик в стёртую базу).
     // Гаснет сама за минуту или новым входом этого аккаунта.
     if (key.startsWith(WIPE_MARK_PREFIX)) continue;
+    // Дейлик 04.12 (подозрение 2): сохранённая сессия supabase-js чужого аккаунта —
+    // не данные стираемого (вход в соседней вкладке во время стирания).
+    if (SESSION_TOKEN_KEY.test(key) && sessionTokenOwner(key) !== uid) continue;
     if ((UID_JOURNAL_KEYS as readonly string[]).includes(key)) {
       dropOwnJournalEntries(uid, key);
       continue;
