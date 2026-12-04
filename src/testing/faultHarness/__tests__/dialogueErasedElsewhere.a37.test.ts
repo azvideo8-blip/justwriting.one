@@ -124,8 +124,14 @@ describe('Н-1/Н-2: разговор, стёртый на одном устро
     expect((await managerOf(A).flushPending()).failed).toBe(0);
     activateDevice(B);
     const { DataProvider } = await import('../../../core/data');
-    vi.spyOn(DataProvider, 'syncPush').mockRejectedValue(new Error('Failed to fetch'));
-    await restoreAIDataFromCloud(uid);
+    const push = vi.spyOn(DataProvider, 'syncPush').mockRejectedValue(new Error('Failed to fetch'));
+    const res = await restoreAIDataFromCloud(uid);
     expect(await live(uid), 'сбой пробы принят за «удалено»').toBe(true);
+    // Ревью 0.11.37 (хвост): сбой пробы — не чистый полный проход, иначе суточная
+    // отметка встаёт и повтор только завтра. Мутация: убрать failed++ у пробы → красный.
+    expect(res.failed, 'сбой пробы засчитан как чистый проход').toBeGreaterThan(0);
+    push.mockResolvedValue([]);
+    expect((await restoreAIDataFromCloud(uid)).failed, 'ответ не той длины засчитан как чистый').toBeGreaterThan(0);
+    expect(await live(uid)).toBe(true);
   });
 });
