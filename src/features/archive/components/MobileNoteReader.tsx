@@ -170,10 +170,10 @@ export function MobileNoteReader({
       // MV-8: с флагом `note_morph` читалка снизу не въезжает и вниз не уходит —
       // кроссфейд (вход 200 мс, выход 140 мс) или переезд заголовка без своего входа.
       // MQ-15 (R1, «уходя вниз, экран непрозрачен») держится только без флага.
-      initial={slide ? { opacity: 0, y: '100%' } : arrival === 'morph' ? false : { opacity: 0 }}
-      animate={slide ? { opacity: 1, y: '0%' } : { opacity: 1 }}
-      exit={slide ? { y: '100%' } : { opacity: 0, transition: { duration: 0.14, ease: 'easeOut' } }}
-      transition={slide ? { duration: 0.28, ease: [0.32, 0.72, 0, 1] } : { duration: 0.2, ease: 'easeOut' }}
+      initial={arrival === 'morph' ? false : { opacity: 0, y: slide ? '100%' : '0%' }}
+      animate={{ opacity: 1, y: '0%' }}
+      exit={slide ? { y: '100%' } : { opacity: 0, transition: { duration: 0.14 } }}
+      transition={{ duration: slide ? 0.28 : 0.2, ease: [0.32, 0.72, 0, 1] }}
       // not-a-modal: fullscreen mobile screen — читалка не окно, а экран
       // (тот же путь, что `MobileWriteScreen`, `MobileFocusScreen`,
       // `MobileSessionSetupSheet`); листы «ⓘ» и «⋯» внутри неё идут через

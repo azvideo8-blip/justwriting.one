@@ -7,30 +7,29 @@
 //  (7) не снимать атрибут после перехода → «после перехода ни атрибута, ни имён»;
 //  (8) строка за краем экрана считается партнёром → «строка за экраном — кроссфейд».
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { canMorph, morphClose, morphConditions, morphOpen, type MorphConditions } from '../noteMorph';
-
-const ok: MorphConditions = { api: true, reduce: false, chunkReady: true, partner: true };
+import { canMorph, mayMorph, morph } from '../noteMorph';
 
 describe('MV-8: можно ли переезжать', () => {
   it('всё на месте — переезд', () => {
-    expect(canMorph(ok)).toBe(true);
+    expect(canMorph(true, false, true, true)).toBe(true);
   });
 
   it('каждое условие запрещает переезд', () => {
-    expect(canMorph({ ...ok, api: false })).toBe(false);
-    expect(canMorph({ ...ok, reduce: true })).toBe(false);
-    expect(canMorph({ ...ok, chunkReady: false })).toBe(false);
-    expect(canMorph({ ...ok, partner: false })).toBe(false);
+    expect(canMorph(false, false, true, true), 'нет API').toBe(false);
+    expect(canMorph(true, true, true, true), '«уменьшить движение»').toBe(false);
+    expect(canMorph(true, false, false, true), 'кусок не загружен').toBe(false);
+    expect(canMorph(true, false, true, false), 'партнёра нет на экране').toBe(false);
   });
 
   it('строка за краем экрана — кроссфейд', () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as never;
+    document.startViewTransition = (() => ({})) as never;
     const el = document.createElement('span');
     el.getBoundingClientRect = () => ({ top: window.innerHeight + 40, bottom: window.innerHeight + 60, height: 20 }) as DOMRect;
-    expect(morphConditions(el, true).partner).toBe(false);
+    expect(mayMorph(el, true)).toBe(false);
     el.getBoundingClientRect = () => ({ top: 100, bottom: 120, height: 20 }) as DOMRect;
-    expect(morphConditions(el, true).partner).toBe(true);
-    expect(morphConditions(null, true).partner).toBe(false);
+    expect(mayMorph(el, true)).toBe(true);
+    expect(mayMorph(null, true)).toBe(false);
   });
 });
 
@@ -83,7 +82,7 @@ describe('MV-8: переезд', () => {
   it('вход: на снимке «до» имя у строки, на снимке «после» — только у h1; после — чисто', async () => {
     const fake = fakeTransition();
     const from = row();
-    morphOpen('n1', () => {
+    morph('n1', true, () => {
       expect(from.style.viewTransitionName).toBe('');
       expect(document.documentElement.hasAttribute('data-note-vt')).toBe(true);
       reader();
@@ -102,7 +101,7 @@ describe('MV-8: переезд', () => {
     const to = row();
     const { r } = reader();
     const commit = vi.fn();
-    morphClose('n1', commit);
+    morph('n1', false, commit);
     expect(commit).toHaveBeenCalledOnce();
     expect(r.style.display).toBe('none');
     expect(fake.before).toBe('note-title');
@@ -119,7 +118,7 @@ describe('MV-8: переезд', () => {
     const seen: unknown[] = [];
     const onRej = (e: unknown) => seen.push(e);
     process.on('unhandledRejection', onRej);
-    morphOpen('n1', () => reader());
+    morph('n1', true, () => reader());
     await new Promise(r => setTimeout(r, 0));
     process.off('unhandledRejection', onRej);
     expect(seen).toEqual([]);

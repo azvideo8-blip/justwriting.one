@@ -43,7 +43,7 @@ import { NoteAnalysisService } from '../../features/ai/services/NoteAnalysisServ
 import { onlyUnanalysed } from '../../features/archive/utils/unanalysedFilter';
 import { AISummaryService } from '../../features/ai/services/AISummaryService';
 import { findRelatedNotes } from '../../features/ai/utils/relatedNotes';
-import { canMorph, morphClose, morphConditions, morphOpen, noteMorphEnabled, rowTitleEl } from '../../features/archive/utils/noteMorph';
+import { mayMorph, morph, noteMorphEnabled, rowTitleEl } from '../../features/archive/utils/noteMorph';
 
 type PreviewModule = { default: typeof import('../../features/archive/components/DocumentPreview').DocumentPreview };
 let loadedPreview: PreviewModule | null = null;
@@ -132,18 +132,17 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
     if (morphing) void loadPreview().catch(() => { /* откроется обычным путём */ });
   }, [morphing]);
   const openNote = (s: ArchiveSession, fromList: boolean) => {
-    if (!morphing) { void openPreview(s); return; }
-    if (!fromList || !canMorph(morphConditions(rowTitleEl(s.id), loadedPreview !== null))) {
-      setMorphedId(null);
-      void openPreview(s);
+    if (morphing && fromList && mayMorph(rowTitleEl(s.id), loadedPreview !== null)) {
+      morph(s.id, true, () => { setMorphedId(s.id); void openPreview(s); });
       return;
     }
-    morphOpen(s.id, () => { setMorphedId(s.id); void openPreview(s); });
+    setMorphedId(null);
+    void openPreview(s);
   };
   const backFromReader = morphing && previewSession ? () => {
     const id = previewSession.id;
-    if (canMorph(morphConditions(rowTitleEl(id), true))) morphClose(id, () => setPreviewSession(null));
-    else setPreviewSession(null);
+    const close = () => setPreviewSession(null);
+    if (mayMorph(rowTitleEl(id), true)) morph(id, false, close); else close();
   } : undefined;
 
   useEffect(() => {

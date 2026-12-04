@@ -11,77 +11,65 @@ import { flagEnabled } from '../../../core/sync/syncFlags';
 
 const ATTR = 'data-note-vt';
 const NAME = 'note-title';
+const READER = '[data-testid="note-reader"]';
 
 /** Флаг владельца: без строки в `feature_flags`, у гостя и при сбое чтения — выключено. */
 export const noteMorphEnabled = (uid: string | undefined): Promise<boolean> =>
   uid ? flagEnabled('note_morph', uid, false, 'featureFlag_noteMorph') : Promise.resolve(false);
 
-export interface MorphConditions {
-  /** Есть `document.startViewTransition`. */
-  api: boolean;
-  /** «Уменьшить движение». */
-  reduce: boolean;
-  /** Кусок читалки уже загружен: иначе `flushSync` закоммитит пустой Suspense. */
-  chunkReady: boolean;
-  /** Заголовок нажатой строки (вход) или строки, куда вернуться (возврат), виден на экране. */
-  partner: boolean;
-}
-
-/** Можно ли переезжать. Нельзя — кроссфейд. Системное «назад» сюда не приходит: оно идёт через onClose. */
-export const canMorph = (c: MorphConditions): boolean => c.api && !c.reduce && c.chunkReady && c.partner;
+/**
+ * Можно ли переезжать: есть API, не «уменьшить движение», кусок читалки загружен
+ * (иначе `flushSync` закоммитит пустой Suspense), узел-партнёр виден на экране —
+ * заголовок строки (вход) или строка, куда вернуться (возврат). Нельзя — кроссфейд.
+ * Системное «назад» сюда не приходит: оно идёт через onClose.
+ */
+export const canMorph = (api: boolean, reduce: boolean, chunkReady: boolean, partner: boolean): boolean =>
+  api && !reduce && chunkReady && partner;
 
 export const rowTitleEl = (id: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-note-title="${CSS.escape(id)}"]`);
-const readerTitleEl = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>('[data-testid="note-reader"] .reader-title');
+const readerTitleEl = (): HTMLElement | null => document.querySelector<HTMLElement>(`${READER} .reader-title`);
 
-const onScreen = (r: DOMRect) => r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
-
-export function morphConditions(partner: HTMLElement | null, chunkReady: boolean): MorphConditions {
-  return {
-    api: typeof document.startViewTransition === 'function',
-    reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+/** canMorph по живой странице. Строка в запасе виртуального списка за краем экрана — всё равно что нет. */
+export function mayMorph(partner: HTMLElement | null, chunkReady: boolean): boolean {
+  const r = partner?.getBoundingClientRect();
+  return canMorph(
+    typeof document.startViewTransition === 'function',
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     chunkReady,
-    // Строка в запасе виртуального списка за краем экрана — всё равно что нет.
-    partner: partner !== null && onScreen(partner.getBoundingClientRect()),
-  };
+    !!r && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight,
+  );
 }
 
-function run(from: HTMLElement, commit: () => void, target: () => HTMLElement | null, after?: () => void): void {
+const name = (el: HTMLElement | null, v: string) => { if (el) el.style.viewTransitionName = v; };
+
+/**
+ * Открыть (open) читалку переездом заголовка строки или закрыть переездом `h1`
+ * обратно в строку. Узла-источника нет — просто commit.
+ */
+export function morph(id: string, open: boolean, commit: () => void): void {
+  const from = open ? rowTitleEl(id) : readerTitleEl();
+  if (!from) { commit(); return; }
+  const reader = from.closest<HTMLElement>(READER);
   const root = document.documentElement;
   root.setAttribute(ATTR, '');
-  from.style.viewTransitionName = NAME;
+  name(from, NAME);
   let to: HTMLElement | null = null;
   const transition = document.startViewTransition(() => {
-    from.style.viewTransitionName = '';
+    name(from, '');
     flushSync(commit);
-    after?.();
-    to = target();
-    if (to) to.style.viewTransitionName = NAME;
+    // Читалка уходит через AnimatePresence и ещё кадр стоит в DOM: на новом снимке
+    // её быть не должно, иначе она закроет строку, куда едет заголовок.
+    if (reader) reader.style.display = 'none';
+    to = open ? readerTitleEl() : rowTitleEl(id);
+    name(to, NAME);
   });
   // Пропущенный переход отклоняет `ready` (см. listTransition, MV-7).
   transition.ready.catch(() => {});
   const release = () => {
     root.removeAttribute(ATTR);
-    from.style.viewTransitionName = '';
-    if (to) to.style.viewTransitionName = '';
+    name(from, '');
+    name(to, '');
   };
   transition.finished.then(release, release);
-}
-
-/** Открыть читалку переездом заголовка строки. */
-export function morphOpen(id: string, commit: () => void): void {
-  const from = rowTitleEl(id);
-  if (!from) { commit(); return; }
-  run(from, commit, readerTitleEl);
-}
-
-/** Закрыть читалку переездом `h1` обратно в строку. Нет `h1` — просто закрыть. */
-export function morphClose(id: string, commit: () => void): void {
-  const from = readerTitleEl();
-  if (!from) { commit(); return; }
-  const reader = from.closest<HTMLElement>('[data-testid="note-reader"]');
-  // Читалка уходит через AnimatePresence и ещё кадр стоит в DOM: на новом снимке
-  // её быть не должно, иначе она закроет строку, куда едет заголовок.
-  run(from, commit, () => rowTitleEl(id), () => { if (reader) reader.style.display = 'none'; });
 }
