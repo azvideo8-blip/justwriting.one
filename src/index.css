@@ -610,6 +610,19 @@ textarea {
   }
 }
 
+/* MV-1: слова ответа ИИ, который ещё пишется. Переход держит .w, старт с нуля —
+   только .w-in: следующий кусок потока снимает .w-in, но доигрывающее слово не
+   обрывается (переход уже идёт), а перемонтированное старое слово (.w без .w-in)
+   не мигает. Браузер без @starting-style показывает слова сразу. */
+.md-stream .w {
+  transition: opacity 280ms var(--ease-out-strong);
+}
+@starting-style {
+  .md-stream .w-in {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -621,6 +634,10 @@ textarea {
     transition-property: opacity, color, background-color, border-color, box-shadow, fill, stroke, outline-color, caret-color !important;
     transition-duration: 120ms !important;
     scroll-behavior: auto !important;
+  }
+  /* MV-1: без каскада — слово проявляется сразу, коротким фейдом глушителя. */
+  .md-stream .w {
+    transition-delay: 0ms !important;
   }
   /* MQ-15 (N-10): заливка удержания для выхода из потока — индикатор хода, а не украшение: 3 с ему нужны.
      S13: тому же правилу нужен и свой transition-property — общий список выше

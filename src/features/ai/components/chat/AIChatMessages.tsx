@@ -583,7 +583,7 @@ export function AIChatMessages(props: AIChatMessagesProps) {
 
           {streamingMessage !== null && (
             <AssistantTurn name={convPersonaName} color={convVisual.color} mono={convVisual.mono} isMobile={isMobile} content={streamingMessage}>
-              <MarkdownRenderer content={processCitations(streamingMessage)} onCitationClick={handleCitationClick} />
+              <MarkdownRenderer content={processCitations(streamingMessage)} onCitationClick={handleCitationClick} streaming />
             </AssistantTurn>
           )}
 
