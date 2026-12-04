@@ -24,6 +24,19 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.37',
+    date: '2026-12-04',
+    announce: false,
+    items: [
+      fix('Разговор с ИИ, удалённый на одном устройстве, исчезает и на других — даже если удаление давно убрано из облака или часы удалившего устройства отстают.', 'An AI conversation deleted on one device now disappears on your other devices too — even if the deletion was cleaned up in the cloud long ago or the deleting device’s clock was behind.'),
+      fix('После «Выйти и удалить данные» человек, который сел писать следом в этом браузере (гость или другой аккаунт), не теряет черновик; выход без сети больше не пишет «Не удалось выйти», если выход состоялся.', 'After “Sign out and delete data”, the next person writing in this browser (a guest or another account) no longer loses their draft; signing out offline no longer says “Couldn’t sign out” when it actually succeeded.'),
+      fix('Журнал активности прежнего аккаунта не достаётся тому, кто вошёл в этом браузере следом.', 'The activity log of a previous account is no longer passed on to whoever signs in next in this browser.'),
+      fix('«Зашифровать всё» не возвращает версию заметки, удалённую за время прохода.', '“Encrypt everything” no longer brings back a note version deleted during the pass.'),
+      fix('Отказ сервиса ИИ из‑за лимита или оплаты назван понятно во всех действиях ИИ, а не только в разговоре.', 'An AI service refusal due to limits or billing is now explained clearly in every AI action, not only in the conversation.'),
+      fix('Исправлены мелкие недоработки входа, синхронизации и счётчика запросов ИИ; обновлена библиотека очистки HTML.', 'Fixed minor issues in sign-in, sync and the AI request counter; the HTML sanitizer library has been updated.'),
+    ],
+  },
+  {
     version: '0.11.36',
     date: '2026-12-03',
     announce: false,

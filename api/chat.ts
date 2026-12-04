@@ -111,7 +111,7 @@ async function attachQuotaHeaders(res: ServerResponse, uid: string): Promise<voi
   let headers: Record<string, string>;
   try {
     const quota = await postgresAiContext.getDailyLimitCount(uid);
-    const isAdmin = await postgresAiContext.isAdmin(uid);
+    const isAdmin = await postgresAiContext.readIsAdmin(uid);
     headers = {
       'X-AI-Quota-Used': String(quota.used),
       'X-AI-Quota-Limit': String(isAdmin ? ADMIN_DAILY_LIMIT : DAILY_LIMIT),

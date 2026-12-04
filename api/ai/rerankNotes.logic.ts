@@ -1,6 +1,6 @@
 // functions/src/ai/rerankNotes.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, hasInjectionAttempt } from './pure';
+import { sanitizeAiInput, hasInjectionAttempt, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { estimateInputTokens, chargeCall } from '../../src/shared/ai/aiPolicy.js';
@@ -96,10 +96,6 @@ export async function rerankNotesLogic(ctx: AiContext, uid: string, data: unknow
       throw e;
     }
     console.error('[AI rerank] failed:', safeErrorShape(e));
-    const msg = String((e as { message?: string })?.message ?? e);
-    if (/spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
-      throw new AiError('resource-exhausted', 'AI service is temporarily unavailable (quota/spend limit). Try again later.');
-    }
-    throw new AiError('internal', 'Rerank failed.');
+    throw providerAiError(e, 'Rerank failed.');
   }
 }

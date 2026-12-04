@@ -1061,7 +1061,7 @@
       {
         "table": "versions",
         "chain": [
-          "upsert([{\"version\":3,\"content\":\"x\",\"document_uuid\":\"doc_1\",\"user_id\":\"u1\"},{\"onConflict\":\"document_uuid,version\"}])"
+          "update([{\"version\":3,\"content\":\"x\",\"document_uuid\":\"doc_1\",\"user_id\":\"u1\"}])"
         ],
         "payload": {
           "version": 3,
@@ -1073,7 +1073,10 @@
       {
         "table": "versions",
         "chain": [
-          "upsert([{\"version\":3,\"content\":\"x\",\"document_uuid\":\"doc_1\",\"user_id\":\"u1\"},{\"onConflict\":\"document_uuid,version\"}])",
+          "update([{\"version\":3,\"content\":\"x\",\"document_uuid\":\"doc_1\",\"user_id\":\"u1\"}])",
+          "eq([\"user_id\",\"u1\"])",
+          "eq([\"document_uuid\",\"doc_1\"])",
+          "eq([\"version\",3])",
           "<await>"
         ]
       },

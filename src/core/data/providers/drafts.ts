@@ -78,10 +78,12 @@ export async function executeMigrationBatch(ops: {
     if (op.type === 'version' && op.documentId && op.versionId) {
       const payload = toDb(VERSION_FIELDS, { ...op.data, documentId: op.documentId, userId: op.userId });
       delete payload.id;
-      // Первичный ключ versions — суррогатный identity id, которого в payload нет.
-      // Без onConflict PostgREST целится в первичный ключ: вставка получает новый id
-      // и падает на уникальном (document_uuid, version) — 23505, перешифровка не проходит.
-      const { error } = await getSupabase().from('versions').upsert(payload, { onConflict: 'document_uuid,version' });
+      // Пакет 0.11.37 (A36-6 п. 2): только UPDATE существующей строки, не upsert —
+      // версия, удалённая за время прохода (заметку удалили навсегда), не вставляется
+      // обратно из снимка. Содержимое версии неизменно, поэтому условие на отметку не нужно:
+      // перезапись той же версии шифротекстом безвредна.
+      const { error } = await getSupabase().from('versions').update(payload)
+        .eq('user_id', op.userId).eq('document_uuid', op.documentId).eq('version', payload.version as number);
       if (error != null) throw error;
     } else if (op.type === 'draft' && op.draftId) {
       // Правило 5 Н-1 (черновик, 03.12): только поверх ещё не запечатанного черновика.

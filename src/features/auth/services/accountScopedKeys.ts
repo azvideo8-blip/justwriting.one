@@ -9,6 +9,8 @@
 // accountScopedKeys.test.ts (инвентаризация по grep).
 
 import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
+import { useActivityLogStore } from '../../../shared/activity/useActivityLogStore';
+import { WIPE_MARK_PREFIX } from '../../../core/auth/signOutWipeMark';
 
 export function accountScopedLocalStorageKeys(uid: string): string[] {
   return [
@@ -259,9 +261,24 @@ function dropOwnJournalEntries(uid: string, key: string): void {
   else localStorage.setItem(key, JSON.stringify(kept));
 }
 
+const SESSION_TOKEN_KEY = /^sb-.+-auth-token$/;
+
+function sessionTokenOwner(key: string): string | null {
+  try {
+    const id = (JSON.parse(localStorage.getItem(key) ?? '') as { user?: { id?: unknown } } | null)?.user?.id;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Удаляет все ключи текущего аккаунта из localStorage/sessionStorage. */
 export function clearAccountScopedStorage(uid: string | null | undefined): void {
   if (!uid) return;
+  // Аудит 03.12-3 Н-6: журнал активности один на браузер, а стор держит записи в
+  // памяти — подметание снимало ключ, и первая же новая запись возвращала записи
+  // прежнего аккаунта («Стереть данные» без перезагрузки, доочистка на старте).
+  useActivityLogStore.getState().clearLog();
   for (const key of accountScopedLocalStorageKeys(uid)) {
     localStorage.removeItem(key);
   }
@@ -275,6 +292,17 @@ export function clearAccountScopedStorage(uid: string | null | undefined): void 
     if (DEVICE_SETTINGS_KEYS.has(key)) continue;
     if (belongsToAnotherAccount(key, uid)) continue;
     if (key.startsWith('jw_pending_purge_')) continue;
+    // Дейлик 04.12 Н-2: метка выхода со стиранием ставится ДО подметания и должна
+    // дожить до конца выхода (иначе соседняя вкладка пишет черновик в стёртую базу).
+    // Гаснет сама за минуту или новым входом этого аккаунта.
+    if (key.startsWith(WIPE_MARK_PREFIX)) continue;
+    // Дейлик 04.12 (подозрение 2): сохранённая сессия supabase-js чужого аккаунта —
+    // не данные стираемого (вход в соседней вкладке во время стирания).
+    if (SESSION_TOKEN_KEY.test(key)) {
+      // Ревью 0.11.37: беречь только сессию, чей владелец прочитан и он другой; битая — подметается.
+      const owner = sessionTokenOwner(key);
+      if (owner && owner !== uid) continue;
+    }
     if ((UID_JOURNAL_KEYS as readonly string[]).includes(key)) {
       dropOwnJournalEntries(uid, key);
       continue;

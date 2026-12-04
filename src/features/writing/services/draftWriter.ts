@@ -318,7 +318,8 @@ export async function applyWrite(
   // Н-4: выход со стиранием уже стёр базу (или вот-вот сотрёт) — запись любой
   // вкладки вернула бы черновик на «очищенный» компьютер. Для писателя это тот
   // же штатный отказ, что и устаревшая эпоха: текст закрыт, молчим.
-  if (signOutWipeMarkFresh()) return 'stale-epoch';
+  // Дейлик 04.12 Н-1: только стирание ЭТОГО аккаунта (или гостя, чьи строки стёрты с ним).
+  if (signOutWipeMarkFresh(uid)) return 'stale-epoch';
 
   if (opts.target === 'copy') {
     const key = uid.startsWith('guest') ? STORAGE_KEYS.GUEST_DRAFT : STORAGE_KEYS.DRAFT(uid);

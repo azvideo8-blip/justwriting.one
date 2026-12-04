@@ -89,7 +89,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     let quotaHeaders: Record<string, string> | undefined;
     try {
       const quota = await postgresAiContext.getDailyLimitCount(session.uid);
-      const isAdmin = await postgresAiContext.isAdmin(session.uid);
+      const isAdmin = await postgresAiContext.readIsAdmin(session.uid);
       quotaHeaders = {
         'X-AI-Quota-Used': String(quota.used),
         'X-AI-Quota-Limit': String(isAdmin ? ADMIN_DAILY_LIMIT : DAILY_LIMIT),

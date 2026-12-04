@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 const ctx = {
   getDailyLimitCount: vi.fn(),
-  isAdmin: vi.fn(),
+  readIsAdmin: vi.fn(),
 };
 
 vi.mock('../../src/shared/ai/context.js', () => ({
@@ -24,7 +24,7 @@ import { getAiQuotaLogic } from '../ai/getAiQuota.logic';
 describe('getAiQuota.logic (AUDIT-part3 3)', () => {
   it('returns used/limit for a regular user', async () => {
     vi.mocked(ctx.getDailyLimitCount).mockResolvedValue({ used: 7, date: '2026-08-25' });
-    vi.mocked(ctx.isAdmin).mockResolvedValue(false);
+    vi.mocked(ctx.readIsAdmin).mockResolvedValue(false);
 
     const out = await getAiQuotaLogic(ctx as never, 'u1', {}) as { used: number; limit: number };
     expect(out.used).toBe(7);
@@ -34,7 +34,7 @@ describe('getAiQuota.logic (AUDIT-part3 3)', () => {
 
   it('returns the admin ceiling for admins', async () => {
     vi.mocked(ctx.getDailyLimitCount).mockResolvedValue({ used: 0, date: '2026-08-25' });
-    vi.mocked(ctx.isAdmin).mockResolvedValue(true);
+    vi.mocked(ctx.readIsAdmin).mockResolvedValue(true);
 
     const out = await getAiQuotaLogic(ctx as never, 'admin', {}) as { limit: number };
     expect(out.limit).toBe(60);
@@ -43,7 +43,7 @@ describe('getAiQuota.logic (AUDIT-part3 3)', () => {
   it('rejects non-admin impersonation of another uid target — reads self only', async () => {
     // Эндпоинт не принимает targetUid: чужой счётчик прочитать невозможно.
     vi.mocked(ctx.getDailyLimitCount).mockResolvedValue({ used: 0, date: '2026-08-25' });
-    vi.mocked(ctx.isAdmin).mockResolvedValue(false);
+    vi.mocked(ctx.readIsAdmin).mockResolvedValue(false);
     const out = await getAiQuotaLogic(ctx as never, 'u1', { targetUid: 'someone-else' }) as { used: number };
     expect(ctx.getDailyLimitCount).toHaveBeenCalledWith('u1');
     expect(out.used).toBe(0);
@@ -51,7 +51,7 @@ describe('getAiQuota.logic (AUDIT-part3 3)', () => {
 
   it('returns both chat and reasoning numbers when both are present', async () => {
     vi.mocked(ctx.getDailyLimitCount).mockResolvedValue({ used: 5, reasoningUsed: 2, date: '2026-08-25' });
-    vi.mocked(ctx.isAdmin).mockResolvedValue(false);
+    vi.mocked(ctx.readIsAdmin).mockResolvedValue(false);
 
     const out = await getAiQuotaLogic(ctx as never, 'u1', {}) as {
       used: number;
@@ -63,5 +63,12 @@ describe('getAiQuota.logic (AUDIT-part3 3)', () => {
     expect(out.limit).toBe(30);
     expect(out.reasoningUsed).toBe(2);
     expect(out.reasoningLimit).toBe(5);
+  });
+
+  // Дейлик 04.12 (подозрение 3). Мутация: читать роль через isAdmin (сбой = false) → красный.
+  it('сбой чтения роли — ошибка запроса, а не лимит обычного человека', async () => {
+    vi.mocked(ctx.getDailyLimitCount).mockResolvedValue({ used: 40, date: '2026-12-04' });
+    vi.mocked(ctx.readIsAdmin).mockRejectedValue(new Error('connection terminated'));
+    await expect(getAiQuotaLogic(ctx as never, 'admin', {})).rejects.toThrow();
   });
 });

@@ -170,10 +170,17 @@ async function getIndexingConsent(uid: string): Promise<{ granted: boolean; erro
   }
 }
 
+/** Дейлик 04.12 (подозрение 3): сбой чтения — исключение, не «не админ». Для показа
+ *  квоты: «не админ» при сбое давало админу лимит обычного человека, и клиент сам
+ *  запирал ему чат до перезагрузки. Ворота доступа — isAdmin (сбой = отказ). */
+async function readIsAdmin(uid: string, q: Queryable = pool): Promise<boolean> {
+  const { rows } = await q.query('SELECT role FROM public.users WHERE uid = $1', [uid]);
+  return rows[0]?.role === 'admin';
+}
+
 async function isAdmin(uid: string, q: Queryable = pool): Promise<boolean> {
   try {
-    const { rows } = await q.query('SELECT role FROM public.users WHERE uid = $1', [uid]);
-    return rows[0]?.role === 'admin';
+    return await readIsAdmin(uid, q);
   } catch (e) {
     console.error('[postgresAiContext] isAdmin error', safeErrorShape(e));
     return false;
@@ -572,6 +579,7 @@ export const postgresAiContext: AiContext = {
   resetDailyLimit,
   getUserDailyLimit,
   isAdmin,
+  readIsAdmin: (uid: string) => readIsAdmin(uid),
   checkAndIncrementBulkLimit,
   refundBulkLimit,
   checkAndIncrementLimit,

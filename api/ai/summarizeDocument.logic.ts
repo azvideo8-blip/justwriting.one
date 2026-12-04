@@ -1,6 +1,6 @@
 // functions/src/ai/summarizeDocument.logic.ts
 import { z } from 'zod';
-import { sanitizeAiInput, sanitizeAiResponse, splitFactsByModality, MAX_AI_CONTENT_LENGTH } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, splitFactsByModality, MAX_AI_CONTENT_LENGTH, providerAiError } from './pure';
 import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { chargeCall, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
@@ -174,11 +174,7 @@ export async function summarizeDocumentLogic(ctx: AiContext, uid: string, data: 
   } catch (e) {
     console.error('[AI summarize] generation failed:', safeErrorShape(e));
     await callRes.settle('failed');
-    const msg = String((e as { message?: string })?.message ?? e);
-    if (/spending cap|quota|RESOURCE_EXHAUSTED|exceeded/i.test(msg)) {
-      throw new AiError('resource-exhausted', 'AI service is temporarily unavailable (quota/spend limit). Try again later.');
-    }
-    throw new AiError('internal', 'AI summarization failed.');
+    throw providerAiError(e, 'AI summarization failed.');
   }
 
   callRes.markProduced(text.length);

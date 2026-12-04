@@ -29,6 +29,8 @@ export interface AiContext {
   getDailyLimitCount(uid: string): Promise<{ used: number; reasoningUsed?: number; date: string }>;
   getUserDailyLimit(uid: string): Promise<number>;
   isAdmin(uid: string): Promise<boolean>;
+  /** Как isAdmin, но сбой чтения — исключение (показ квоты, не ворота доступа). */
+  readIsAdmin(uid: string): Promise<boolean>;
   /** DY9-9: админ сбрасывает суточные счётчики чата и рассуждений человека (сегодня).
    *  DY10-1: со следом в admin_actions и почасовым бюджетом; 'budget' — бюджет исчерпан,
    *  'busy' — параллельный сброс того же админа. */

@@ -1,5 +1,5 @@
 // functions/src/ai/chatWithAI.logic.ts
-import { sanitizeAiInput, sanitizeAiResponse } from './pure';
+import { sanitizeAiInput, sanitizeAiResponse, providerAiError, classifyProviderFailure } from './pure';
 import { validateInternalCallRestrictions, getMaxTokens, estimateInputTokens, assertNoSystemPromptInjection, acquireChatReservation, answerCutNote } from '../../src/shared/ai/aiPolicy.js';
 import { generate } from './provider';
 import { buildChatSystemPrompt, assembleChatPromptParams, isLongNoteTurn, chatInputSchema, withReasoningLanguage, withEnglishNudge, type ReplyLanguage } from '../../src/shared/ai/buildChatPrompt.js';
@@ -125,11 +125,11 @@ export async function chatWithAILogic(ctx: AiContext, uid: string, data: unknown
       reasoningEffort: reasoning === true ? 'low' : undefined,
     });
   } catch (e) {
-    const { classifyProviderFailure } = await import('./pure');
-    const failure = classifyProviderFailure(e);
-    console.error(`[chatWithAI] AI request failed (${failure.reason}):`, safeErrorShape(e));
+    const { reason } = classifyProviderFailure(e);
+    const refusal = providerAiError(e, reason);
+    console.error(`[chatWithAI] AI request failed (${reason}):`, safeErrorShape(e));
     await callRes.settle('failed');
-    throw new AiError(failure.code, failure.reason);
+    throw refusal;
   }
 
   const isReasoningMode = reasoning === true;

@@ -11,7 +11,8 @@
  * сохраняется прежнему владельцу), но не дольше FLUSH_LIMIT_MS.
  */
 import { reportError } from '../../shared/errors/reportError';
-import { clearSignOutWipeMark, setSignOutWipeMark, signOutWipeMarkFresh } from './signOutWipeMark';
+import { useActivityLogStore } from '../../shared/activity/useActivityLogStore';
+import { clearSignOutWipeMark, setSignOutWipeMark } from './signOutWipeMark';
 
 const FLUSH_LIMIT_MS = 1500;
 const NOTICE_KEY = 'jw_account_change_notice';
@@ -45,10 +46,10 @@ export function setAccountReloadTarget(path: string | null): void {
 
 /** Выход со стиранием данных: черновик НЕ сохранять — он лёг бы обратно в
  *  только что очищенную базу. */
-export function skipFlushOnAccountReload(skip = true): void {
+export function skipFlushOnAccountReload(skip: boolean, uid: string | null | undefined): void {
   skipFlush = skip;
-  if (skip) setSignOutWipeMark();
-  else clearSignOutWipeMark();
+  if (skip) setSignOutWipeMark(uid);
+  else clearSignOutWipeMark(uid);
 }
 
 export type AccountChangeNotice = 'signed_out' | 'signed_out_wiped' | 'signed_out_key_kept' | 'wipe_failed' | 'account_deleted' | 'account_deleted_wipe_failed' | 'lost_session' | 'clock_skew';
@@ -80,13 +81,19 @@ export function takeAccountChangeNotice(): AccountChangeNotice | null {
 export async function reloadForAccountChange(): Promise<void> {
   if (pending) return;
   pending = true;
-  if (!skipFlush && !signOutWipeMarkFresh()) {
+  // Дейлик 04.12 Н-1: метку соседней вкладки здесь не читаем — она называет аккаунт,
+  // а единственный выгружающий (черновик) сверяет её сам в мутаторе по своему uid.
+  if (!skipFlush) {
     await Promise.race([
       Promise.allSettled([...flushers].map(f => f())),
       new Promise(r => setTimeout(r, FLUSH_LIMIT_MS)),
     ]);
   }
   const target = nextLocation;
+  // Аудит 03.12-3 Н-6: смена аккаунта в этой вкладке (обрыв сессии, вход в соседней,
+  // ссылка сброса пароля) — журнал активности прежнего не переезжает к следующему.
+  // После выгрузки очередей: их отказы ещё пишутся в журнал.
+  useActivityLogStore.getState().clearLog();
   if (typeof window !== 'undefined') {
     if (target) window.location.assign(target);
     else window.location.reload();

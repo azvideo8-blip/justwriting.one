@@ -58,9 +58,15 @@ export function tombstoneDialogue(d: AIDialogue, deletedAt: number): AIDialogue 
   };
 }
 
-/** Живое надгробие: отметка стоит и моложе TOMBSTONE_TTL_MS. */
+/**
+ * Живое надгробие: отметка стоит и моложе TOMBSTONE_TTL_MS.
+ * Аудит 03.12-3 Н-2: возраст — от более поздней из двух отметок. `deletedAt` ставят
+ * часы удалившего устройства (отстают — надгробие «протухало» сразу, и разговор
+ * воскресал), а `updatedAt` копии из облака — серверная отметка строки (0037).
+ * `updatedAt` в отпечаток не входит — повторных выгрузок это не вызывает.
+ */
 export function isTombstoned(d: AIDialogue, now = Date.now()): boolean {
-  return typeof d.deletedAt === 'number' && now - d.deletedAt <= TOMBSTONE_TTL_MS;
+  return typeof d.deletedAt === 'number' && now - Math.max(d.deletedAt, d.updatedAt ?? 0) <= TOMBSTONE_TTL_MS;
 }
 
 /** Репликам без id выдаёт детерминированный id; копии с id возвращает как есть. */

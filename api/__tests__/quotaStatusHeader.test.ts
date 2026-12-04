@@ -10,6 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 const ctx = vi.hoisted(() => ({
   getDailyLimitCount: vi.fn(),
   isAdmin: vi.fn(),
+  readIsAdmin: vi.fn(),
   getAiConsent: vi.fn(),
   getIndexingConsent: vi.fn(),
   checkAndIncrementLimit: vi.fn(),
@@ -90,9 +91,22 @@ beforeEach(() => {
   ctx.recordUsage.mockResolvedValue(undefined);
   ctx.tryReserveGlobalRequest.mockResolvedValue({ date: '2026-09-27', shardId: '0', allowance: 256 });
   ctx.isAdmin.mockResolvedValue(false);
+  ctx.readIsAdmin.mockResolvedValue(false);
 });
 
 describe('SA-2: X-AI-Quota-Status', () => {
+  // Дейлик 04.12 (подозрение 3): роль не прочиталась — у админа не «лимит обычного
+  // человека» (клиент сам запирал ему чат), а «квота неизвестна».
+  // Мутация: readIsAdmin → isAdmin (сбой = false) в dispatcher.ts → красный.
+  it('диспетчер: роль не прочиталась → unavailable, не лимит обычного человека', async () => {
+    ctx.getDailyLimitCount.mockResolvedValue({ used: 40, reasoningUsed: 0, date: '2026-12-04' });
+    ctx.readIsAdmin.mockRejectedValue(new Error('connection terminated unexpectedly'));
+    const res = new FakeRes();
+    await handle(new FakeReq({}) as unknown as IncomingMessage, res as unknown as ServerResponse);
+    expect(res.header('X-AI-Quota-Status')).toBe('unavailable');
+    expect(res.header('X-AI-Quota-Limit')).toBeUndefined();
+  });
+
   it('диспетчер: чтение лимита упало → ответ несёт unavailable', async () => {
     ctx.getDailyLimitCount.mockRejectedValue(new Error('connection terminated unexpectedly'));
     const res = new FakeRes();
@@ -122,6 +136,15 @@ describe('SA-2: X-AI-Quota-Status', () => {
     await handleChat(req as unknown as IncomingMessage, res as unknown as ServerResponse);
 
     expect(res.header('X-AI-Quota-Status')).toBe('unavailable');
+  });
+
+  it('стрима чата: роль не прочиталась → unavailable, не лимит обычного человека', async () => {
+    ctx.getDailyLimitCount.mockResolvedValue({ used: 40, reasoningUsed: 0, date: '2026-12-04' });
+    ctx.readIsAdmin.mockRejectedValue(new Error('connection terminated unexpectedly'));
+    const res = new FakeRes();
+    await handleChat(new FakeReq(postBody(), '/api/chat') as unknown as IncomingMessage, res as unknown as ServerResponse);
+    expect(res.header('X-AI-Quota-Status')).toBe('unavailable');
+    expect(res.header('X-AI-Quota-Limit')).toBeUndefined();
   });
 
   it('стрима чата: чтение удалось → заголовки чисел на месте', async () => {

@@ -114,6 +114,42 @@ export async function cloudVectorMatchesNote(decoded: AIDocumentEmbedding): Prom
   return (await sha256Hex(content)) === decoded.contentHash;
 }
 
+/**
+ * Аудит 03.12-3 Н-2: точная проверка строки-надгробия. `recreate` с базой, которой не
+ * бывает (-1), ничего не пишет и возвращает текущую строку (`conflict`) с признаком
+ * `deleted`. Нет ответа — «не знаем», копию не трогаем. Строка жива или её нет вовсе —
+ * тоже не трогаем: стирает только надгробие. Возвращает число убранных разговоров.
+ */
+export async function dropDialoguesErasedInCloud(
+  db: Awaited<ReturnType<typeof getLocalDb>>,
+  cloudKeys: ReadonlySet<string>,
+): Promise<number> {
+  const candidates = (await db.getAll('aiDialogues')).filter(d => !d.deletedAt && !cloudKeys.has(d.id)).map(d => d.id);
+  let dropped = 0;
+  for (let i = 0; i < candidates.length; i += 100) {
+    const chunk = candidates.slice(i, i + 100);
+    let res: Awaited<ReturnType<typeof DataProvider.syncPush>>;
+    try {
+      res = await DataProvider.syncPush(chunk.map(key => ({
+        table: 'local_store_records' as const, op: 'recreate' as const, store: 'aiDialogues', key, base_rev: -1, payload: {},
+      })));
+    } catch (e) {
+      reportError(e, { action: 'restoreAIData_dialogueTombstoneProbe' }, 'warning');
+      return dropped;
+    }
+    if (!Array.isArray(res) || res.length !== chunk.length) return dropped;
+    for (let j = 0; j < chunk.length; j++) {
+      if (res[j]?.status !== 'conflict' || res[j]?.row?.deleted !== true) continue;
+      const tx = db.transaction('aiDialogues', 'readwrite');
+      const cur = await tx.store.get(chunk[j]!);
+      if (cur && !cur.deletedAt) { await tx.store.delete(chunk[j]!); dropped++; }
+      await tx.done;
+    }
+  }
+  if (dropped > 0 && typeof window !== 'undefined') window.dispatchEvent(new Event('dialogue-updated'));
+  return dropped;
+}
+
 /** Контекст одного прохода догрузки: что уже есть локально и что нельзя принимать. */
 interface EmbeddingRunContext {
   db: Awaited<ReturnType<typeof getLocalDb>>;
@@ -595,6 +631,10 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     // видит отметки, вставшие уже после чтения записей, и курсор за ними перепрыгнул бы
     // записи, которых проход не видел. Повторное применение в следующем проходе безвредно.
     const applyDeletion = async (d: (typeof deletions)[number], countStamp = true): Promise<void> => {
+        // Разговоры журнал не ведёт (триггер 0053 их пропускает): удаление разговора —
+        // надгробие `deletedAt` в голове, оно приходит обычной строкой и побеждает при
+        // слиянии (S-58). Строку-надгробие (`deleted = true`) проверяет полный проход —
+        // dropDialoguesErasedInCloud (аудит 03.12-3 Н-2).
         if (d.store === 'aiDialogues' || !SUPPORTED_LOCAL_STORES.includes(d.store as SupportedLocalStoreName)
           || !(db.objectStoreNames as unknown as { contains(s: string): boolean }).contains(d.store)) {
           if (countStamp) appliedStamps.push(d.stamped_at);
@@ -920,6 +960,16 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
     } catch (e) {
       // Без счётчика — прежнее поведение: осиротевший head держит курсор.
       reportError(e, { action: 'restoreAIData_incompleteHolds', userId }, 'warning');
+    }
+
+    // Аудит 03.12-3 Н-2: разговор, стёртый в облаке строкой-надгробием (`deleted = true`:
+    // уборка надгробия через 90 дней, «Удалить все данные ИИ» старым клиентом), забор не
+    // видит — RLS такие строки прячет, журнал удалений разговоры не ведёт. Только на
+    // полном проходе: кандидат — живой здесь разговор, которого нет в списке облака;
+    // решает точный ответ сервера (`deleted = true`), а не отсутствие в списке.
+    if (sinceMs === undefined) {
+      const cloudDialogueKeys = new Set([...grouped.values()].filter(g => g.store === 'aiDialogues').map(g => g.baseKey));
+      result.localStoreRecords += await dropDialoguesErasedInCloud(db, cloudDialogueKeys);
     }
 
     // R35-2: отметка, вставшая в журнал между его чтением и чтением записей, иначе

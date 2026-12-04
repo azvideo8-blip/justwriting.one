@@ -7,6 +7,7 @@ import { clearDeviceKey } from '../../../core/crypto/keyVaultCache';
 import { reportError } from '../../../shared/errors/reportError';
 import { useEncryptionStore } from '../../../core/crypto/useEncryptionStore';
 import { resetDbInstance } from '../../../core/storage/localDb';
+import { getStoredSessionUid } from '../../../core/auth/storedSession';
 import { setAccountChangeNotice, setAccountReloadTarget, skipFlushOnAccountReload, takeAccountChangeNotice } from '../../../core/auth/accountReload';
 
 async function signUpWithEmail(email: string, password: string) {
@@ -89,7 +90,7 @@ async function signOut(opts?: { clearLocalData?: boolean; force?: boolean; isAcc
     // Н-4: метка «идёт выход со стиранием» — ДО стирания: соседние вкладки
     // узнают о выходе только после ответа сервера ниже, а их таймеры черновика
     // успели бы записать его в уже стёртую базу.
-    skipFlushOnAccountReload();
+    skipFlushOnAccountReload(true, currentUid);
 
     try {
       const { clearAllLocalStores, deleteLocalDatabase, wipeGuestAndAccountFromSharedDb } = await import('../../../core/storage/localDb');
@@ -192,7 +193,7 @@ async function signOut(opts?: { clearLocalData?: boolean; force?: boolean; isAcc
           : deviceKeyKept ? 'signed_out_key_kept' : 'signed_out',
   );
   setAccountReloadTarget('/login');
-  if (opts?.clearLocalData === true) skipFlushOnAccountReload();
+  if (opts?.clearLocalData === true) skipFlushOnAccountReload(true, currentUid);
   try {
     // Выход — только с этого устройства. Без scope supabase-js выходит ГЛОБАЛЬНО:
     // GoTrue удаляет refresh-токены всех сессий человека, и телефон, уснувший с
@@ -208,11 +209,17 @@ async function signOut(opts?: { clearLocalData?: boolean; force?: boolean; isAcc
       // удалить» было бы неправдой о необратимом действии — извещение «Аккаунт
       // удалён» остаётся, путь к /login тоже.
       reportError(e, { action: 'signOut_afterAccountDeletion' }, 'warning');
+    } else if (getStoredSessionUid() !== currentUid) {
+      // Дейлик 04.12 Н-3: supabase-js снимает локальную сессию и при сетевом отказе
+      // /logout (GoTrueClient._signOut), а выход со стиранием ещё и подметает её
+      // ключ. Сессии на устройстве нет — выход состоялся: «Не удалось выйти» было бы
+      // неправдой, а извещение о стирании должно дожить до страницы входа.
+      reportError(e, { action: 'signOut_serverUnreachable' }, 'warning');
     } else {
       // Выход не состоялся — и «Вы вышли» на следующей странице быть не должно.
       takeAccountChangeNotice();
       setAccountReloadTarget(null);
-      skipFlushOnAccountReload(false);
+      skipFlushOnAccountReload(false, currentUid);
       throw e;
     }
   }
