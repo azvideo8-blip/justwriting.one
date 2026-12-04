@@ -72,6 +72,16 @@ test.describe('MB-11: один тап, корзина и B4', () => {
     await expect
       .poll(async () => (await toasts(page)).join(' | '), { timeout: 15_000 })
       .toMatch(/перемещена в корзину/);
+    // MV-7: строка ушла под переходом списка, и он убрал за собой: на <html> нет
+    // атрибута перехода, ни у одной строки не осталось имени. Оставшиеся имена
+    // означали бы снимок каждой строки при любой смене темы.
+    await expect
+      .poll(() => page.evaluate(() => ({
+        attr: document.documentElement.hasAttribute('data-list-vt'),
+        named: [...document.querySelectorAll('.vt-row')]
+          .filter(el => getComputedStyle(el).getPropertyValue('view-transition-name') !== 'none').length,
+      })), { timeout: 5_000, message: 'переход списка не снял атрибут или имена строк' })
+      .toEqual({ attr: false, named: 0 });
     // Восстановление из корзины снято отдельной проверкой ниже (MR-10): в 0.9.38
     // до неё было не дойти — переход в корзину не кликался под ещё живым листом
     // действий.

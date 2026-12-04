@@ -610,6 +610,40 @@ textarea {
   }
 }
 
+/* MV-7: строка ушла из списка архива или корзины — соседи съезжаются (View
+   Transitions, `listTransition.ts`). Всё под атрибутом на <html>, который стоит
+   только на время перехода: имена у строк и снятое имя корня. Без атрибута корень
+   остаётся `root` — на нём держится кроссфейд смены темы (MO-1). Корень в этот
+   переход не снимается, поэтому остальная страница живая; слой перехода обрезан по
+   окну списка (`--vt-clip`) и не перехватывает касания. */
+html[data-list-vt] {
+  view-transition-name: none;
+}
+html[data-list-vt] .vt-row {
+  view-transition-name: var(--vtn, none);
+}
+html[data-list-vt]::view-transition {
+  clip-path: var(--vt-clip, none);
+  pointer-events: none;
+}
+html[data-list-vt]::view-transition-group(*) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease-out-strong);
+}
+/* Только «до» — строка уходит; только «после» — строка появилась (восстановление). */
+html[data-list-vt]::view-transition-old(*):only-child {
+  animation: vt-row-out 160ms var(--ease-out-strong) both;
+}
+html[data-list-vt]::view-transition-new(*):only-child {
+  animation: vt-row-in 220ms var(--ease-out-strong) both;
+}
+@keyframes vt-row-out {
+  to { opacity: 0; transform: translateX(-12px); }
+}
+@keyframes vt-row-in {
+  from { opacity: 0; }
+}
+
 /* MV-5: нижняя панель телефона. Равные колонки (`--n`), плашка активной вкладки —
    один слой шириной в колонку, который едет на `--i` колонок; видимая часть —
    `::before` фиксированной ширины по центру колонки. Слой абсолютный: в раскладку

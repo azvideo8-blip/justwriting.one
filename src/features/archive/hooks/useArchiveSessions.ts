@@ -14,6 +14,7 @@ import { useEncryptionStore } from '../../../core/crypto/useEncryptionStore';
 import { logger } from '../../../shared/errors/logger';
 import { useToast } from '../../../shared/components/Toast';
 import { rebuildWordCloud } from './useArchiveWordCloud';
+import { withListTransition } from '../utils/listTransition';
 import { reportMutationResult } from '../../../shared/mutationResult';
 import { loadState, type LoadState } from '../../../shared/loadState';
 
@@ -128,8 +129,11 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     try {
       const now = Date.now();
       const res = await withBusyNotice(trashArchiveSession(s, userId));
-      setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: now } : x));
-      if (previewSession?.id === s.id) setPreviewSession(null);
+      // MV-7: строка уходит, соседи съезжаются; превью закрывается тем же коммитом.
+      withListTransition(() => {
+        setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: now } : x));
+        if (previewSession?.id === s.id) setPreviewSession(null);
+      });
       if (res.cloudSynced) {
         showToast(t('archive_trash_moved'), 'success');
       } else {
@@ -147,8 +151,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       // Локальная копия восстановлена; облако не ответило — задача в очереди, и это
       // предупреждение, а не «восстановлено» (как у корзины выше).
       const res = await withBusyNotice(restoreArchiveSession(s, userId));
-      setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: undefined } : x));
-      if (previewSession?.id === s.id) setPreviewSession(null);
+      withListTransition(() => {
+        setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: undefined } : x));
+        if (previewSession?.id === s.id) setPreviewSession(null);
+      });
       if (res.cloudSynced) showToast(t('archive_trash_restored'), 'success');
       else showToast(t('archive_trash_restored_local_only'), 'warning');
       void rebuildWordCloud(userId).catch(() => { /* non-critical */ });
@@ -163,7 +169,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       const res = await withBusyNotice(deleteArchiveSession(s, userId));
       if (res.reason === 'restored') {
         // Дейлик 29.11 (Н-1): заметку тем временем восстановили — она жива, уходит из корзины.
-        setSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x)));
+        withListTransition(() => setSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x))));
         showToast(t('archive_delete_restored_meanwhile'), 'info');
         return;
       }
@@ -179,8 +185,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         showToast(t('delete_not_applied_uploading'), 'warning');
         return;
       }
-      setSessions(prev => prev.filter(x => x.id !== s.id));
-      if (previewSession?.id === s.id) setPreviewSession(null);
+      withListTransition(() => {
+        setSessions(prev => prev.filter(x => x.id !== s.id));
+        if (previewSession?.id === s.id) setPreviewSession(null);
+      });
       if (res.cloudSynced && res.derivativesOk !== false) {
         showToast(t('session_deleted'), 'success');
       } else if (!res.cloudSynced) {
