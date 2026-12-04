@@ -29,7 +29,7 @@ function stubViewTransition() {
   const impl = vi.fn((callback: () => void) => {
     callback();
     after.push(Array.from(document.documentElement.classList));
-    return { finished: Promise.resolve() };
+    return { finished: Promise.resolve(), ready: Promise.resolve() };
   });
   Object.defineProperty(document, 'startViewTransition', {
     configurable: true,
@@ -75,6 +75,33 @@ describe('MO-1 — смена темы: один кроссфейд вместо
     clickSwitcher();
 
     expect(impl).toHaveBeenCalledTimes(1);
+  });
+
+  // Мутация: убрать `.ready.catch` в ThemeProvider → красный (оборванный переход
+  // давал unhandledrejection, а он уходит в журнал ошибок).
+  it('оборванный переход (ready отклонён) не даёт необработанного отказа', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => { unhandled.push(e); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const skipped = new Error('Transition was skipped');
+      skipped.name = 'AbortError';
+      Object.defineProperty(document, 'startViewTransition', {
+        configurable: true,
+        writable: true,
+        value: vi.fn((callback: () => void) => {
+          callback();
+          return { finished: Promise.resolve(), ready: Promise.reject(skipped) };
+        }),
+      });
+      renderSwitcher();
+      clickSwitcher();
+      await new Promise(r => setTimeout(r, 0));
+      await new Promise(r => setTimeout(r, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 
   it('внутри колбэка DOM уже полностью в новой теме', () => {

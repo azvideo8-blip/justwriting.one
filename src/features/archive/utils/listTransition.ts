@@ -51,6 +51,9 @@ export function withListTransition(commit: () => void): void {
   if (clip) root.style.setProperty(CLIP, clip); else root.style.removeProperty(CLIP);
   const transition = document.startViewTransition(() => flushSync(commit));
   running = transition;
+  // Пропущенный переход (оборван следующим удалением, вкладка скрыта) отклоняет
+  // `ready`. Без слушателя это unhandledrejection → журнал ошибок на успешном действии.
+  transition.ready.catch(() => {});
   // Снять и при успехе, и при отказе: оставшийся атрибут держал бы имена у строк,
   // и следующая смена темы снимала бы каждую строку отдельно.
   const release = () => {

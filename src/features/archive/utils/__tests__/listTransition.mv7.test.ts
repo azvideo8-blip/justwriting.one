@@ -6,7 +6,9 @@ import { vtRowStyle, withListTransition } from '../listTransition';
 //  (1) убрать проверку «уменьшить движение» → переход стартует при reduce → второй красный;
 //  (2) снимать атрибут только в `then` (без обработчика отказа) → четвёртый красный;
 //  (3) убрать `running !== transition` в release → пятый красный: оборванный переход
-//      снял бы атрибут у нового, и его строки остались бы без имён.
+//      снял бы атрибут у нового, и его строки остались бы без имён;
+//  (4) убрать `transition.ready.catch` → седьмой красный: пропущенный переход давал
+//      unhandledrejection, а он уходит в журнал ошибок (`reportError.ts`).
 type Doc = { startViewTransition?: unknown };
 const root = document.documentElement;
 let reduce = false;
@@ -15,7 +17,7 @@ function fakeTransition() {
   let resolve!: () => void;
   let reject!: (e: unknown) => void;
   const finished = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-  return { finished, skipTransition: vi.fn(), resolve, reject };
+  return { finished, ready: Promise.resolve() as Promise<void>, skipTransition: vi.fn(), resolve, reject };
 }
 const settle = () => new Promise(r => setTimeout(r, 0));
 
@@ -90,6 +92,26 @@ describe('MV-7: переход списка', () => {
     second.resolve();
     await settle();
     expect(root.hasAttribute('data-list-vt')).toBe(false);
+  });
+
+  it('пропущенный переход (ready отклонён) не даёт необработанного отказа', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => { unhandled.push(e); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const tr = fakeTransition();
+      const skipped = new Error('Transition was skipped');
+      skipped.name = 'AbortError';
+      tr.ready = Promise.reject(skipped);
+      (document as Doc).startViewTransition = vi.fn((update: () => void) => { update(); return tr; });
+      withListTransition(vi.fn());
+      tr.resolve();
+      await settle();
+      await settle();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 
   it('имя строки — валидный идентификатор CSS при любом id', () => {

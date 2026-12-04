@@ -117,9 +117,11 @@ export function ThemeProvider({ children, guestFollowsSystem = false }: {
     }
     // Снимок «до» берётся на входе в startViewTransition, поэтому setState
     // обязан синхронно перекоммитить всё дерево до возврата из колбэка.
+    // Две быстрые смены темы обрывают первый переход: его `ready` отклоняется, и без
+    // слушателя это unhandledrejection (как у перехода списка, MV-7).
     document.startViewTransition(() => {
       flushSync(() => setThemeId(id));
-    });
+    }).ready.catch(() => {});
   }, [setThemeId]);
 
   const contextValue = useMemo(() => ({
