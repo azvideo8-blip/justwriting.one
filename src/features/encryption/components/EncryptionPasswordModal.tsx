@@ -32,6 +32,19 @@ import { saveDeviceKey, clearDeviceKey } from '../../../core/crypto/keyVaultCach
 import { setRememberDevice } from '../../../core/crypto/useEncryptionStore';
 import type { EncryptionModalMode } from '../hooks/useEncryptionSetup';
 
+// MV-4a: неверный пароль — поле коротко качается. WAAPI, а не класс: срабатывает
+// на каждый отказ без трюков с `key`. Качается поле, а не окно (на телефоне под
+// ним клавиатура). При «уменьшить движение» — не качается вовсе: текст ошибки
+// (`role="alert"`) остаётся главным сообщением и без того.
+function shakeField(el: HTMLElement | null): void {
+  if (!el || typeof el.animate !== 'function') return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate(
+    { transform: ['translateX(0)', 'translateX(-7px)', 'translateX(6px)', 'translateX(-4px)', 'translateX(2px)', 'translateX(0)'] },
+    { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+  );
+}
+
 interface EncryptionPasswordModalProps {
   mode: EncryptionModalMode;
   userId: string;
@@ -70,6 +83,7 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
   const [createdRecoveryCode, setCreatedRecoveryCode] = useState<string | null>(null);
 
   const passwordRef = useRef<HTMLInputElement>(null);
+  const passwordWrapRef = useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (mode === 'unlock') {
@@ -198,6 +212,8 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
       if (err instanceof WrongPasswordError) {
         setUnlockFailed(true);
         setError(isAutoCreated ? t('enc_unlock_wrong_password_hint') : t('unlock_wrong_password'));
+        // Только на неверный пароль: пустое поле и сетевой сбой поле не качают.
+        shakeField(passwordWrapRef.current);
       } else {
         reportError(err, { action: 'unlockVault', userId });
         setError(t('unlock_cloud_unreachable'));
@@ -416,26 +432,28 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
               />
             )}
 
-            <Input
-              ref={passwordRef}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                isRecovering
-                  ? t('enc_recovery_new_password')
-                  : isUnlock
-                  ? (isAutoCreated
-                      ? (unlockFailed ? t('enc_previous_or_current_password_placeholder') : t('enc_account_password_placeholder'))
-                      : '••••••••')
-                  : t('enc_new_password_placeholder')
-              }
-              aria-label={isUnlock && !isRecovering ? t('unlock_title') : t('enc_new_password_placeholder')}
-              className={FIELD}
-              required
-              autoFocus={(!isRecovering && isUnlock) || isSetup}
-              minLength={isUnlock && !isRecovering ? undefined : MIN_PASSWORD_LENGTH}
-            />
+            <div ref={passwordWrapRef} data-testid="vault-password-field">
+              <Input
+                ref={passwordRef}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  isRecovering
+                    ? t('enc_recovery_new_password')
+                    : isUnlock
+                    ? (isAutoCreated
+                        ? (unlockFailed ? t('enc_previous_or_current_password_placeholder') : t('enc_account_password_placeholder'))
+                        : '••••••••')
+                    : t('enc_new_password_placeholder')
+                }
+                aria-label={isUnlock && !isRecovering ? t('unlock_title') : t('enc_new_password_placeholder')}
+                className={FIELD}
+                required
+                autoFocus={(!isRecovering && isUnlock) || isSetup}
+                minLength={isUnlock && !isRecovering ? undefined : MIN_PASSWORD_LENGTH}
+              />
+            </div>
 
             {(isRecovering || !isUnlock) && (
               <Input
