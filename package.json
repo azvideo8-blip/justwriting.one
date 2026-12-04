@@ -87,7 +87,7 @@
     "vitest": "^4.1.0"
   },
   "overrides": {
-    "dompurify": "^3.4.13",
+    "dompurify": "^3.5.1",
     "minimatch": "^10.2.3"
   }
 }
