@@ -15,6 +15,7 @@ import { isPoisonSyncError, isRevivableOnUnlock, classifySyncError } from '../sy
 import { isVaultLocked } from '../crypto/cryptoHelpers';
 import { syncStreakFreezesWithCloud } from '../utils/streakFreeze';
 import { announceQueueChange, addToSyncQueue } from './syncQueueOps';
+import { emitDomainEvent } from '../events/domainEvents';
 import pLimit from 'p-limit';
 
 const _syncInProgress = new Map<string, boolean>();
@@ -108,6 +109,17 @@ export interface SyncAllResult {
   /** Задачи, оставшиеся ждать в очереди (из `failed` — те, что встали в очередь). */
   queued?: number;
   skippedReason?: SyncPendingResult['skippedReason'];
+}
+
+/**
+ * MV-6a: забор что-то применил — открытый архив перечитывает список (тихо) и
+ * подсвечивает пришедшее. В событии только uuid — ни заголовков, ни текста.
+ */
+function announceNotesPulled(userId: string, res: PullNotesResult): PullNotesResult {
+  if (!res.locked && res.downloaded + res.reconciled > 0) {
+    emitDomainEvent({ type: 'sync.notesPulled', userId, ids: res.appliedIds });
+  }
+  return res;
 }
 
 export const SyncService = {
@@ -494,12 +506,13 @@ export const SyncService = {
     opts?: { getActiveDocumentId?: () => string | null },
   ): Promise<PullNotesResult> {
     if (_revUnavailableSessions.has(userId) || !(await syncPullByRevEnabled(userId))) {
-      return SyncService.pullNotesOldPath(userId);
+      return announceNotesPulled(userId, await SyncService.pullNotesOldPath(userId));
     }
     try {
       const res = await CloudSyncService.pullNotesByRev(userId, opts);
       if (!res.locked) {
         if (res.downloaded + res.reconciled > 0) announceQueueChange();
+        announceNotesPulled(userId, res); // намеренно: возвращает тот же res — его поля читают вызывающие pullNotes
         await syncStreakFreezesWithCloud(userId).catch(e =>
           reportError(e, { action: 'syncStreakFreezes_pullNotes', userId })
         );
@@ -515,7 +528,7 @@ export const SyncService = {
         await clearSyncRevCursor(userId).catch(cursorErr =>
           reportError(cursorErr, { action: 'pullNotes_rev_unavailable_cursor', userId }, 'warning'),
         );
-        return SyncService.pullNotesOldPath(userId);
+        return announceNotesPulled(userId, await SyncService.pullNotesOldPath(userId));
       }
       throw e;
     }

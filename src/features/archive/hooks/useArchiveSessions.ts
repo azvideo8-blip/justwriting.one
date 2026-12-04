@@ -11,6 +11,7 @@ import {
   pruneExpiredTrash,
 } from '../services/archiveCrud';
 import { useEncryptionStore } from '../../../core/crypto/useEncryptionStore';
+import { onDomainEvent } from '../../../core/events/domainEvents';
 import { logger } from '../../../shared/errors/logger';
 import { useToast } from '../../../shared/components/Toast';
 import { rebuildWordCloud } from './useArchiveWordCloud';
@@ -87,6 +88,35 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async data fetching when user/credentials change
     void fetchSessions();
   }, [fetchSessions, readKey]);
+
+  // MV-6a: последний закоммиченный список и итог чтения — для тихого перечитывания.
+  const latestRef = useRef({ sessions, read });
+  useEffect(() => { latestRef.current = { sessions, read }; });
+
+  // MV-6a: забор применил заметки с другого устройства — список перечитывается
+  // тихо: без «читаем» и без скелета. Сбой чтения или облако не ответило —
+  // прежний список на месте: сбой ≠ «пусто», а без облака из списка пропали бы
+  // облачные заметки. Список успел поменяться за время чтения (своё действие,
+  // догрузка текста) — свежий снимок поверх не кладём: его перечитает следующий
+  // забор, а своё действие не откатится старым снимком.
+  useEffect(() => onDomainEvent(e => {
+    if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
+    const before = latestRef.current;
+    if (before.read.status !== 'done') return;
+    const wasPartial = before.read.cloudFailed;
+    void (async () => {
+      try {
+        const result = await loadAllSessions(userId, user, { withContent: true });
+        if (!mountedRef.current || result.cloudLoadFailed) return;
+        if (latestRef.current.sessions !== before.sessions) return;
+        const fresh = result.sessions as ArchiveSession[];
+        setSessions(prev => (prev === before.sessions ? fresh : prev));
+        if (wasPartial) setRead({ status: 'done', cloudFailed: false });
+      } catch (err) {
+        logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
+      }
+    })();
+  }), [userId, user]);
 
   useEffect(() => {
     if (isVaultUnlocked && !prevVaultUnlockedRef.current) {

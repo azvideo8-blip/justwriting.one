@@ -91,6 +91,12 @@ export interface PullNotesResult {
   paused?: boolean;
   documentsRev: number;
   versionsRev: number;
+  /**
+   * MV-6a: uuid строк, реально применённых локально этим забором (скачанные и
+   * сведённые). Пропущенные — нет: своя правка, вернувшаяся с сервера, не «пришла».
+   * Только идентификаторы — ни заголовков, ни текста. Старый путь не заполняет.
+   */
+  appliedIds?: string[];
 }
 const _activePullPromises = new Map<string, Promise<PullNotesResult>>();
 const PULL_PAGE_SIZE = 1000;
@@ -771,6 +777,7 @@ export const CloudSyncService = {
       let skipped = 0;
       let corrupted = 0;
       let paused = false;
+      const appliedIds: string[] = [];
 
       // uuid, чья строка уже обработана этим забором (документы или версии).
       const handled = new Set<string>();
@@ -818,7 +825,7 @@ export const CloudSyncService = {
           const res = await reconcileOneLinked(userId, linkedLocal, cloudDoc, opts);
           if (res.outcome === 'failed') throw new Error('PULL_APPLY_FAILED: ' + uuid);
           if (res.outcome === 'busy') throw new PullPaused(uuid);
-          if (res.outcome === 'reconciled') reconciled++;
+          if (res.outcome === 'reconciled') { reconciled++; appliedIds.push(uuid); }
           else skipped++;
           corrupted += res.corrupted;
         } else if (localUuidSet.has(uuid)) {
@@ -830,6 +837,7 @@ export const CloudSyncService = {
           try {
             corrupted += (await withRateLimitRetry(() => downloadLimit(() => CloudSyncService.addLocalCopy(userId, uuid, cloudDoc)))).skippedVersions;
             downloaded++;
+            appliedIds.push(uuid);
           } catch (e) {
             if (!isPendingRemoval(e)) throw e;
             skipped++;
@@ -956,6 +964,7 @@ export const CloudSyncService = {
                   } else {
                     if (!downloadedOk.has(item.uuid)) throw new Error('PULL_DOWNLOAD_MISSING: ' + item.uuid);
                     downloaded++;
+                    appliedIds.push(item.uuid);
                     handled.add(item.uuid);
                     deferred.delete(item.uuid);
                   }
@@ -1072,7 +1081,7 @@ export const CloudSyncService = {
         );
       }
 
-      return { downloaded, reconciled, skipped, corrupted, failed: 0, documentsRev, versionsRev, deferred: deferred.size, ...(paused ? { paused } : {}) };
+      return { downloaded, reconciled, skipped, corrupted, failed: 0, documentsRev, versionsRev, deferred: deferred.size, appliedIds, ...(paused ? { paused } : {}) };
     };
 
     const promise = withSyncRevPullLock(userId, run);
