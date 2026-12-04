@@ -1,12 +1,12 @@
 import { memo, useRef, useState } from 'react';
 import { format, Locale } from 'date-fns';
 import { Trash2, RotateCcw, Clock, MoreHorizontal } from 'lucide-react';
-import { motion } from 'motion/react';
 import { ArchiveSession } from '../types';
 import { Button } from '../../../shared/components/Button';
 import { IconButton } from '../../../shared/components/IconButton';
 import { ModalShell, SheetTitle } from '../../../shared/components/ModalShell';
 import { cn } from '../../../core/utils/utils';
+import { vtRowStyle } from '../utils/listTransition';
 
 const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000;
 
@@ -89,7 +89,8 @@ function MobileTrashRow({
 
   return (
     <div
-      className="flex items-center gap-3 h-16 px-3 border-b border-border-subtle last:border-b-0"
+      className="vt-row flex items-center gap-3 h-16 px-3 border-b border-border-subtle last:border-b-0"
+      style={vtRowStyle(session.id)}
       onTouchStart={startPress}
       onTouchMove={cancelPress}
       onTouchEnd={cancelPress}
@@ -194,11 +195,12 @@ export const ArchiveTrashView = memo(function ArchiveTrashView({
             : '';
 
           return (
-            <motion.div
+            // MV-7: своего появления у строки больше нет — уход и съезд соседей ведёт
+            // переход списка (`listTransition`), двойной анимации не нужно.
+            <div
               key={session.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="group p-4 rounded-xl bg-surface-card/40 border border-border-subtle hover:border-border-subtle/80 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={vtRowStyle(session.id)}
+              className="vt-row group p-4 rounded-xl bg-surface-card/40 border border-border-subtle hover:border-border-subtle/80 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div
                 className="flex-1 min-w-0 cursor-pointer"
@@ -257,7 +259,7 @@ export const ArchiveTrashView = memo(function ArchiveTrashView({
                   <span>{t('archive_trash_delete_forever')}</span>
                 </Button>
               </div>
-            </motion.div>
+            </div>
           );
         })}
       </div>

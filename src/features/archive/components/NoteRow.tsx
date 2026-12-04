@@ -20,6 +20,9 @@ import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';
 import { Button } from '../../../shared/components/Button';
 import { IconButton } from '../../../shared/components/IconButton';
 import { Input } from '../../../shared/components/Input';
+import { useVaultReveal } from '../hooks/useVaultReveal';
+import { vtRowStyle } from '../utils/listTransition';
+import { PulledGlow, PulledWord } from './PulledMark';
 
 interface NoteRowProps {
   session: ArchiveSession;
@@ -46,6 +49,7 @@ interface NoteRowProps {
 function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStorageChange, onTitleChange, onDateChange, onLabelChange, userId, labels, allTags, searchQuery, aiProcessed, aiLoading, onAIClick, aiExclusionLoading, onAIExclusionClick }: NoteRowProps) {
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+  const titleRevealRef = useVaultReveal<HTMLSpanElement>(!!session._locked);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(session.title || '');
   const [editingDateTime, setEditingDateTime] = useState(false);
@@ -183,12 +187,13 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
       // обоих устройствах. 2026-09-30 владелец вернул её на десктопе («точку не
       // видно краем глаза»), MC-7 оставил на телефоне только подкраску. Имя метки
       // остаётся: полоса — цвет, слово — смысл.
-      className={cn("grid items-start gap-3 px-3 py-4 pr-3 rounded-xl hover:bg-text-main/[0.025] transition-colors group border border-transparent hover:border-border-subtle grid-cols-[auto_1fr_auto]", "border-l-2", !label && "border-l-transparent", isMobile && "press min-h-[60px] active:bg-text-main/[0.04]")}
+      className={cn("grid items-start gap-3 px-3 py-4 pr-3 rounded-xl hover:bg-text-main/[0.025] transition-colors group border border-transparent hover:border-border-subtle grid-cols-[auto_1fr_auto]", "vt-row relative border-l-2", !label && "border-l-transparent", isMobile && "press min-h-[60px] active:bg-text-main/[0.04]")}
       style={label ? {
+        ...vtRowStyle(session.id),
         borderLeftColor: label.color,
         background: `color-mix(in srgb, ${label.color} 4%, transparent)`,
         boxShadow: `inset 3px 0 8px color-mix(in srgb, ${label.color} 15%, transparent)`,
-      } : undefined}
+      } : vtRowStyle(session.id)}
       onClick={isMobile ? handleRowTap : undefined}
       onTouchStart={isMobile ? handleTouchStart : undefined}
       onTouchMove={isMobile ? handleTouchMove : undefined}
@@ -199,6 +204,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
         setMenuAnchor({ kind: 'point', x: e.clientX, y: e.clientY });
       }}
     >
+      <PulledGlow id={session.id} />
       <div className="shrink-0 relative">
         <div
           className="cursor-pointer"
@@ -346,7 +352,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                 <span className="truncate">{t('archive_decryption_error')}</span>
               </span>
             ) : (
-              <span className="truncate">
+              <span ref={titleRevealRef} className="truncate">
                 {(() => {
                   const isCloudOnly = !session._isLocal && session._hasCloudCopy;
                   const displayTitle = (isMobile ? mobileSplit.title : deriveNoteTitle(session.title, session.content)) || (isCloudOnly ? t('archive_cloud_only_note') : t('session_untitled'));
@@ -354,6 +360,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
                 })()}
               </span>
             )}
+            <PulledWord id={session.id} t={t} />
           </div>
         )}
         {/* MF-16: на телефоне у заметки без названия превью идёт после выведенного

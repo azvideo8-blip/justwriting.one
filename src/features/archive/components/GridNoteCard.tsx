@@ -1,5 +1,5 @@
 import React, { useState, useRef, memo } from 'react';
-import { motion } from 'motion/react';
+import { motion, type MotionStyle } from 'motion/react';
 import { formatDistanceToNow } from 'date-fns';
 import { Lock, AlertCircle, MoreHorizontal } from 'lucide-react';
 import { ArchiveSession } from '../types';
@@ -21,6 +21,9 @@ import { splitNoteTitle } from './noteTitle';
 import { cn } from '../../../core/utils/utils';
 import { StorageStateIcons } from './StorageStateIcons';
 import { MobileNoteActionsSheet } from '../../../app/components/MobileNoteActionsSheet';
+import { useVaultReveal } from '../hooks/useVaultReveal';
+import { vtRowStyle } from '../utils/listTransition';
+import { PulledGlow, PulledWord } from './PulledMark';
 
 interface GridNoteCardProps {
   session: ArchiveSession;
@@ -66,6 +69,8 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
   const { prompt } = useConfirmDialog();
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
+  // MV-4b: одна карточка рисует один из двух заголовков (телефон или десктоп).
+  const titleRevealRef = useVaultReveal<HTMLHeadingElement>(!!session._locked);
   const [tagInputOpen, setTagInputOpen] = useState(false);
   // Владелец 28.11: на телефоне — лист, а не крошечное поле в карточке (iPhone приближал экран).
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
@@ -147,21 +152,23 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
           // только тонировка, а `DESIGN.md:260,331` обещает полосу на обоих устройствах.
           // U-21 (решение владельца 2026-10-18): отступ карточки на телефоне — как на
           // десктопе, `p-5` (был `p-4`).
-          "flex h-full min-h-11 cursor-pointer flex-col gap-2 rounded-2xl border border-border-subtle border-l-2 bg-surface-card p-5 active:bg-text-main/[0.04]",
+          "vt-row relative flex h-full min-h-11 cursor-pointer flex-col gap-2 rounded-2xl border border-border-subtle border-l-2 bg-surface-card p-5 active:bg-text-main/[0.04]",
           !label && "border-l-transparent",
         )}
         style={label
           ? {
+            ...vtRowStyle(session.id),
             borderLeftColor: label.color,
             background: `color-mix(in srgb, ${label.color} 4%, var(--surface-card))`,
             boxShadow: `inset 3px 0 8px color-mix(in srgb, ${label.color} 15%, transparent)`,
           }
-          : undefined}
+          : vtRowStyle(session.id)}
         onClick={handleCardTap}
         onTouchStart={startLongPress}
         onTouchMove={cancelLongPress}
         onTouchEnd={cancelLongPress}
       >
+        <PulledGlow id={session.id} />
         {/* U-21 (решение владельца 2026-10-18): строка даты — как у десктопной карточки,
             13 px и /60. Относительного времени («N назад») нет: и юнитный, и браузерный
             храповики MP-2 считают его в карточке на телефоне регрессией
@@ -185,10 +192,11 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
           <div className="flex min-w-0 items-center gap-2">
             {split.title ? (
               /* U-21: название карточки на телефоне — 17 px, как на десктопе (было 15 px). */
-              <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-snug text-text-main">
+              <h2 ref={titleRevealRef} className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-snug text-text-main">
                 {highlightText(split.title, searchQuery)}
               </h2>
             ) : <span className="flex-1" />}
+            <PulledWord id={session.id} t={t} />
             <StorageStateIcons
               cloud={!!session._hasCloudCopy}
               device={!!session._isLocal}
@@ -273,11 +281,12 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
       whileHover={{ y: -3, scale: 1.01 }}
       whileTap={{ scale: 0.98 }}
       transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-      className="cursor-pointer rounded-2xl p-5 bg-surface-card border border-border-subtle border-l-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-main/30
+      className="vt-row relative cursor-pointer rounded-2xl p-5 bg-surface-card border border-border-subtle border-l-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-main/30
                  hover:border-text-main/20 hover:bg-text-main/[0.07] hover:shadow-lg transition-colors
                  flex flex-col gap-3 group"
-      {...(label ? { style: { borderLeftColor: label.color, background: `color-mix(in srgb, ${label.color} 4%, var(--surface-card))`, boxShadow: `inset 3px 0 8px color-mix(in srgb, ${label.color} 15%, transparent)` } } : {})}
+      style={label ? { ...vtRowStyle(session.id), borderLeftColor: label.color, background: `color-mix(in srgb, ${label.color} 4%, var(--surface-card))`, boxShadow: `inset 3px 0 8px color-mix(in srgb, ${label.color} 15%, transparent)` } as MotionStyle : vtRowStyle(session.id) as MotionStyle}
     >
+      <PulledGlow id={session.id} />
       <div className="text-[13px] font-medium text-text-main/60 tabular-nums">
         {formattedDate}
         <span className="text-text-main/60 ml-1.5">{relativeDate}</span>
@@ -294,10 +303,11 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
           <span className="truncate">{t('archive_decryption_error')}</span>
         </h4>
       ) : session.title ? (
-        <h4 className="text-[17px] font-semibold text-text-main leading-snug">
+        <h4 ref={titleRevealRef} className="text-[17px] font-semibold text-text-main leading-snug">
           {highlightText(session.title, searchQuery)}
         </h4>
       ) : null}
+      <PulledWord id={session.id} t={t} />
 
       <div className="relative">
         <p className="text-[14px] leading-relaxed text-text-main/60 line-clamp-4 whitespace-pre-wrap">

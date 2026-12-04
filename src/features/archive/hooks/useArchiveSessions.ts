@@ -11,9 +11,13 @@ import {
   pruneExpiredTrash,
 } from '../services/archiveCrud';
 import { useEncryptionStore } from '../../../core/crypto/useEncryptionStore';
+import { onDomainEvent } from '../../../core/events/domainEvents';
+import { getActiveEditorDocumentId } from '../../../core/sync/activeEditor';
+import { markPulled, pickPulledRows } from './usePulledMarks';
 import { logger } from '../../../shared/errors/logger';
 import { useToast } from '../../../shared/components/Toast';
 import { rebuildWordCloud } from './useArchiveWordCloud';
+import { withListTransition } from '../utils/listTransition';
 import { reportMutationResult } from '../../../shared/mutationResult';
 import { loadState, type LoadState } from '../../../shared/loadState';
 
@@ -37,6 +41,32 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   const prevVaultUnlockedRef = useRef(isVaultUnlocked);
   const { showToast } = useToast();
 
+  // Безымянные облачные заметки (не больше 10) — догрузить текст для превью и
+  // выведенного заголовка. Зовут и полное, и тихое чтение (MV-6a): без этого тихое
+  // перечитывание после забора возвращало им «только в облаке».
+  const hydrateUntitledCloud = useCallback((list: ArchiveSession[]) => {
+    if (!user) return;
+    const untitledCloudNotes = list.filter(s =>
+      !s._isLocal && s._contentNotLoaded && !s.title?.trim() && !s._locked && !s._decryptionError
+    ).slice(0, 10);
+    if (untitledCloudNotes.length === 0) return;
+    void (async () => {
+      for (const item of untitledCloudNotes) {
+        if (!mountedRef.current) break;
+        try {
+          const flags = await loadSessionContent(user.uid, item.id);
+          if (!mountedRef.current) break;
+          if (flags._locked) {
+            flags._contentNotLoaded = true;
+          }
+          setSessions(prev => prev.map(s => s.id === item.id ? { ...s, ...flags } : s));
+        } catch {
+          // Non-critical background preview hydration
+        }
+      }
+    })();
+  }, [user]);
+
   const fetchSessions = useCallback(async () => {
     setRead(prev => (prev.status === 'loading' ? prev : { status: 'loading' }));
 
@@ -48,34 +78,13 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       setSessions(remainingSessions);
       setRead({ status: 'done', cloudFailed: result.cloudLoadFailed });
 
-      if (user) {
-        const untitledCloudNotes = remainingSessions.filter(s =>
-          !s._isLocal && s._contentNotLoaded && !s.title?.trim() && !s._locked && !s._decryptionError
-        ).slice(0, 10);
-        if (untitledCloudNotes.length > 0) {
-          void (async () => {
-            for (const item of untitledCloudNotes) {
-              if (!mountedRef.current) break;
-              try {
-                const flags = await loadSessionContent(user.uid, item.id);
-                if (!mountedRef.current) break;
-                if (flags._locked) {
-                  flags._contentNotLoaded = true;
-                }
-                setSessions(prev => prev.map(s => s.id === item.id ? { ...s, ...flags } : s));
-              } catch {
-                // Non-critical background preview hydration
-              }
-            }
-          })();
-        }
-      }
+      hydrateUntitledCloud(remainingSessions);
     } catch (err) {
       if (!mountedRef.current) return;
       logger.error('archive', 'Archive load error', { error: String(err) });
       setRead({ status: 'error' });
     }
-  }, [userId, user]);
+  }, [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -86,6 +95,38 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async data fetching when user/credentials change
     void fetchSessions();
   }, [fetchSessions, readKey]);
+
+  // MV-6a: последний закоммиченный список и итог чтения — для тихого перечитывания.
+  const latestRef = useRef({ sessions, read, previewSession });
+  useEffect(() => { latestRef.current = { sessions, read, previewSession }; });
+
+  // MV-6a: забор применил заметки с другого устройства — список перечитывается
+  // тихо: без «читаем» и без скелета. Сбой чтения или облако не ответило —
+  // прежний список на месте: сбой ≠ «пусто», а без облака из списка пропали бы
+  // облачные заметки. Список успел поменяться за время чтения (своё действие,
+  // догрузка текста) — свежий снимок поверх не кладём: его перечитает следующий
+  // забор, а своё действие не откатится старым снимком.
+  useEffect(() => onDomainEvent(e => {
+    if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
+    const before = latestRef.current;
+    if (before.read.status !== 'done') return;
+    const wasPartial = before.read.cloudFailed;
+    void (async () => {
+      try {
+        const result = await loadAllSessions(userId, user, { withContent: true });
+        if (!mountedRef.current || result.cloudLoadFailed) return;
+        if (latestRef.current.sessions !== before.sessions) return;
+        const fresh = result.sessions as ArchiveSession[];
+        setSessions(prev => (prev === before.sessions ? fresh : prev));
+        if (wasPartial) setRead({ status: 'done', cloudFailed: false });
+        hydrateUntitledCloud(fresh);
+        // MV-6b: что именно пришло — коротко подсвечивается.
+        markPulled(pickPulledRows(e.ids, before.sessions, fresh, [latestRef.current.previewSession?.id, getActiveEditorDocumentId()]));
+      } catch (err) {
+        logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
+      }
+    })();
+  }), [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {
     if (isVaultUnlocked && !prevVaultUnlockedRef.current) {
@@ -128,8 +169,11 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     try {
       const now = Date.now();
       const res = await withBusyNotice(trashArchiveSession(s, userId));
-      setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: now } : x));
-      if (previewSession?.id === s.id) setPreviewSession(null);
+      // MV-7: строка уходит, соседи съезжаются; превью закрывается тем же коммитом.
+      withListTransition(() => {
+        setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: now } : x));
+        if (previewSession?.id === s.id) setPreviewSession(null);
+      });
       if (res.cloudSynced) {
         showToast(t('archive_trash_moved'), 'success');
       } else {
@@ -147,8 +191,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       // Локальная копия восстановлена; облако не ответило — задача в очереди, и это
       // предупреждение, а не «восстановлено» (как у корзины выше).
       const res = await withBusyNotice(restoreArchiveSession(s, userId));
-      setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: undefined } : x));
-      if (previewSession?.id === s.id) setPreviewSession(null);
+      withListTransition(() => {
+        setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: undefined } : x));
+        if (previewSession?.id === s.id) setPreviewSession(null);
+      });
       if (res.cloudSynced) showToast(t('archive_trash_restored'), 'success');
       else showToast(t('archive_trash_restored_local_only'), 'warning');
       void rebuildWordCloud(userId).catch(() => { /* non-critical */ });
@@ -163,7 +209,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       const res = await withBusyNotice(deleteArchiveSession(s, userId));
       if (res.reason === 'restored') {
         // Дейлик 29.11 (Н-1): заметку тем временем восстановили — она жива, уходит из корзины.
-        setSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x)));
+        withListTransition(() => setSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x))));
         showToast(t('archive_delete_restored_meanwhile'), 'info');
         return;
       }
@@ -179,8 +225,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         showToast(t('delete_not_applied_uploading'), 'warning');
         return;
       }
-      setSessions(prev => prev.filter(x => x.id !== s.id));
-      if (previewSession?.id === s.id) setPreviewSession(null);
+      withListTransition(() => {
+        setSessions(prev => prev.filter(x => x.id !== s.id));
+        if (previewSession?.id === s.id) setPreviewSession(null);
+      });
       if (res.cloudSynced && res.derivativesOk !== false) {
         showToast(t('session_deleted'), 'success');
       } else if (!res.cloudSynced) {

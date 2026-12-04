@@ -84,7 +84,8 @@ describe('NB-6: «запомнить устройство» — отказ на�
     expect(checkbox.checked).toBe(false);
     expect(setRememberDevice).toHaveBeenCalledWith(false);
     expect(setRememberDevice).not.toHaveBeenCalledWith(true);
-    expect(onDone).toHaveBeenCalledTimes(1);
+    // MV-4b: окно снимается после короткого ухода (не дольше 260 мс), а не в том же тике.
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
   });
 
   it('ключа сессии нет (null) — та же обработка: галочка снята и warning', async () => {

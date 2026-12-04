@@ -610,6 +610,191 @@ textarea {
   }
 }
 
+/* MV-6b: строка пришла с другого устройства — один слой поверх неё вспыхивает и
+   гаснет (1400 мс), значок облака в строке коротко светится brand-soft и плавно
+   возвращается (кадр без 100 % доигрывает к своему цвету). Слой — первый ребёнок
+   строки (`PulledMark.tsx`), облако найдено через `~`. При «уменьшить движение»
+   общий глушитель гасит оба кадра, а строка вместо света пишет «обновлено». */
+.pulled-glow {
+  background: var(--color-brand-soft);
+  opacity: 0;
+  animation: pulled-glow 1400ms var(--ease-out-strong) both;
+}
+@keyframes pulled-glow {
+  25% { opacity: 0.16; }
+  to { opacity: 0; }
+}
+.pulled-glow ~ * .lucide-cloud {
+  animation: pulled-cloud 1600ms var(--ease-out-strong);
+}
+@keyframes pulled-cloud {
+  0%, 56% { color: var(--color-brand-soft); }
+}
+
+/* MV-7: строка ушла из списка архива или корзины — соседи съезжаются (View
+   Transitions, `listTransition.ts`). Всё под атрибутом на <html>, который стоит
+   только на время перехода: имена у строк и снятое имя корня. Без атрибута корень
+   остаётся `root` — на нём держится кроссфейд смены темы (MO-1). Корень в этот
+   переход не снимается, поэтому остальная страница живая; слой перехода обрезан по
+   окну списка (`--vt-clip`) и не перехватывает касания. */
+html[data-list-vt] {
+  view-transition-name: none;
+}
+html[data-list-vt] .vt-row {
+  view-transition-name: var(--vtn, none);
+}
+html[data-list-vt]::view-transition {
+  clip-path: var(--vt-clip, none);
+  pointer-events: none;
+}
+html[data-list-vt]::view-transition-group(*) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease-out-strong);
+}
+/* Только «до» — строка уходит; только «после» — строка появилась (восстановление). */
+html[data-list-vt]::view-transition-old(*):only-child {
+  animation: vt-row-out 160ms var(--ease-out-strong) both;
+}
+html[data-list-vt]::view-transition-new(*):only-child {
+  animation: vt-row-in 220ms var(--ease-out-strong) both;
+}
+@keyframes vt-row-out {
+  to { opacity: 0; transform: translateX(-12px); }
+}
+@keyframes vt-row-in {
+  from { opacity: 0; }
+}
+
+/* MV-5: нижняя панель телефона. Равные колонки (`--n`), плашка активной вкладки —
+   один слой шириной в колонку, который едет на `--i` колонок; видимая часть —
+   `::before` фиксированной ширины по центру колонки. Слой абсолютный: в раскладку
+   кнопок не входит, его рамка — первая ячейка сетки. При «уменьшить движение»
+   общий глушитель оставляет переходы только у цвета — плашка перескакивает сама.
+   Слой и вкладки выбраны по месту в панели (`> span`, `> button`), а не классом:
+   имена классов легли бы в стартовый кусок JS, а он без запаса. */
+.bnav {
+  display: grid;
+  grid-template: auto / repeat(var(--n, 4), minmax(0, 1fr));
+  justify-items: center;
+}
+.bnav > span {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  justify-self: stretch;
+  pointer-events: none;
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform 240ms var(--ease-out-strong);
+}
+.bnav > span::before {
+  content: '';
+  display: block;
+  width: 4.5rem;
+  height: 100%;
+  margin-inline: auto;
+  border-radius: 0.75rem;
+  background: var(--color-text-main);
+}
+/* Подпись цвета фона читается только на плашке, поэтому цвет идёт в такт езде, а
+   не своим темпом. Уходящая вкладка светлеет за те кадры, пока плашка с неё
+   съезжает; приходящая темнеет, пока плашка на неё наезжает. Ход цвета линейный:
+   на середине подпись серая и читается и на плашке, и на панели — с резким
+   ease-out она успевала бы слиться с тем, что под ней. */
+.bnav > button {
+  transition: color 25ms linear, transform 160ms var(--ease-out-strong);
+}
+.bnav > button[aria-current] {
+  transition: color 95ms linear 20ms, transform 160ms var(--ease-out-strong);
+}
+
+/* MV-4b: дужка замка в окне сейфа открывается, когда пароль подошёл. Поворот —
+   вокруг правой ножки (координаты viewBox иконки 24×24). При «уменьшить
+   движение» дужка не поворачивается вовсе. */
+.vault-shackle {
+  transform-origin: 17px 11px;
+  transition: transform 260ms var(--ease-out-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vault-shackle[data-open="true"] {
+    transform: translateY(-2px) rotate(24deg);
+  }
+}
+
+/* MV-3: читалка на телефоне. По мере прокрутки заголовок проявляется в шапке,
+   большой гаснет, под шапкой растёт линия прогресса. Только CSS: таймлайн
+   прокрутки тела (.reader-scroll) поднят до корня экрана (.reader-scope), чтобы
+   его видела шапка. База — дубль и линия невидимы: короткая заметка без
+   прокрутки и браузер без поддержки видят то же, что раньше. */
+.reader-bar-title {
+  opacity: 0;
+}
+.reader-bar-title::before {
+  content: attr(data-title);
+}
+.reader-progress {
+  transform: scaleX(0);
+  transform-origin: left;
+}
+@supports (animation-timeline: scroll()) and (timeline-scope: --reader-scroll) {
+  .reader-scope {
+    timeline-scope: --reader-scroll;
+  }
+  .reader-scroll {
+    scroll-timeline-name: --reader-scroll;
+  }
+  .reader-bar-title {
+    animation: reader-bar-in linear both;
+    animation-timeline: --reader-scroll;
+    animation-range: 44px 100px;
+  }
+  .reader-title {
+    animation: reader-title-out linear both;
+    animation-timeline: --reader-scroll;
+    animation-range: 24px 96px;
+  }
+  .reader-progress {
+    animation: reader-progress linear both;
+    animation-timeline: --reader-scroll;
+  }
+}
+@keyframes reader-bar-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes reader-bar-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes reader-title-out {
+  to { opacity: 0; }
+}
+@keyframes reader-progress {
+  to { transform: scaleX(1); }
+}
+
+/* MV-2: текущий штрих следа этапов «дышит» прозрачностью. При «уменьшить
+   движение» класс не ставится вовсе (ThinkingIndicator) — штрих ровный. */
+.stage-dash-now {
+  animation: stage-breathe 1.2s linear infinite alternate;
+}
+@keyframes stage-breathe {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+/* MV-1: слова ответа ИИ, который ещё пишется. Переход держит .w, старт с нуля —
+   только .w-in: следующий кусок потока снимает .w-in, но доигрывающее слово не
+   обрывается (переход уже идёт), а перемонтированное старое слово (.w без .w-in)
+   не мигает. Браузер без @starting-style показывает слова сразу. */
+.md-stream .w {
+  transition: opacity 280ms var(--ease-out-strong);
+}
+@starting-style {
+  .md-stream .w-in {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -621,6 +806,23 @@ textarea {
     transition-property: opacity, color, background-color, border-color, box-shadow, fill, stroke, outline-color, caret-color !important;
     transition-duration: 120ms !important;
     scroll-behavior: auto !important;
+  }
+  /* MV-3: общий глушитель длительности на анимацию от прокрутки не действует
+     (её ход задаёт таймлайн, не время) — поэтому явно: только прозрачность,
+     без сдвига и без линии прогресса. */
+  .reader-bar-title {
+    animation-name: reader-bar-fade;
+  }
+  .reader-progress {
+    animation: none;
+  }
+  /* MV-5: плашка перескакивает сразу — подпись меняет цвет вместе с ней, без задержки. */
+  .bnav > button {
+    transition-delay: 0ms !important;
+  }
+  /* MV-1: без каскада — слово проявляется сразу, коротким фейдом глушителя. */
+  .md-stream .w {
+    transition-delay: 0ms !important;
   }
   /* MQ-15 (N-10): заливка удержания для выхода из потока — индикатор хода, а не украшение: 3 с ему нужны.
      S13: тому же правилу нужен и свой transition-property — общий список выше

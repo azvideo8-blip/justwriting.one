@@ -32,6 +32,55 @@ import { saveDeviceKey, clearDeviceKey } from '../../../core/crypto/keyVaultCach
 import { setRememberDevice } from '../../../core/crypto/useEncryptionStore';
 import type { EncryptionModalMode } from '../hooks/useEncryptionSetup';
 
+// MV-4a: неверный пароль — поле коротко качается. WAAPI, а не класс: срабатывает
+// на каждый отказ без трюков с `key`. Качается поле, а не окно (на телефоне под
+// ним клавиатура). При «уменьшить движение» — не качается вовсе: текст ошибки
+// (`role="alert"`) остаётся главным сообщением и без того.
+function shakeField(el: HTMLElement | null): void {
+  if (!el || typeof el.animate !== 'function') return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate(
+    { transform: ['translateX(0)', 'translateX(-7px)', 'translateX(6px)', 'translateX(-4px)', 'translateX(2px)', 'translateX(0)'] },
+    { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+  );
+}
+
+// MV-4b: пароль подошёл — дужка замка открывается (260 мс), окно гаснет
+// (прозрачность + scale .97, 180 мс) и уходит вместе с ней. Сейф к этому времени
+// уже открыт: задерживается только снятие окна, не дольше 260 мс. `ModalShell`
+// живёт в стартовом куске и ухода для окна не знает — уводим его отсюда, по DOM.
+const EASE_OUT_STRONG = 'cubic-bezier(0.23, 1, 0.32, 1)';
+const SHACKLE_MS = 260;
+const LEAVE_MS = 180;
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+async function leaveWindow(inner: HTMLElement | null, openedAt: number): Promise<void> {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ms = reduce ? 120 : LEAVE_MS;
+  // Окно начинает гаснуть так, чтобы уйти одновременно с дужкой.
+  if (!reduce) await wait(Math.max(0, SHACKLE_MS - LEAVE_MS - (Date.now() - openedAt)));
+  const panel = inner?.closest<HTMLElement>('[role="dialog"]');
+  if (panel && typeof panel.animate === 'function') {
+    // Подложка гаснет вместе с окном — иначе размытие фона оборвалось бы склейкой.
+    const fade = panel.parentElement?.animate({ opacity: [1, 0] }, { duration: ms, easing: EASE_OUT_STRONG, fill: 'forwards' });
+    const shrink = reduce ? undefined : panel.animate({ transform: ['scale(1)', 'scale(0.97)'] }, { duration: ms, easing: EASE_OUT_STRONG, fill: 'forwards' });
+    // Страховка: погашенное окно обязаны снять (`onDone`). Не сняли — возвращаем его
+    // на экран: невидимое окно поверх всего хуже видимого.
+    setTimeout(() => { fade?.cancel(); shrink?.cancel(); }, ms + 1000);
+  }
+  await wait(ms);
+}
+
+/** Замок из двух частей: тело стоит, дужка поворачивается (`.vault-shackle`, `index.css`). Геометрия — как у иконки `Lock`. */
+function VaultLockIcon({ open }: { open: boolean }) {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="text-brand-soft" aria-hidden="true">
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path className="vault-shackle" data-open={open} d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  );
+}
+
 interface EncryptionPasswordModalProps {
   mode: EncryptionModalMode;
   userId: string;
@@ -70,6 +119,8 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
   const [createdRecoveryCode, setCreatedRecoveryCode] = useState<string | null>(null);
 
   const passwordRef = useRef<HTMLInputElement>(null);
+  const passwordWrapRef = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState(false);
 
   React.useEffect(() => {
     if (mode === 'unlock') {
@@ -175,6 +226,9 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
       // Флаг расхождения паролей снимает сам unlockVault — только когда пароли сошлись
       // (аудит 03.12 обл. 4): прежде окно снимало его всегда, и баннер гас при разных паролях.
       await unlockVault(userId, password);
+      // MV-4b: сейф открыт — список под окном уже перечитывается. Дальше только вид.
+      const openedAt = Date.now();
+      setOpened(true);
       if (rememberDevice) {
         // NB-6: ключ не лёг (отказ IndexedDB или ключа сессии нет) — галочка
         // снята и warning: сейф попросит пароль после перезагрузки.
@@ -193,11 +247,15 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
       await refreshProfile();
       showToast(t('unlock_success'), 'success');
       setPassword('');
+      await leaveWindow(passwordWrapRef.current, openedAt);
       onDone();
     } catch (err) {
+      setOpened(false);
       if (err instanceof WrongPasswordError) {
         setUnlockFailed(true);
         setError(isAutoCreated ? t('enc_unlock_wrong_password_hint') : t('unlock_wrong_password'));
+        // Только на неверный пароль: пустое поле и сетевой сбой поле не качают.
+        shakeField(passwordWrapRef.current);
       } else {
         reportError(err, { action: 'unlockVault', userId });
         setError(t('unlock_cloud_unreachable'));
@@ -331,7 +389,7 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
             {isRecovering ? (
               <KeyRound size={18} className="text-brand-soft" />
             ) : isUnlock ? (
-              <Lock size={18} className="text-brand-soft" />
+              <VaultLockIcon open={opened} />
             ) : isMigrate ? (
               <KeyRound size={18} className="text-brand-soft" />
             ) : (
@@ -416,26 +474,28 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
               />
             )}
 
-            <Input
-              ref={passwordRef}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                isRecovering
-                  ? t('enc_recovery_new_password')
-                  : isUnlock
-                  ? (isAutoCreated
-                      ? (unlockFailed ? t('enc_previous_or_current_password_placeholder') : t('enc_account_password_placeholder'))
-                      : '••••••••')
-                  : t('enc_new_password_placeholder')
-              }
-              aria-label={isUnlock && !isRecovering ? t('unlock_title') : t('enc_new_password_placeholder')}
-              className={FIELD}
-              required
-              autoFocus={(!isRecovering && isUnlock) || isSetup}
-              minLength={isUnlock && !isRecovering ? undefined : MIN_PASSWORD_LENGTH}
-            />
+            <div ref={passwordWrapRef} data-testid="vault-password-field">
+              <Input
+                ref={passwordRef}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  isRecovering
+                    ? t('enc_recovery_new_password')
+                    : isUnlock
+                    ? (isAutoCreated
+                        ? (unlockFailed ? t('enc_previous_or_current_password_placeholder') : t('enc_account_password_placeholder'))
+                        : '••••••••')
+                    : t('enc_new_password_placeholder')
+                }
+                aria-label={isUnlock && !isRecovering ? t('unlock_title') : t('enc_new_password_placeholder')}
+                className={FIELD}
+                required
+                autoFocus={(!isRecovering && isUnlock) || isSetup}
+                minLength={isUnlock && !isRecovering ? undefined : MIN_PASSWORD_LENGTH}
+              />
+            </div>
 
             {(isRecovering || !isUnlock) && (
               <Input

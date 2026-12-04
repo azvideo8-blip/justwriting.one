@@ -24,6 +24,17 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.39',
+    date: '2026-12-04',
+    items: [
+      better('Ответ собеседника проявляется словами, пока пишется, а в ожидании видно, на каком он этапе.', 'A companion’s answer now appears word by word as it is written, and while you wait you can see which step it is on.'),
+      better('На телефоне заголовок заметки при чтении складывается в шапку, а тонкая линия под ней показывает, сколько прочитано; подсветка активной вкладки внизу переезжает между вкладками.', 'On a phone, the note title folds into the header as you read, and a thin line under it shows how far you are; the active tab highlight at the bottom now slides between tabs.'),
+      better('Заметка, ушедшая из списка (в корзину, из корзины или навсегда), уходит плавно: соседние строки съезжаются, а не перескакивают.', 'A note leaving the list (to the trash, out of it, or for good) now leaves smoothly: neighbouring rows slide together instead of jumping.'),
+      better('Неверный пароль сейфа — поле коротко качается; верный — замок открывается, и названия заметок проявляются.', 'A wrong vault password briefly shakes the field; the right one opens the lock and note titles fade in.'),
+      fix('Открытый архив сам показывает заметки, пришедшие с другого устройства, и коротко подсвечивает их (при «уменьшить движение» — словом «обновлено»).', 'An open archive now shows notes that arrive from another device on its own and briefly highlights them (with “reduce motion”, with the word “updated”).'),
+    ],
+  },
+  {
     version: '0.11.38',
     date: '2026-12-04',
     announce: false,

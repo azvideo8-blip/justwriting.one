@@ -169,3 +169,38 @@ for (const { w, h } of SIZES) {
     });
   });
 }
+
+// MV-3: по мере прокрутки заголовок проявляется в шапке читалки — только CSS
+// (scroll-timeline тела, поднятый до корня через timeline-scope). Vitest это не
+// видит: проверка только здесь.
+// Мутация: убрать класс `reader-scope` с корня читалки (или `timeline-scope` из
+// его правила) → шапка не видит таймлайн, дубль остаётся прозрачным → красный.
+test.describe('MV-3: заголовок складывается в шапку', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('дубль заголовка в шапке: 0 наверху, 1 после прокрутки; нажатий не ловит', async ({ page }) => {
+    await zenOff(page);
+    const account = await signInMobile(page, 'mv3-bar-title');
+    const title = 'Гончарный круг';
+    const long = Array.from({ length: 30 }, (_, i) => `Абзац ${i + 1}. Глина сохнет быстрее, чем кажется, поэтому круг крутят медленно.`).join('\n\n');
+    await saveNote(page, long, title);
+
+    const reader = await openReaderFromList(page, account, title);
+    const bar = reader.getByTestId('reader-bar-title');
+    const opacity = () => bar.evaluate(el => Number(getComputedStyle(el).opacity));
+    const scroller = reader.locator('.reader-scroll');
+    await expect.poll(() => scroller.evaluate(el => el.scrollHeight - el.clientHeight), { message: 'заметка не длиннее экрана — прокручивать нечего' })
+      .toBeGreaterThan(200);
+
+    expect(await opacity(), 'наверху заголовок в шапке уже виден').toBe(0);
+    await scroller.evaluate(el => { el.scrollTop = 200; });
+    // Браузер без scroll-timeline видит то же, что раньше: дубль прозрачен всегда.
+    const supported = await page.evaluate(() => CSS.supports('animation-timeline: scroll()') && CSS.supports('timeline-scope: --a'));
+    await expect.poll(opacity, { message: 'после прокрутки на 200 px заголовок в шапке не проявился' }).toBe(supported ? 1 : 0);
+
+    // Дубль — не цель: нажатий не ловит и скринридеру не читается (заголовок — настоящий h1).
+    expect(await bar.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none');
+    expect(await bar.getAttribute('aria-hidden')).toBe('true');
+    await shot(page, 'mv3-bar-title');
+  });
+});

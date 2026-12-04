@@ -8,6 +8,9 @@ export type DomainEvent =
   | { type: 'note.excludedFromAI'; documentId: string; excluded: boolean }
   | { type: 'account.reset'; userId?: string }
   | { type: 'sync.restoredFromCloud'; userId: string }
+  // MV-6a: забор применил заметки с другого устройства. `ids` — uuid применённых
+  // строк; старый путь забора их не знает и шлёт событие без них.
+  | { type: 'sync.notesPulled'; userId: string; ids?: string[] | undefined }
   | { type: 'ai.indexPending'; userId?: string }
   // Черновик гостя переехал на аккаунт. Слой письма подхватывает и отправляет
   // его в облако: `auth` не должен знать про `writing` (ARCHITECTURE.md).
