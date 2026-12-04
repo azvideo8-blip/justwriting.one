@@ -16,7 +16,8 @@ export async function getAiQuotaLogic(ctx: AiContext, uid: string, data: unknown
     throw new AiError('invalid-argument', 'Invalid arguments.');
   }
   const { used, reasoningUsed } = await ctx.getDailyLimitCount(uid);
-  const isAdmin = await ctx.isAdmin(uid);
+  // Сбой чтения роли — ошибка запроса, а не лимит обычного человека для админа.
+  const isAdmin = await ctx.readIsAdmin(uid);
   return {
     used,
     limit: isAdmin ? ADMIN_DAILY_LIMIT : DAILY_LIMIT,
