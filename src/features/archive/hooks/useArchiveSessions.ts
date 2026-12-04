@@ -41,6 +41,32 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   const prevVaultUnlockedRef = useRef(isVaultUnlocked);
   const { showToast } = useToast();
 
+  // Безымянные облачные заметки (не больше 10) — догрузить текст для превью и
+  // выведенного заголовка. Зовут и полное, и тихое чтение (MV-6a): без этого тихое
+  // перечитывание после забора возвращало им «только в облаке».
+  const hydrateUntitledCloud = useCallback((list: ArchiveSession[]) => {
+    if (!user) return;
+    const untitledCloudNotes = list.filter(s =>
+      !s._isLocal && s._contentNotLoaded && !s.title?.trim() && !s._locked && !s._decryptionError
+    ).slice(0, 10);
+    if (untitledCloudNotes.length === 0) return;
+    void (async () => {
+      for (const item of untitledCloudNotes) {
+        if (!mountedRef.current) break;
+        try {
+          const flags = await loadSessionContent(user.uid, item.id);
+          if (!mountedRef.current) break;
+          if (flags._locked) {
+            flags._contentNotLoaded = true;
+          }
+          setSessions(prev => prev.map(s => s.id === item.id ? { ...s, ...flags } : s));
+        } catch {
+          // Non-critical background preview hydration
+        }
+      }
+    })();
+  }, [user]);
+
   const fetchSessions = useCallback(async () => {
     setRead(prev => (prev.status === 'loading' ? prev : { status: 'loading' }));
 
@@ -52,34 +78,13 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       setSessions(remainingSessions);
       setRead({ status: 'done', cloudFailed: result.cloudLoadFailed });
 
-      if (user) {
-        const untitledCloudNotes = remainingSessions.filter(s =>
-          !s._isLocal && s._contentNotLoaded && !s.title?.trim() && !s._locked && !s._decryptionError
-        ).slice(0, 10);
-        if (untitledCloudNotes.length > 0) {
-          void (async () => {
-            for (const item of untitledCloudNotes) {
-              if (!mountedRef.current) break;
-              try {
-                const flags = await loadSessionContent(user.uid, item.id);
-                if (!mountedRef.current) break;
-                if (flags._locked) {
-                  flags._contentNotLoaded = true;
-                }
-                setSessions(prev => prev.map(s => s.id === item.id ? { ...s, ...flags } : s));
-              } catch {
-                // Non-critical background preview hydration
-              }
-            }
-          })();
-        }
-      }
+      hydrateUntitledCloud(remainingSessions);
     } catch (err) {
       if (!mountedRef.current) return;
       logger.error('archive', 'Archive load error', { error: String(err) });
       setRead({ status: 'error' });
     }
-  }, [userId, user]);
+  }, [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -114,13 +119,14 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         const fresh = result.sessions as ArchiveSession[];
         setSessions(prev => (prev === before.sessions ? fresh : prev));
         if (wasPartial) setRead({ status: 'done', cloudFailed: false });
+        hydrateUntitledCloud(fresh);
         // MV-6b: что именно пришло — коротко подсвечивается.
         markPulled(pickPulledRows(e.ids, before.sessions, fresh, [latestRef.current.previewSession?.id, getActiveEditorDocumentId()]));
       } catch (err) {
         logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
       }
     })();
-  }), [userId, user]);
+  }), [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {
     if (isVaultUnlocked && !prevVaultUnlockedRef.current) {

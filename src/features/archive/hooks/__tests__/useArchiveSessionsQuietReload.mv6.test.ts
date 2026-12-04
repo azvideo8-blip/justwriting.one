@@ -6,7 +6,9 @@
 //  (3) убрать проверку cloudLoadFailed → третий красный: облачные заметки пропали бы;
 //  (4) убрать сверку «список не менялся за время чтения» → четвёртый красный: старый
 //      снимок откатил бы своё действие;
-//  (5) MV-6b: не звать markPulled после тихого чтения → «пришедшее помечено» красный.
+//  (5) MV-6b: не звать markPulled после тихого чтения → «пришедшее помечено» красный;
+//  (6) ревью 0.11.39: не догружать безымянные облачные после тихого чтения →
+//      «безымянная облачная не теряет текст» красный.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useArchiveSessions } from '../useArchiveSessions';
@@ -21,7 +23,8 @@ vi.mock('../../../../core/crypto/useEncryptionStore', () => ({
 vi.mock('../useArchiveWordCloud', () => ({ rebuildWordCloud: vi.fn().mockResolvedValue(undefined) }));
 
 const loadAllSessions = vi.hoisted(() => vi.fn());
-vi.mock('../../../../core/services/UnifiedSessionLoader', () => ({ loadAllSessions, loadSessionContent: vi.fn() }));
+const loadSessionContent = vi.hoisted(() => vi.fn());
+vi.mock('../../../../core/services/UnifiedSessionLoader', () => ({ loadAllSessions, loadSessionContent }));
 const updateArchiveField = vi.hoisted(() => vi.fn());
 vi.mock('../../services/archiveCrud', async (orig) => ({
   ...(await orig<typeof import('../../services/archiveCrud')>()),
@@ -115,5 +118,18 @@ describe('MV-6a: архив тихо перечитывается после з�
     await mounted();
     await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: 'u_other', ids: ['b'] }); });
     expect(loadAllSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('безымянная облачная заметка не теряет догруженный текст после тихого чтения', async () => {
+    const cloudOnly = () => note('c', { title: '', content: '', _isLocal: false, _hasCloudCopy: true, _contentNotLoaded: true });
+    loadAllSessions.mockResolvedValueOnce({ sessions: [cloudOnly()], cloudLoadFailed: false });
+    loadSessionContent.mockResolvedValue({ content: 'текст из облака', _contentNotLoaded: false });
+    const user = { uid: UID } as never; // один объект: новый на каждом рендере перезапускал бы чтение
+    const { result } = renderHook(() => useArchiveSessions(user, UID, k => k));
+    await waitFor(() => expect(result.current.sessions[0]?.content).toBe('текст из облака'));
+    loadAllSessions.mockResolvedValueOnce({ sessions: [note('b'), cloudOnly()], cloudLoadFailed: false });
+    await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: UID, ids: ['b'] }); });
+    await waitFor(() => expect(ids(result)).toEqual(['b', 'c']));
+    await waitFor(() => expect(result.current.sessions.find(s => s.id === 'c')?.content).toBe('текст из облака'));
   });
 });
