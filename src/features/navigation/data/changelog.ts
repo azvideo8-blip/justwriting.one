@@ -24,6 +24,15 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.38',
+    date: '2026-12-04',
+    announce: false,
+    items: [
+      fix('В журнале активности сбой быстрого обновления между устройствами больше не выдаётся за «Не удалось синхронизировать с облаком»: синхронизация в это время идёт как обычно.', 'The activity log no longer reports a failed instant update between devices as “Failed to sync with cloud”: sync keeps working as usual meanwhile.'),
+      fix('Исправлены мелкие недоработки синхронизации данных ИИ.', 'Fixed minor issues in AI data sync.'),
+    ],
+  },
+  {
     version: '0.11.37',
     date: '2026-12-04',
     announce: false,
