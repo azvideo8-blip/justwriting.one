@@ -8,6 +8,7 @@ import { useArchiveSessions } from './useArchiveSessions';
 import { useArchiveWordCloud } from './useArchiveWordCloud';
 import { useArchiveGrouping } from './useArchiveGrouping';
 import { getDateLocale } from '../../../core/utils/dateUtils';
+import { getSessionDates, wordsByDay } from '../../../core/utils/utils';
 
 export function useArchiveData(user: AppUser | null, userId: string, t: (key: string) => string, language: string, labels?: Label[]) {
   const sessionsData = useArchiveSessions(user, userId, t);
@@ -42,27 +43,23 @@ export function useArchiveData(user: AppUser | null, userId: string, t: (key: st
     return { tagCounts: tags, labelCounts: labels };
   }, [sessionsData.activeSessions]);
 
+  // Н-2 (дейлик 05.12): день письма — тот же источник, что у фильтра дня
+  // (`getSessionDates`): клетка календаря красится в каждый день подхода.
   const sessionsByDate = useMemo(() => {
     const map: Record<string, number> = {};
     sessionsData.activeSessions.forEach(s => {
-      const d = s.sessionStartTime ? new Date(s.sessionStartTime) : (s.createdAt instanceof Date ? s.createdAt : null);
-      if (!d) return;
-      const key = format(d, 'yyyy-MM-dd');
-      map[key] = (map[key] || 0) + 1;
+      for (const d of getSessionDates(s)) {
+        const key = format(d, 'yyyy-MM-dd');
+        map[key] = (map[key] || 0) + 1;
+      }
     });
     return map;
   }, [sessionsData.activeSessions]);
 
-  const wordsByDate = useMemo(() => {
-    const map: Record<string, number> = {};
-    sessionsData.activeSessions.forEach(s => {
-      const d = s.sessionStartTime ? new Date(s.sessionStartTime) : (s.createdAt instanceof Date ? s.createdAt : null);
-      if (!d) return;
-      const key = format(d, 'yyyy-MM-dd');
-      map[key] = (map[key] || 0) + (s.sessionWordsAdded || s.wordCount || 0);
-    });
-    return map;
-  }, [sessionsData.activeSessions]);
+  const wordsByDate = useMemo(
+    () => wordsByDay(sessionsData.activeSessions, d => format(d, 'yyyy-MM-dd')),
+    [sessionsData.activeSessions],
+  );
 
   const statsTitle = useMemo(() => {
     if (selectedLabels.length > 0) {
@@ -88,7 +85,7 @@ export function useArchiveData(user: AppUser | null, userId: string, t: (key: st
   };
 
   const { wordCloud, maxCount } = useArchiveWordCloud();
-  const { groupedSessions, sortedDates } = useArchiveGrouping(filteredSessions);
+  const { groupedSessions, sortedDates } = useArchiveGrouping(filteredSessions, selectedDate);
 
   const dateLocale = getDateLocale(language);
 

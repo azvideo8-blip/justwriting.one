@@ -308,7 +308,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
     }
   }, [viewSessions, sortMode, language]);
 
-  const { groupedSessions, sortedDates: dateGroupOrder } = useArchiveGrouping(sortedSessions);
+  const { groupedSessions, sortedDates: dateGroupOrder } = useArchiveGrouping(sortedSessions, selectedDate);
 
   const sortedDates = useMemo(() => {
     if (sortMode === 'oldest') return [...dateGroupOrder].reverse();

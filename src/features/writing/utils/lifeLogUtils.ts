@@ -80,6 +80,7 @@ export function groupSessionsByDate(
     tags: d.tags,
     createdAt: new Date(d.lastSessionAt),
     sessionStartTime: d.lastSessionAt ?? undefined,
+    sittings: d.sittings,
     _isLocal: !!d.localId,
     mood: d.mood,
   } as Session));

@@ -27,9 +27,11 @@ interface ProfileHeroProps {
   profile: UserProfile | null;
   isGuest: boolean;
   onStartSession: () => void;
+  /** Вычисленная серия (`useProfileStats`). Облачной колонки серии никто не пишет (дейлик 05.12, Н-4). */
+  streakDays?: number | undefined;
 }
 
-export function ProfileHero({ user, profile, isGuest, onStartSession }: ProfileHeroProps) {
+export function ProfileHero({ user, profile, isGuest, onStartSession, streakDays = 0 }: ProfileHeroProps) {
   const { t, tp, language } = useLanguage();
   const { layoutMode } = useLayoutMode();
   const isMobile = layoutMode === 'mobile';
@@ -64,7 +66,6 @@ export function ProfileHero({ user, profile, isGuest, onStartSession }: ProfileH
       ? new Date(user.metadata.creationTime)
       : new Date()
   , [user]);
-  const streakDays = profile?.streakDays ?? 0;
 
   return (
     <div

@@ -103,10 +103,10 @@ export function ProfilePage({ user, profile }: ProfilePageProps) {
         </div>
       }
     >
-      {({ sessions, kpiStats }, notice) => (
+      {({ sessions, kpiStats, streak }, notice) => (
     <div className="min-h-screen bg-surface-base pb-12">
       <ProfileHero
-        user={user} profile={profile} isGuest={isGuest}
+        user={user} profile={profile} isGuest={isGuest} streakDays={streak}
         onStartSession={() => void navigate('/')}
       />
       

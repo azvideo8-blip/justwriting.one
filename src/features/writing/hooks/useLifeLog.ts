@@ -5,7 +5,7 @@ import { pendingRemovalIds } from '../../../core/services/syncQueueOps';
 import { LocalDocumentService } from '../../../core/services/LocalDocumentService';
 import { LocalVersionService } from '../../../core/services/LocalVersionService';
 import { VersionService } from '../../../core/services/VersionService';
-import { Document } from '../../../types';
+import { Document, SessionSitting } from '../../../types';
 import { useLanguage } from '../../../shared/i18n';
 import { useStartOfToday } from '../../../shared/hooks/useStartOfToday';
 import {
@@ -91,9 +91,25 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
         ? localDocs.map(d => localDocToLifeLog(d, false))
         : mergeUnifiedDocuments(localDocs, cloudDocs);
 
+      // Н-1 (дейлик 05.12): серия главного экрана — по дням подходов, как у профиля
+      // и архива (`loadAllSessions`), а не по одному последнему дню заметки. Одна
+      // курсорная транзакция (E-7). Сбой — серия по дню заметки, как до правки.
+      let sittingsMap: Map<string, SessionSitting[]> | undefined;
+      try {
+        sittingsMap = await LocalVersionService.getAllDocumentSittings(userId);
+      } catch (e) {
+        reportError(e, { action: 'lifeLog/fetchSittings' }, 'warning');
+      }
+      const withSittings = sittingsMap
+        ? rawUnified.map(doc => {
+          const sittings = doc.localId ? sittingsMap.get(doc.localId) : undefined;
+          return sittings?.length ? { ...doc, sittings } : doc;
+        })
+        : rawUnified;
+
       const startTs = startOfToday.getTime();
       const unifiedWithVersions = await Promise.all(
-        rawUnified.map(async doc => {
+        withSittings.map(async doc => {
           if (doc.lastSessionAt < startTs) return doc;
           try {
             if (doc.localId) {

@@ -19,8 +19,12 @@ vi.mock('../../../shared/hooks/useLayoutMode', () => ({
   useLayoutMode: () => ({ layoutMode, setLayoutMode: vi.fn() }),
 }));
 
+// Н-4 (дейлик 05.12): серия строки «Практика» — из вычисленной статистики, не из профиля.
+const stats = vi.hoisted(() => ({ streak: 0 }));
 vi.mock('../../../features/profile/hooks/useProfileStats', () => ({
-  useProfileStats: () => ({ status: 'empty' }),
+  useProfileStats: () => (stats.streak > 0
+    ? { status: 'data', data: { sessions: [], stats: {}, kpiStats: {}, streak: stats.streak } }
+    : { status: 'empty' }),
   EMPTY_PROFILE_STATS: { sessions: [], kpiStats: {} },
 }));
 vi.mock('../../../features/profile/components/KPIStrip', () => ({ KPIStrip: () => null }));
@@ -44,13 +48,14 @@ vi.mock('../../../shared/i18n', () => ({
 }));
 
 function renderScreen(streakDays: number, createdDaysAgo: number) {
+  stats.streak = streakDays;
   const created = Date.now() - createdDaysAgo * 24 * 60 * 60 * 1000;
   return render(
     <ToastProvider>
       <MemoryRouter>
         <MobileMeScreen
           user={{ uid: 'u1', email: 'a@b.c', metadata: { creationTime: created } } as never}
-          profile={{ streakDays } as never}
+          profile={{ streakDays: 99 } as never}
         />
       </MemoryRouter>
     </ToastProvider>,
@@ -67,6 +72,9 @@ describe('MC-7: «Профиль» без карточек-в-карточке',
     expect(screen.queryByText(/profile_cta/), 'в профиле осталась кнопка «Написать сейчас»').toBeNull();
     expect(screen.queryByText(/profile_ach_reset/), 'сброс достижений остался в профиле').toBeNull();
     expect(screen.getByText(/me_streak_row/)).toBeInTheDocument();
+    // Н-4: число — вычисленная серия (3), а не облачная колонка профиля (99), которую никто не пишет.
+    expect(screen.getAllByText(/home_streak_days:3/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/home_streak_days:99/)).toBeNull();
   });
 
   it('при нулевом стрике нет «0 дней» и строки серии', () => {

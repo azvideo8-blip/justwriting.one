@@ -62,7 +62,7 @@ describe('L-14: Profile streak pluralization and consistent numbers', () => {
     // Streak 1: 1 день
     const profile1 = { uid: 'u1', email: '', nickname: 'Иван', streakDays: 1 } as UserProfile;
     const { unmount: unmount1 } = renderWithRussian(
-      <ProfileHero user={mockUser} profile={profile1} isGuest={false} onStartSession={() => {}} />
+      <ProfileHero user={mockUser} profile={profile1} isGuest={false} streakDays={1} onStartSession={() => {}} />
     );
     expect(screen.getByText('1 день')).toBeInTheDocument();
     unmount1();
@@ -70,7 +70,7 @@ describe('L-14: Profile streak pluralization and consistent numbers', () => {
     // Streak 2: 2 дня
     const profile2 = { uid: 'u1', email: '', nickname: 'Иван', streakDays: 2 } as UserProfile;
     const { unmount: unmount2 } = renderWithRussian(
-      <ProfileHero user={mockUser} profile={profile2} isGuest={false} onStartSession={() => {}} />
+      <ProfileHero user={mockUser} profile={profile2} isGuest={false} streakDays={2} onStartSession={() => {}} />
     );
     expect(screen.getByText('2 дня')).toBeInTheDocument();
     unmount2();
@@ -78,7 +78,7 @@ describe('L-14: Profile streak pluralization and consistent numbers', () => {
     // Streak 5: 5 дней
     const profile5 = { uid: 'u1', email: '', nickname: 'Иван', streakDays: 5 } as UserProfile;
     const { unmount: unmount5 } = renderWithRussian(
-      <ProfileHero user={mockUser} profile={profile5} isGuest={false} onStartSession={() => {}} />
+      <ProfileHero user={mockUser} profile={profile5} isGuest={false} streakDays={5} onStartSession={() => {}} />
     );
     expect(screen.getByText('5 дней')).toBeInTheDocument();
     unmount5();
@@ -89,7 +89,7 @@ describe('L-14: Profile streak pluralization and consistent numbers', () => {
     const freshProfile0 = { uid: 'u1', email: '', nickname: 'Иван', streakDays: 0 } as UserProfile;
     const { unmount: u0 } = renderWithRussian(
       <div>
-        <ProfileHero user={mockUser} profile={freshProfile0} isGuest={false} onStartSession={() => {}} />
+        <ProfileHero user={mockUser} profile={freshProfile0} isGuest={false} streakDays={0} onStartSession={() => {}} />
         <MeStatsSection profile={freshProfile0} />
       </div>
     );
@@ -105,7 +105,7 @@ describe('L-14: Profile streak pluralization and consistent numbers', () => {
     const freshProfile1 = { uid: 'u1', email: '', nickname: 'Иван', streakDays: 1 } as UserProfile;
     const { unmount: u1 } = renderWithRussian(
       <div>
-        <ProfileHero user={mockUser} profile={freshProfile1} isGuest={false} onStartSession={() => {}} />
+        <ProfileHero user={mockUser} profile={freshProfile1} isGuest={false} streakDays={1} onStartSession={() => {}} />
         <MeStatsSection profile={freshProfile1} />
       </div>
     );

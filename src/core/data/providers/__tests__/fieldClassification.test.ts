@@ -514,7 +514,6 @@ describe('GUARD-1: Field inventory and write-site encryption classification for 
       'totalWordCount',
       'totalWords',
       'sessionsCount',
-      'streakDays',
       'totalDuration',
       'avgWpm',
       'avgSessionWords',

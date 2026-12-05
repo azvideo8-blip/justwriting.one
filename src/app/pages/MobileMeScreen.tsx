@@ -32,6 +32,7 @@ import { getDateLocale } from '../../core/utils/dateUtils';
 import { syncStatusText } from './syncStatusText';
 import { SignOutConfirmModal } from '../../features/auth/components/SignOutConfirmModal';
 import { useConfirmSignOut } from '../../features/settings/hooks/useConfirmSignOut';
+import { knownData } from '../../shared/loadState';
 
 interface MobileMeScreenProps {
   user: AppUser | null;
@@ -133,7 +134,8 @@ export function MobileMeScreen({ user, profile }: MobileMeScreenProps) {
 
   const createdDate = user?.metadata?.creationTime ? new Date(user.metadata.creationTime) : null;
   const practiceDays = createdDate ? Math.max(0, differenceInCalendarDays(new Date(), createdDate)) : 0;
-  const streakDays = profile?.streakDays ?? 0;
+  // Н-4 (дейлик 05.12): серия — вычисленная по подходам, не облачная колонка без писателя.
+  const streakDays = knownData(statsState)?.streak ?? 0;
 
 
   const statsBody = ({ sessions, kpiStats }: ProfileStatsData, notice: ReactNode) => (<>
@@ -187,6 +189,7 @@ export function MobileMeScreen({ user, profile }: MobileMeScreenProps) {
                 user={user}
                 profile={profile}
                 isGuest={isGuest}
+                streakDays={streakDays}
                 onStartSession={() => void navigate('/')}
               />
 

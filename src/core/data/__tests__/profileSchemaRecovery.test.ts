@@ -61,7 +61,6 @@ describe('userProfileDbSchema', () => {
       earnedAchievements: ['first'],
       totalWordCount: 12345,
       sessionsCount: 42,
-      streakDays: 7,
       totalDuration: 3600,
       avgWpm: 55,
       avgSessionWords: 300,
@@ -91,6 +90,5 @@ describe('userProfileDbSchema', () => {
     // LIFE-5: отметка времени приводится к Date, какой бы формы ни пришла.
     expect(parsed.data.privacyAcceptedAt).toEqual(new Date(1755000000000));
     expect(parsed.data.avgSessionWords).toBe(300);
-    expect(parsed.data.streakDays).toBe(7);
   });
 });
