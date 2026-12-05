@@ -8,7 +8,8 @@ import { useArchiveSessions } from './useArchiveSessions';
 import { useArchiveWordCloud } from './useArchiveWordCloud';
 import { useArchiveGrouping } from './useArchiveGrouping';
 import { getDateLocale } from '../../../core/utils/dateUtils';
-import { getSessionDates, wordsByDay } from '../../../core/utils/utils';
+import { getSessionDates } from '../../../core/utils/utils';
+import { wordsByDay } from '../../../core/utils/writingDays';
 
 export function useArchiveData(user: AppUser | null, userId: string, t: (key: string) => string, language: string, labels?: Label[]) {
   const sessionsData = useArchiveSessions(user, userId, t);

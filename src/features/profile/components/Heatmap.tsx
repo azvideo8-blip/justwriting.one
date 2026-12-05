@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { getActiveDayKeys, wordsByDay, cn } from '../../../core/utils/utils';
+import { getActiveDayKeys, cn } from '../../../core/utils/utils';
+import { wordsByDay } from '../../../core/utils/writingDays';
 import { IconButton } from '../../../shared/components/IconButton';
 import { useLanguage } from '../../../shared/i18n';
 import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';

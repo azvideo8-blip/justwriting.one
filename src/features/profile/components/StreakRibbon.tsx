@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Snowflake } from 'lucide-react';
-import { getActiveDayKeys, wordsByDay, calculateStreak, calculateBestStreak, cn } from '../../../core/utils/utils';
+import { wordsByDay } from '../../../core/utils/writingDays';
+import { getActiveDayKeys, calculateStreak, calculateBestStreak, cn } from '../../../core/utils/utils';
 import { wasFreezeUsedThisMonth } from '../../../core/utils/streakFreeze';
 import { useLanguage } from '../../../shared/i18n';
 import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';

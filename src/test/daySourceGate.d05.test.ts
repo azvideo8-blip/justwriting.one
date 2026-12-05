@@ -4,7 +4,7 @@ import { join, relative, sep } from 'node:path';
 
 // Ворота «день письма из одного источника» (дейлик 05.12, правило 3; владелец 05.12).
 // Серия, дни, слова по дням и час активности считаются только через `getSessionDates`,
-// `getActiveDayKeys`, `getSittingTimes`, `wordsByDay` (src/core/utils/utils.ts). Дейлик
+// `getActiveDayKeys`, `getSittingTimes`, `wordsByDay` (src/core/utils/utils.ts, writingDays.ts). Дейлик
 // нашёл семь входов, которые брали один день заметки (последнюю правку) или крутили свой
 // цикл по подходам: главный экран, «Завершить», календарь архива, «В этот день» на
 // главном, ритм часов — и каждый расходился с профилем.
@@ -42,7 +42,9 @@ export function evaluateDaySourceGate(files: readonly SourceFile[], readers: Rea
 /** Места, где одна дата заметки — по делу. Серии, дней и часа здесь нет. */
 const READERS: Readonly<Record<string, string>> = {
   'src/core/utils/utils.ts':
-    'сам источник: getSessionDate/getSessionDates/getSittingTimes/wordsByDay',
+    'сам источник: getSessionDate/getSessionDates',
+  'src/core/utils/writingDays.ts':
+    'сам источник: getSittingTimes/wordsByDay (вне стартового чанка)',
   'src/core/components/OnThisDayCard.tsx':
     'подпись карточки, когда совпавшего дня нет; поиск совпадения — по getSessionDates',
   'src/features/writing/hooks/useWritingActions.ts':

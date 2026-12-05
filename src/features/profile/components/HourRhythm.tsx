@@ -2,7 +2,8 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useLanguage } from '../../../shared/i18n';
 import { Session } from '../../../types';
-import { cn, getSittingTimes } from '../../../core/utils/utils';
+import { cn } from '../../../core/utils/utils';
+import { getSittingTimes } from '../../../core/utils/writingDays';
 
 export function HourRhythm({ sessions }: { sessions: Session[] }) {
   const { t } = useLanguage();

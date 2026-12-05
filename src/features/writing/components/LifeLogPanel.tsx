@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { cn, parseCloudDate, wordsByDay } from '../../../core/utils/utils';
+import { cn, parseCloudDate } from '../../../core/utils/utils';
+import { wordsByDay } from '../../../core/utils/writingDays';
 import { useLanguage } from '../../../shared/i18n';
 import { useLifeLog } from '../hooks/useLifeLog';
 import { LifeLogDocument } from '../types/lifeLog';
