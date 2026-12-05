@@ -49,8 +49,9 @@ export function useArchiveData(user: AppUser | null, userId: string, t: (key: st
   const sessionsByDate = useMemo(() => {
     const map: Record<string, number> = {};
     sessionsData.activeSessions.forEach(s => {
-      for (const d of getSessionDates(s)) {
-        const key = format(d, 'yyyy-MM-dd');
+      // Ревью 0.11.41: getSessionDates даёт дату на каждый подход — три правки за день
+      // это одна заметка в этот день, не три.
+      for (const key of new Set(getSessionDates(s).map(d => format(d, 'yyyy-MM-dd')))) {
         map[key] = (map[key] || 0) + 1;
       }
     });

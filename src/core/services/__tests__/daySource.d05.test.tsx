@@ -141,4 +141,25 @@ describe('Н-2: календарь архива красит каждый ден
     for (const d of days) expect(result.current.sessionsByDate[key(d)], `клетка ${key(d)}`).toBe(1);
     expect(days.map(d => result.current.wordsByDate[key(d)])).toEqual([2, 2, 2]);
   });
+
+  // Ревью 0.11.41: три правки за один день — одна заметка в этот день, а не «3 заметки».
+  // Мутация: считать каждую дату getSessionDates без Set — красный.
+  it('несколько правок за день — одна заметка в клетке', async () => {
+    const now = new Date();
+    const docId = await LocalDocumentService.createDocument(UID, { title: 'день', tags: [] });
+    let prev = '';
+    for (let i = 0; i < 3; i++) {
+      const at = new Date(now.getTime() - (3 - i) * 60_000);
+      const content = `${prev} правка ${i + 1}`.trim();
+      await LocalVersionService.addVersion(UID, docId, {
+        content, previousContent: prev, wordCount: (i + 1) * 2, duration: 60, wpm: 10, versionNumber: i + 1, sessionStartedAt: at, savedAt: at,
+      });
+      prev = content;
+    }
+    archiveSessions.list = (await loadAllSessions(UID, null)).sessions;
+    expect(archiveSessions.list[0]?.sittings).toHaveLength(3);
+    const { useArchiveData } = await import('../../../features/archive/hooks/useArchiveData');
+    const { result } = renderHook(() => useArchiveData(null, UID, k => k, 'ru'));
+    expect(result.current.sessionsByDate[key(now)]).toBe(1);
+  });
 });
