@@ -10,6 +10,12 @@
 - **[EN]** The “Today” summary in the journal shows “—” until the data has loaded instead of zeros.
 - **[RU]** Текущая серия снова видна в шапке профиля и на экране «Я».
 - **[EN]** The current streak is shown again in the profile header and on the “Me” screen.
+- **[RU]** «В этот день» на главном экране телефона находит заметку и по дню, когда её дописывали, а не только по первому и последнему.
+- **[EN]** “On this day” on the phone home screen now finds a note by any day it was added to, not only the first and the last.
+- **[RU]** Ритм по часам в профиле учитывает каждый раз, когда вы писали, — так же, как «обычный час».
+- **[EN]** The hourly rhythm in the profile now counts every time you wrote — the same as “usual hour”.
+- **[RU]** Заметка, открытая из ответа ИИ, подписана той же датой, что в архиве.
+- **[EN]** A note opened from an AI answer now shows the same date as in the archive.
 
 ## 0.11.40 — 2026-12-04
 

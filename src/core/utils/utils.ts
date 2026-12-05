@@ -67,6 +67,22 @@ export function getActiveDayKeys(sessions: Session[]): Set<string> {
 }
 
 /**
+ * Моменты письма заметки: время каждого подхода, без подходов — время заметки.
+ * Источник часа активности (ритм, «обычный час»), как `getSessionDates` — дня.
+ */
+export function getSittingTimes(session: Session): Date[] {
+  const out: Date[] = [];
+  for (const sitting of session.sittings ?? []) {
+    const ts = sitting.savedAt || sitting.sessionStartedAt;
+    const d = ts ? new Date(ts) : null;
+    if (d && !isNaN(d.getTime())) out.push(d);
+  }
+  if (out.length > 0) return out;
+  const own = session.sessionStartTime ? new Date(session.sessionStartTime) : toDate(session.createdAt);
+  return own && !isNaN(own.getTime()) ? [own] : [];
+}
+
+/**
  * Слова по дням письма: у заметки с подходами — `wordsAdded` каждого подхода в его
  * день, без подходов — дневная дельта (не объём заметки: правка 10k-заметки на
  * слово не красит день десятью тысячами, #101) в день заметки. `key` — формат

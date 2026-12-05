@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto';
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, renderHook, screen, waitFor, act } from '@testing-library/react';
-import { subDays, format } from 'date-fns';
+import { subDays, subYears, format } from 'date-fns';
 import { getLocalDb, clearAllLocalStores } from '../../storage/localDb';
 import { LocalDocumentService } from '../LocalDocumentService';
 import { LocalVersionService } from '../LocalVersionService';
@@ -15,6 +15,7 @@ import { calculateStreak } from '../../utils/utils';
 import { LanguageProvider } from '../../../shared/i18n';
 import { useLifeLog } from '../../../features/writing/hooks/useLifeLog';
 import { useStreak } from '../../../features/writing/hooks/useStreak';
+import { useOnThisDayHome } from '../../../features/writing/hooks/useOnThisDayHome';
 import { FinishModalStats } from '../../../features/writing/components/FinishModalStats';
 import { useArchiveFilters } from '../../../features/archive/hooks/useArchiveFilters';
 import { useArchiveGrouping } from '../../../features/archive/hooks/useArchiveGrouping';
@@ -79,6 +80,29 @@ describe('Дни письма: один источник дня (дейлик 05
       { wrapper },
     );
     expect(screen.getAllByRole('gridcell', { name: /session written/ })).toHaveLength(3);
+  });
+
+  // Подозрение 2: заметку начали два года назад, дописали ровно год назад, правили сегодня.
+  // Архивная карточка находит её «год назад» по подходам; главная брала только первую и
+  // последнюю даты. Мутация: синтетические first/last вместо подходов — красный.
+  it('«В этот день» на главном находит заметку по дню подхода в середине', async () => {
+    const now = new Date();
+    const days = [subYears(now, 2), subYears(now, 1), now];
+    const docId = await LocalDocumentService.createDocument(UID, { title: 'год назад', tags: [] });
+    let prev = '';
+    for (const [i, d] of days.entries()) {
+      const content = `${prev} запись ${i + 1}`.trim();
+      await LocalVersionService.addVersion(UID, docId, {
+        content, previousContent: prev, wordCount: (i + 1) * 2, duration: 60, wpm: 10, versionNumber: i + 1, sessionStartedAt: d, savedAt: d,
+      });
+      prev = content;
+    }
+    const db = await getLocalDb(UID);
+    const doc = await db.get('documents', docId);
+    await db.put('documents', { ...doc!, firstSessionAt: days[0]!.getTime(), lastSessionAt: now.getTime() });
+
+    const home = renderHook(() => useOnThisDayHome(UID, true), { wrapper });
+    await waitFor(() => expect(home.result.current?.id).toBe(docId));
   });
 
   it('Н-2: выбранный день списка — тот, по которому фильтр нашёл заметку', async () => {

@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Snowflake } from 'lucide-react';
-import { getActiveDayKeys, getSessionDate, calculateStreak, calculateBestStreak, cn } from '../../../core/utils/utils';
+import { getActiveDayKeys, wordsByDay, calculateStreak, calculateBestStreak, cn } from '../../../core/utils/utils';
 import { wasFreezeUsedThisMonth } from '../../../core/utils/streakFreeze';
 import { useLanguage } from '../../../shared/i18n';
 import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';
@@ -27,26 +27,7 @@ export function StreakRibbon({ sessions }: { sessions: Session[] }) {
     const baseDate = new Date();
     baseDate.setDate(baseDate.getDate() - offset * 30);
 
-    const wordsByDate: Record<string, number> = {};
-    sessions.forEach(s => {
-      if (s.sittings && s.sittings.length > 0) {
-        s.sittings.forEach(sitting => {
-          const ts = sitting.savedAt || sitting.sessionStartedAt;
-          if (!ts) return;
-          const d = new Date(ts);
-          if (isNaN(d.getTime())) return;
-          const key = d.toDateString();
-          wordsByDate[key] = (wordsByDate[key] || 0) + (sitting.wordsAdded ?? 0);
-        });
-      } else {
-        const d = getSessionDate(s);
-        if (!d) return;
-        const key = d.toDateString();
-        // Дневная дельта, а не объём заметки: правка 10k-заметки на слово
-        // не должна красить день десятью тысячами (#101).
-        wordsByDate[key] = (wordsByDate[key] || 0) + (s.sessionWordsAdded || s.wordCount || 0);
-      }
-    });
+    const wordsByDate = wordsByDay(sessions, d => d.toDateString());
 
     const activeDays = getActiveDayKeys(sessions);
 

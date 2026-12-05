@@ -5,7 +5,7 @@ import { reportError } from '../../../shared/errors/reportError';
 import { useLanguage } from '../../../shared/i18n';
 import { onDomainEvent } from '../../../core/events/domainEvents';
 import { findMatch } from '../../../core/components/OnThisDayCard';
-import type { ArchiveSession } from '../../../shared/types/common';
+import type { ArchiveSession, SessionSitting } from '../../../shared/types/common';
 
 /**
  * RA1-7: «В этот день» на главном. Берём локальные заметки (корзина и
@@ -46,8 +46,17 @@ export function useOnThisDayHome(userId: string, enabled: boolean): ArchiveSessi
     const load = async () => {
       const docs = (await LocalDocumentService.getDocumentsByOwner(userId))
         .filter(d => !d.trashedAt && !d.excludedFromAI);
+      // Дейлик 05.12, подозрение 2: дни всех подходов, как у архивной карточки, — одной
+      // курсорной транзакцией (E-7). Сбой чтения — первая и последняя даты, как раньше.
+      let real: Map<string, SessionSitting[]> | undefined;
+      try {
+        real = await LocalVersionService.getAllDocumentSittings(userId);
+      } catch (e) {
+        reportError(e, { action: 'onThisDayHome/sittings' }, 'warning');
+      }
       const sessions = docs.map((d): ArchiveSession => {
-        const sittings = [
+        const own = real?.get(d.id);
+        const sittings: SessionSitting[] = own?.length ? own : [
           { id: `${d.id}_first`, documentId: d.id, version: 0, savedAt: d.firstSessionAt },
           ...(d.lastSessionAt !== d.firstSessionAt
             ? [{ id: `${d.id}_last`, documentId: d.id, version: 0, savedAt: d.lastSessionAt }]
