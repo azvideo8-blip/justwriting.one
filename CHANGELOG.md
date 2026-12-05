@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.41 — 2026-12-05
+
+- **[RU]** Серия на экране письма и кружки дней в окне «Завершить» считают каждый день, когда заметку дописывали, — так же, как профиль.
+- **[EN]** The streak on the writing screen and the day dots in the “Finish” window now count every day a note was added to — the same as the profile.
+- **[RU]** Календарь архива отмечает каждый день, когда заметку правили, а при выбранном дне заметка стоит под этим днём.
+- **[EN]** The archive calendar now marks every day a note was edited, and with a day selected the note is listed under that day.
+- **[RU]** Итог «Сегодня» в журнале показывает «—», пока данные не загрузились, а не нули.
+- **[EN]** The “Today” summary in the journal shows “—” until the data has loaded instead of zeros.
+- **[RU]** Текущая серия снова видна в шапке профиля и на экране «Я».
+- **[EN]** The current streak is shown again in the profile header and on the “Me” screen.
+- **[RU]** «В этот день» на главном экране телефона находит заметку и по дню, когда её дописывали, а не только по первому и последнему.
+- **[EN]** “On this day” on the phone home screen now finds a note by any day it was added to, not only the first and the last.
+- **[RU]** Ритм по часам в профиле учитывает каждый раз, когда вы писали, — так же, как «обычный час».
+- **[EN]** The hourly rhythm in the profile now counts every time you wrote — the same as “usual hour”.
+- **[RU]** Заметка, открытая из ответа ИИ, подписана той же датой, что в архиве.
+- **[EN]** A note opened from an AI answer now shows the same date as in the archive.
+
 ## 0.11.40 — 2026-12-04
 
 - **[RU]** Линия прочитанного под шапкой читалки на телефоне стала заметнее.

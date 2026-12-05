@@ -37,6 +37,20 @@ describe('ссылка на заметку из ответа ИИ', () => {
     await waitFor(() => expect(setPreview).toHaveBeenCalledWith(expect.objectContaining({ id: 'local_phone' })));
   });
 
+  // Дейлик 05.12, подозрение 4: та же дата, что в списке архива (последняя правка).
+  // Мутация: вернуть firstSessionAt в useCitationMeta — красный.
+  it('читалка из цитаты подписана датой последней правки, как список архива', async () => {
+    const db = await getLocalDb();
+    await db.put('documents', {
+      id: 'local_dates', uuid: 'uuid-dates', guestId: 'u_cite', title: 'Д',
+      currentVersion: 2, totalWords: 2, totalDuration: 60, sessionsCount: 2, firstSessionAt: 1_000, lastSessionAt: 5_000, tags: [],
+    } as never);
+    const setPreview = vi.fn();
+    const { result } = renderHook(() => useCitationMeta([], null, setPreview, vi.fn()));
+    result.current.handleCitationClick('local_dates');
+    await waitFor(() => expect(setPreview).toHaveBeenCalledWith(expect.objectContaining({ id: 'local_dates', createdAt: 5_000, sessionStartTime: 5_000 })));
+  });
+
   it('заметки нет на устройстве — сообщение, а не тишина', async () => {
     const setPreview = vi.fn();
     const onMissing = vi.fn();

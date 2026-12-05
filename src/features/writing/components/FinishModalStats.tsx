@@ -1,6 +1,8 @@
 import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { formatTime } from '../../../core/utils/formatTime';
+import { getActiveDayKeys } from '../../../core/utils/utils';
+import type { Session } from '../../../types';
 import { StreakDots } from '../../../shared/components/StreakDots';
 import { Button } from '../../../shared/components/Button';
 
@@ -46,6 +48,8 @@ export function FinishModalStats({
   totalWords,
   totalDuration,
 }: FinishModalStatsProps) {
+  // Н-1 (дейлик 05.12): кружки — по всем подходам, как серия, а не по дню группы.
+  const activeDays = React.useMemo(() => getActiveDayKeys(sessionGroups.flatMap(g => g.sessions as Session[])), [sessionGroups]);
   // Ревью 0.9.40: на десктопе крупная цифра серии остаётся, как до MC-3; склоняется
   // только слово под ней («день / дня / дней подряд»), из той же строки без числа.
   const streakWord = tp('finish_streak_days', streakDays).replace(/^\s*\d+\s*/, '');
@@ -73,7 +77,7 @@ export function FinishModalStats({
               <div className="text-center">
                 <div className="text-3xl font-mono font-bold text-brand-primary tabular-nums">{streakDays}</div>
                 <div className="text-label font-bold uppercase tracking-widest text-text-main/60 mt-0.5">{streakWord}</div>
-                <StreakDots sessionGroups={sessionGroups} variant="modal" />
+                <StreakDots sessionGroups={sessionGroups} activeDays={activeDays} variant="modal" />
               </div>
             ) : (
               <div className="text-center text-xs text-text-main/60">{t('finish_streak_zero')}</div>
@@ -140,7 +144,7 @@ export function FinishModalStats({
         <div className="text-center">
           <div className="text-2xl font-mono font-bold text-brand-primary tabular-nums">{streakDays}</div>
           <div className="text-label-sm font-bold uppercase tracking-widest text-text-main/60 mt-1">{streakWord}</div>
-          <StreakDots sessionGroups={sessionGroups} variant="modal" />
+          <StreakDots sessionGroups={sessionGroups} activeDays={activeDays} variant="modal" />
         </div>
       ) : (
         <div className="text-center text-sm text-text-main/60">{t('finish_streak_zero')}</div>

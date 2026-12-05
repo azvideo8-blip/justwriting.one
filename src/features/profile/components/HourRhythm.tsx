@@ -2,14 +2,8 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useLanguage } from '../../../shared/i18n';
 import { Session } from '../../../types';
-import { toDate } from '../../../core/utils/dateUtils';
 import { cn } from '../../../core/utils/utils';
-
-function getSessionHour(s: Session): number | null {
-  const d = s.sessionStartTime ? new Date(s.sessionStartTime) : toDate(s.createdAt);
-  if (!d || isNaN(d.getTime())) return null;
-  return d.getHours();
-}
+import { getSittingTimes } from '../../../core/utils/writingDays';
 
 export function HourRhythm({ sessions }: { sessions: Session[] }) {
   const { t } = useLanguage();
@@ -30,10 +24,9 @@ export function HourRhythm({ sessions }: { sessions: Session[] }) {
 
   const { data, counts, peakHour } = useMemo(() => {
     const counts = new Array(24).fill(0);
-    sessions.forEach(s => {
-      const h = getSessionHour(s);
-      if (h !== null && h >= 0 && h < 24) counts[h]++;
-    });
+    // Дейлик 05.12, подозрение 3: час каждого подхода, как «обычный час» профиля,
+    // а не один час на заметку (её последней правки).
+    for (const s of sessions) for (const d of getSittingTimes(s)) counts[d.getHours()]++;
     const max = Math.max(...counts, 1);
     const normalized = counts.map(c => c / max);
     const peakHour = counts.indexOf(Math.max(...counts));

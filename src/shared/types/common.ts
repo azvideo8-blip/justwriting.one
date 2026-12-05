@@ -44,7 +44,6 @@ export interface UserProfile {
   earnedAchievements?: string[] | undefined;
   totalWordCount?: number | undefined;
   sessionsCount?: number | undefined;
-  streakDays?: number | undefined;
   totalDuration?: number | undefined;
   avgWpm?: number | undefined;
   avgSessionWords?: number | undefined;

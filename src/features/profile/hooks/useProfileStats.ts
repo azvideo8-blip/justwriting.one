@@ -3,8 +3,8 @@ import type { AppUser } from '../../../core/auth/types';
 import { Session } from '../../../types';
 import { loadAllSessions } from '../../../core/services/UnifiedSessionLoader';
 import { calculateStreak, consumeStreakFreezes, getActiveDayKeys } from '../../../core/utils/utils';
+import { getSittingTimes } from '../../../core/utils/writingDays';
 import { syncStreakFreezesWithCloud } from '../../../core/utils/streakFreeze';
-import { toTimestampMs } from '../../../core/utils/dateUtils';
 import { reportError } from '../../../shared/errors/reportError';
 import { loadState, type LoadState } from '../../../shared/loadState';
 
@@ -64,35 +64,12 @@ function computeKPIStats(sessions: Session[], docStats: DocLevelStats): KPIStats
     const dates = new Set<string>();
     const hours: number[] = Array.from({ length: 24 }, () => 0);
 
-    sessions.forEach(s => {
-      try {
-        if (s.sittings && s.sittings.length > 0) {
-          s.sittings.forEach(sitting => {
-            const ts = sitting.savedAt || sitting.sessionStartedAt;
-            if (!ts) return;
-            const d = new Date(ts);
-            if (isNaN(d.getTime())) return;
-            dates.add(d.toDateString());
-            const h = d.getHours();
-            if (!isNaN(h) && h >= 0 && h < 24) {
-              const val = hours[h];
-              if (val !== undefined) hours[h] = val + 1;
-            }
-          });
-        } else {
-          const ts = s.sessionStartTime ?? toTimestampMs(s.createdAt);
-          if (!ts) return;
-          const d = new Date(ts);
-          if (isNaN(d.getTime())) return;
-          dates.add(d.toDateString());
-          const h = d.getHours();
-          if (!isNaN(h) && h >= 0 && h < 24) {
-            const val = hours[h];
-            if (val !== undefined) hours[h] = val + 1;
-          }
-        }
-      } catch (e) { reportError(e, { action: 'parseSessionDate' }, 'warning'); }
-    });
+    for (const s of sessions) {
+      for (const d of getSittingTimes(s)) {
+        dates.add(d.toDateString());
+        hours[d.getHours()] = (hours[d.getHours()] ?? 0) + 1;
+      }
+    }
 
     // День, поставленный заметке вручную, — тот же набор, что у числа серии.
     for (const key of getActiveDayKeys(sessions)) dates.add(key);

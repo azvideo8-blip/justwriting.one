@@ -6,26 +6,30 @@ import { useLanguage } from '../../shared/i18n';
 interface StreakDotsProps {
   sessionGroups: { date: Date; sessions: unknown[] }[];
   variant: 'modal' | 'mobile';
+  /** Дни письма (`toDateString`) по всем подходам — `getActiveDayKeys`. */
+  activeDays?: ReadonlySet<string> | undefined;
 }
 
-export function StreakDots({ sessionGroups, variant }: StreakDotsProps) {
+export function StreakDots({ sessionGroups, variant, activeDays }: StreakDotsProps) {
   const { language } = useLanguage();
   const reducedMotion = useReducedMotion();
 
   const days = useMemo(() => {
+    // Н-1 (дейлик 05.12): день письма — любой подход заметки, а не только день
+    // группы журнала (= последний подход), иначе кружки расходятся с серией.
+    const active = new Set(activeDays);
+    for (const g of sessionGroups) active.add(new Date(g.date).toDateString());
     const result = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setHours(0, 0, 0, 0);
       d.setDate(d.getDate() - i);
-      const hasSession = sessionGroups.some(g =>
-        new Date(g.date).toDateString() === d.toDateString()
-      );
+      const hasSession = active.has(d.toDateString());
       const isToday = i === 0;
       result.push({ date: d, hasSession, isToday });
     }
     return result;
-  }, [sessionGroups]);
+  }, [sessionGroups, activeDays]);
 
   if (variant === 'mobile') {
     return (

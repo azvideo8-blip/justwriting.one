@@ -66,7 +66,6 @@ export const userProfileDbSchema = z.object({
   labels: z.array(labelSchema).optional().catch(undefined),
   totalWordCount: z.number().optional(),
   sessionsCount: z.number().optional(),
-  streakDays: z.number().optional(),
   totalDuration: z.number().optional(),
   avgWpm: z.number().optional(),
   avgSessionWords: z.number().optional(),

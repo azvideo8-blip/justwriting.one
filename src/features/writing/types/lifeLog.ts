@@ -1,4 +1,4 @@
-import { Session } from '../../../shared/types/common';
+import { Session, SessionSitting } from '../../../shared/types/common';
 
 export interface LifeLogVersion {
   wordsAdded: number;
@@ -21,6 +21,8 @@ export interface LifeLogDocument {
   storage: { local: boolean; cloud: boolean };
   mood?: string | undefined;
   versions?: LifeLogVersion[] | undefined;
+  /** Подходы локальной заметки: по ним серия главного экрана видит все дни письма (дейлик 05.12, Н-1). */
+  sittings?: SessionSitting[] | undefined;
 }
 
 export interface DailySummary {

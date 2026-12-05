@@ -194,8 +194,10 @@ export function useCitationMeta(
           tags: doc.tags ?? [],
           labelId: doc.labelId,
           mood: doc.mood,
-          createdAt: doc.firstSessionAt || doc.lastSessionAt || Date.now(),
-          sessionStartTime: doc.firstSessionAt,
+          // Дейлик 05.12, подозрение 4: та же дата, что в списке архива и у связанной
+          // заметки (DocumentPreview) — последняя правка, а не первая.
+          createdAt: doc.lastSessionAt || doc.firstSessionAt || Date.now(),
+          sessionStartTime: doc.lastSessionAt,
           _isLocal: true,
         };
         setPreviewSession(session);

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { cn, parseCloudDate } from '../../../core/utils/utils';
+import { wordsByDay } from '../../../core/utils/writingDays';
 import { useLanguage } from '../../../shared/i18n';
 import { useLifeLog } from '../hooks/useLifeLog';
 import { LifeLogDocument } from '../types/lifeLog';
@@ -136,6 +137,9 @@ export function LifeLogPanel({
   const { execute } = useServiceAction();
   const { isGuest } = useAuthStatus();
   const { sessionGroups, summary, loading, cloudUnknown, refresh, unifiedDocuments } = useLifeLog(userId, isGuest);
+  // Н-3 (дейлик 05.12): журнал не дочитан или облако не ответило — «сегодня 0 слов»
+  // было бы выдумкой; итог дня и серия показываются только по прочитанному целиком.
+  const summaryKnown = !loading && !cloudUnknown;
 
   const requestDelete = async (target: Session) => {
     const ok = await confirm({
@@ -168,22 +172,20 @@ export function LifeLogPanel({
   const sevenDayData = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const wordsByDay: { label: string; words: number; isToday: boolean }[] = [];
+    // Н-1 (дейлик 05.12): слова дня — по подходам (дельта дня), а не объём
+    // заметки целиком в день её последней правки.
+    const byDay = wordsByDay(sessionGroups.flatMap(g => g.sessions), d => d.toDateString());
+    const days: { label: string; words: number; isToday: boolean }[] = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      const group = sessionGroups.find(g => {
-        const gd = new Date(g.date);
-        gd.setHours(0, 0, 0, 0);
-        return gd.getTime() === d.getTime();
-      });
-      const words = group ? group.sessions.reduce((sum, s) => sum + (s.wordCount || 0), 0) : 0;
+      const words = byDay[d.toDateString()] || 0;
       const label = i === 0
         ? t('lifelog_today').slice(0, 2)
         : d.toLocaleDateString(language, { weekday: 'short' }).replace('.', '').slice(0, 2);
-      wordsByDay.push({ label, words, isToday: i === 0 });
+      days.push({ label, words, isToday: i === 0 });
     }
-    return wordsByDay;
+    return days;
   }, [sessionGroups, language, t]);
 
   const docMap = useMemo(() => {
@@ -290,12 +292,12 @@ export function LifeLogPanel({
             <div className="text-label-sm text-text-subtle mb-2">{t('lifelog_today')}</div>
             <div className="flex gap-4 mb-3">
               <div>
-                <div className="text-lg font-bold text-text-main">{summary.totalWords.toLocaleString()}</div>
+                <div className="text-lg font-bold text-text-main">{summaryKnown ? summary.totalWords.toLocaleString() : '—'}</div>
                 <div className="text-label-sm text-text-subtle">{t('lifelog_words')}</div>
               </div>
               <div>
                 <div className="text-lg font-bold text-text-main">
-                  {summary.totalMinutes >= 60
+                  {!summaryKnown ? '—' : summary.totalMinutes >= 60
                     ? `${Math.floor(summary.totalMinutes / 60)}${t('unit_hour')} ${summary.totalMinutes % 60}${t('unit_min')}`
                     : `${summary.totalMinutes}${t('unit_min')}`}
                 </div>
@@ -304,7 +306,7 @@ export function LifeLogPanel({
               {streakDays !== undefined && (
                 <div>
                   <div className="text-lg font-bold text-[var(--flow-pulse-color)]">
-                    {streakDays}
+                    {summaryKnown ? streakDays : '—'}
                   </div>
                   <div className="text-label-sm text-text-subtle">{t('home_streak_days')}</div>
                 </div>
