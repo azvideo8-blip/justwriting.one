@@ -70,7 +70,7 @@ jobs:
           LOG_OPTS="${FROM}..${GITHUB_SHA}"
         fi
         bash scripts/gitleaks-scan.sh "$LOG_OPTS"
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '22'
     - id: twin
@@ -104,7 +104,7 @@ jobs:
       with:
         fetch-depth: 0
     - name: Use Node.js
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '22'
         cache: 'npm'
@@ -453,7 +453,7 @@ jobs:
         if [ "$OUT" = "run=false" ]; then echo "::notice::мобильный e2e пропущен: приложение в этой ветке не менялось"; fi
     - name: Use Node.js
       if: steps.gate.outputs.run == 'true'
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24'
         cache: npm
@@ -501,7 +501,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '22'   # тот же мажор, что и в job build
         cache: 'npm'
