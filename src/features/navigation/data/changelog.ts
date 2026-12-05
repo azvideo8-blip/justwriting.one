@@ -24,6 +24,17 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.41',
+    date: '2026-12-05',
+    announce: false,
+    items: [
+      fix('Серия на экране письма и кружки дней в окне «Завершить» считают каждый день, когда заметку дописывали, — так же, как профиль.', 'The streak on the writing screen and the day dots in the “Finish” window now count every day a note was added to — the same as the profile.'),
+      fix('Календарь архива отмечает каждый день, когда заметку правили, а при выбранном дне заметка стоит под этим днём.', 'The archive calendar now marks every day a note was edited, and with a day selected the note is listed under that day.'),
+      fix('Итог «Сегодня» в журнале показывает «—», пока данные не загрузились, а не нули.', 'The “Today” summary in the journal shows “—” until the data has loaded instead of zeros.'),
+      fix('Текущая серия снова видна в шапке профиля и на экране «Я».', 'The current streak is shown again in the profile header and on the “Me” screen.'),
+    ],
+  },
+  {
     version: '0.11.40',
     date: '2026-12-04',
     announce: false,

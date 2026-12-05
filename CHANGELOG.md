@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.41 — 2026-12-05
+
+- **[RU]** Серия на экране письма и кружки дней в окне «Завершить» считают каждый день, когда заметку дописывали, — так же, как профиль.
+- **[EN]** The streak on the writing screen and the day dots in the “Finish” window now count every day a note was added to — the same as the profile.
+- **[RU]** Календарь архива отмечает каждый день, когда заметку правили, а при выбранном дне заметка стоит под этим днём.
+- **[EN]** The archive calendar now marks every day a note was edited, and with a day selected the note is listed under that day.
+- **[RU]** Итог «Сегодня» в журнале показывает «—», пока данные не загрузились, а не нули.
+- **[EN]** The “Today” summary in the journal shows “—” until the data has loaded instead of zeros.
+- **[RU]** Текущая серия снова видна в шапке профиля и на экране «Я».
+- **[EN]** The current streak is shown again in the profile header and on the “Me” screen.
+
 ## 0.11.40 — 2026-12-04
 
 - **[RU]** Линия прочитанного под шапкой читалки на телефоне стала заметнее.
