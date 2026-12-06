@@ -101,6 +101,30 @@ describe('MV-6a: архив тихо перечитывается после з�
     }
   });
 
+  // Ревью 0.11.42: повтор после сбоя облака не переживает смену пользователя.
+  // Мутация: снять `alive`/clearTimeout в очистке эффекта — красный (третье чтение).
+  it('сменился пользователь — отложенный повтор старого не читает', async () => {
+    loadAllSessions.mockResolvedValueOnce({ sessions: [note('a')], cloudLoadFailed: false });
+    const first = { uid: UID } as never;
+    const { result, rerender } = renderHook(({ u }) => useArchiveSessions(u, UID, k => k), { initialProps: { u: first } });
+    await waitFor(() => expect(result.current.listState.status).toBe('data'));
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      loadAllSessions.mockResolvedValueOnce({ sessions: [], cloudLoadFailed: true });
+      await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: UID, ids: ['b'] }); });
+      loadAllSessions.mockResolvedValue({ sessions: [note('a')], cloudLoadFailed: false });
+      rerender({ u: { uid: UID } as never }); // новое чтение — уже другой user
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(result.current.listState.status).toBe('data'); // полное чтение нового закончено
+      const calls = loadAllSessions.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(loadAllSessions.mock.calls.slice(calls).filter(c => c[1] === first)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      loadAllSessions.mockReset();
+    }
+  });
+
   it('список поменялся за время чтения (своё действие) — старый снимок его не откатывает', async () => {
     const { result } = await mounted();
     const slow = deferred<{ sessions: ArchiveSession[]; cloudLoadFailed: boolean }>();

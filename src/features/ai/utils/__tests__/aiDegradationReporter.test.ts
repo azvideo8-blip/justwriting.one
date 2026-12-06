@@ -26,6 +26,8 @@ describe('aiDegradationReporter', () => {
 
     it('identifies misconfiguration errors', () => {
       expect(classifyCause('AUTH_REQUIRED').category).toBe('misconfiguration');
+      // Ревью 0.11.42: лимит/оплата у поставщика — не «временно». Мутация: вернуть в transient — красный.
+      expect(classifyCause('UPSTREAM_QUOTA').category).toBe('misconfiguration');
       expect(classifyCause('MISCONFIGURED').category).toBe('misconfiguration');
       expect(classifyCause({ code: 'functions/unauthenticated' }).category).toBe('misconfiguration');
     });

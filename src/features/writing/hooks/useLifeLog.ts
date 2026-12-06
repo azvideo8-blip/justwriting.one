@@ -24,8 +24,11 @@ interface UseLifeLogReturn {
   unifiedDocuments: LifeLogDocument[];
   summary: DailySummary;
   loading: boolean;
-  /** Журнал прочитан не целиком: облако, местные заметки или подходы (аудит 06.12 Н-3). */
+  /** Список прочитан не целиком: облако или местные заметки — «Облако недоступно». */
   cloudUnknown: boolean;
+  /** Аудит 06.12 Н-3: подходы не прочитались — дни письма (серия, «Сегодня») неизвестны.
+   *  Отдельно от cloudUnknown: сбой локального чтения облако не обвиняет (ревью 0.11.42). */
+  daysUnknown: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -40,7 +43,8 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
     unified: LifeLogDocument[];
     loading: boolean;
     cloudUnknown: boolean;
-  }>({ owner: userId, documents: [], unified: [], loading: true, cloudUnknown: false });
+    daysUnknown: boolean;
+  }>({ owner: userId, documents: [], unified: [], loading: true, cloudUnknown: false, daysUnknown: false });
   const { t, language } = useLanguage();
   const mountedRef = useRef(true);
   // DY6-7: поздний ответ сверяется с НАСТОЯЩИМ владельцем — замыкание fetch
@@ -61,7 +65,7 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
     const isLatest = () => request === requestRef.current;
     // Ключ не двигаем: чужой владелец ещё не прочитан, и наружу должно выйти
     // «читается», а не прежний список (его прячет производный снимок ниже).
-    setData(s => (s.owner === ownerAtRequest ? { ...s, loading: true, cloudUnknown: false } : s));
+    setData(s => (s.owner === ownerAtRequest ? { ...s, loading: true, cloudUnknown: false, daysUnknown: false } : s));
     try {
       let localDocs: Awaited<ReturnType<typeof LocalDocumentService.getDocumentsByOwner>> = [];
       let didFail = false;
@@ -103,11 +107,12 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
       // Одна курсорная транзакция (E-7). Аудит 06.12 Н-3: не прочитались подходы —
       // дни письма неизвестны, журнал не выдаёт серию «по дню заметки» за прочитанную.
       let sittingsMap: Map<string, SessionSitting[]> | undefined;
+      let sittingsFailed = false;
       try {
         sittingsMap = await LocalVersionService.getAllDocumentSittings(userId);
       } catch (e) {
         reportError(e, { action: 'lifeLog/fetchSittings' }, 'warning');
-        didFail = true;
+        sittingsFailed = true;
       }
       const startTs = startOfToday.getTime();
       const unifiedWithSittings = await Promise.all(
@@ -141,7 +146,7 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
       if (!mountedRef.current || !isLatest()) return;
       if (ownerAtRequest !== currentOwnerRef.current) return;
       // Ход нового владельца: снимок целиком, вместе с ключом.
-      setData({ owner: ownerAtRequest, documents: cloudDocs, unified: unifiedWithSittings, loading: false, cloudUnknown: didFail });
+      setData({ owner: ownerAtRequest, documents: cloudDocs, unified: unifiedWithSittings, loading: false, cloudUnknown: didFail, daysUnknown: sittingsFailed });
     } catch (e) {
       reportError(e, { action: 'lifeLog/fetchSessions' });
     } finally {
@@ -151,7 +156,7 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
         // список с пометкой «неизвестно», а не «записей нет».
         setData(s => (s.owner === ownerAtRequest
           ? { ...s, loading: false }
-          : { owner: ownerAtRequest, documents: [], unified: [], loading: false, cloudUnknown: true }));
+          : { owner: ownerAtRequest, documents: [], unified: [], loading: false, cloudUnknown: true, daysUnknown: true }));
       }
     }
   }, [userId, isGuest, startOfToday]);
@@ -176,10 +181,10 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
   // userId и наружу не выйдет (возврата прежнего списка при смене тоже нет:
   // данные нового владельца ещё не прочитаны). useMemo — чтобы производные
   // summary/группы не пересобирались на каждый рендер.
-  const { documents, unifiedDocuments, loading, cloudUnknown } = useMemo(() => (
+  const { documents, unifiedDocuments, loading, cloudUnknown, daysUnknown } = useMemo(() => (
     data.owner === userId
-      ? { documents: data.documents, unifiedDocuments: data.unified, loading: data.loading, cloudUnknown: data.cloudUnknown }
-      : { documents: [] as Document[], unifiedDocuments: [] as LifeLogDocument[], loading: true, cloudUnknown: false }
+      ? { documents: data.documents, unifiedDocuments: data.unified, loading: data.loading, cloudUnknown: data.cloudUnknown, daysUnknown: data.daysUnknown }
+      : { documents: [] as Document[], unifiedDocuments: [] as LifeLogDocument[], loading: true, cloudUnknown: false, daysUnknown: false }
   ), [data, userId]);
 
   const summary = useMemo(
@@ -199,6 +204,7 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
     summary,
     loading,
     cloudUnknown,
+    daysUnknown,
     refresh: fetchSessions,
   };
 }

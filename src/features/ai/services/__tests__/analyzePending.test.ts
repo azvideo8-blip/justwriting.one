@@ -148,6 +148,19 @@ describe('NoteAnalysisService.analyzePending', () => {
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 
+  // Ревью 0.11.42: лимит/оплата у поставщика (Н-6) — стоп сразу, как общий потолок.
+  // Мутация: снять UPSTREAM_QUOTA из ветки GLOBAL_LIMIT — красный (три отказа, 'errors').
+  it('stops at once when the provider refuses for its limit or payment', async () => {
+    documents = Array.from({ length: 10 }, (_, i) => ({ id: `doc_${i}` }));
+    contentByDoc = Object.fromEntries(documents.map(d => [d.id, LONG]));
+    summarize.mockResolvedValue({ ok: false, error: 'UPSTREAM_QUOTA' });
+
+    const result = await run();
+
+    expect(result.stopped).toBe('global');
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
   it('gives up after three refusals in a row rather than burning the whole queue', async () => {
     documents = Array.from({ length: 10 }, (_, i) => ({ id: `doc_${i}` }));
     contentByDoc = Object.fromEntries(documents.map(d => [d.id, LONG]));

@@ -93,6 +93,13 @@ describe('embeddingIndexer excludes AI-hidden and trashed notes (D-1)', () => {
     expect(AIService.embed).not.toHaveBeenCalled();
   });
 
+  // Ревью 0.11.42: лимит/оплата у поставщика останавливает проход индексации.
+  // Мутация: снять UPSTREAM_QUOTA в indexDocument — красный ('error').
+  it('provider limit or payment refusal stops the pass', async () => {
+    vi.mocked(AIService.embed).mockResolvedValueOnce({ ok: false, error: 'UPSTREAM_QUOTA' });
+    await expect(indexDocument(NORMAL_ID)).resolves.toBe('daily');
+  });
+
   it('still indexes a visible note', async () => {
     await expect(indexDocument(NORMAL_ID)).resolves.toBe('ok');
     expect(AIService.embed).toHaveBeenCalledWith({ content: CONTENTS[NORMAL_ID] });

@@ -104,7 +104,9 @@ export async function indexDocument(documentId: string, force = false): Promise<
   if (isExcludedFromAI(await db.get('documents', documentId))) return 'skip';
   const result = await AIService.embed({ content });
   if (!result.ok) {
-    if (isDayLimitError(result.error)) return 'daily';
+    // Ревью 0.11.42: лимит/оплата у поставщика — проход останавливается, как на дневном
+    // лимите (до Н-6 это был RATE_LIMIT → 'rate'); иначе каждая заметка — отказ.
+    if (isDayLimitError(result.error) || result.error === 'UPSTREAM_QUOTA') return 'daily';
     if (result.error === 'RATE_LIMIT') return 'rate';
     if (result.error === 'TOO_LONG' || result.error === 'INVALID_ARGUMENT') {
       await AIEmbeddingService.save({

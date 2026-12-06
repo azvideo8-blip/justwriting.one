@@ -73,9 +73,11 @@ describe('useLifeLog — unknown is not empty', () => {
     expect(result.current.unifiedDocuments).toEqual([]);
   });
 
-  // Аудит 06.12 Н-3: подходы не прочитались — запись видна, но журнал «неизвестно»
-  // (серия и «Сегодня» без подходов неполные). Мутация: снять didFail у подходов — красный.
-  it('sittings could not be read — the note is still shown, the journal is unknown', async () => {
+  // Аудит 06.12 Н-3: подходы не прочитались — запись видна, дни письма «неизвестно»
+  // (серия и «Сегодня» без подходов неполные), а облако не обвиняется — чтение
+  // локальное (ревью 0.11.42). Мутации: снять sittingsFailed — красный; вернуть
+  // didFail у подходов — красный.
+  it('sittings could not be read — the note is still shown, days are unknown, the cloud is not blamed', async () => {
     mocks.getUserDocuments.mockResolvedValue([]);
     mocks.getDocumentsByOwner.mockResolvedValue([{ id: 'l1', guestId: 'user_1', title: 'ok', currentVersion: 1, totalWords: 1, totalDuration: 0, sessionsCount: 1, firstSessionAt: Date.now(), lastSessionAt: Date.now(), tags: [] }]);
     getAllDocumentSittings.mockRejectedValueOnce(new Error('idb down'));
@@ -84,6 +86,7 @@ describe('useLifeLog — unknown is not empty', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.unifiedDocuments).toHaveLength(1);
-    expect(result.current.cloudUnknown).toBe(true);
+    expect(result.current.daysUnknown).toBe(true);
+    expect(result.current.cloudUnknown).toBe(false);
   });
 });

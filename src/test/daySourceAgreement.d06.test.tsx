@@ -6,7 +6,7 @@
 // профиля/архива (loadAllSessions), и все показания обязаны совпасть.
 // Мутации (каждая — красный): «+1» по датам групп (`streakForFinish`); «Сегодня» по
 // `lastSessionAt` (`computeDailySummary`); снять подходы в `useLifeLog`; сбой чтения
-// подходов без `cloudUnknown`.
+// подходов без `daysUnknown`.
 import 'fake-indexeddb/auto';
 import React, { type ReactNode } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -55,12 +55,12 @@ async function seedNote(i: number, spec: NoteSpec) {
 async function readAll() {
   const log = renderHook(() => useLifeLog(UID, true), { wrapper });
   await waitFor(() => expect(log.result.current.loading).toBe(false));
-  const { sessionGroups, summary, cloudUnknown } = log.result.current;
+  const { sessionGroups, summary, cloudUnknown, daysUnknown } = log.result.current;
   const mainSessions = sessionGroups.flatMap(g => g.sessions);
   const streak = renderHook(() => useStreak(sessionGroups, UID)).result.current.days;
   const profile = (await loadAllSessions(UID, null)).sessions as Session[];
   log.unmount();
-  return { sessionGroups, summary, cloudUnknown, mainSessions, streak, profile };
+  return { sessionGroups, summary, cloudUnknown, daysUnknown, mainSessions, streak, profile };
 }
 
 function assertAgreement(r: Awaited<ReturnType<typeof readAll>>, label: string) {
@@ -121,7 +121,8 @@ describe('ворота поведения: дни письма сходятся 
     await seedNote(0, { daysAgo: [2, 1, 0] });
     vi.spyOn(LocalVersionService, 'getAllDocumentSittings').mockRejectedValueOnce(new Error('MARKER_D06 idb'));
     const r = await readAll();
-    expect(r.cloudUnknown).toBe(true);
-    expect(streakForFinish(r.streak, r.sessionGroups, true, !r.cloudUnknown), 'без «+1» при неизвестном журнале').toBe(r.streak);
+    expect(r.daysUnknown).toBe(true);
+    expect(r.cloudUnknown, 'локальный сбой облако не обвиняет').toBe(false);
+    expect(streakForFinish(r.streak, r.sessionGroups, true, !r.daysUnknown), 'без «+1» при неизвестном журнале').toBe(r.streak);
   });
 });

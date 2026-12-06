@@ -135,18 +135,22 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   // пришедшая заметка не появлялась до перезахода. Догрузка текста — не своё
   // действие: она шла почти всегда и съедала снимок.
   useEffect(() => {
+    // Ревью 0.11.42: повтор живёт не дольше подписки — со сменой user/userId старое
+    // замыкание не читает и не кладёт список.
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const quietReload = async (ids: string[] | undefined, retriesLeft: number): Promise<void> => {
       const before = latestRef.current;
-      if (!mountedRef.current || before.read.status !== 'done') return;
+      if (!alive || !mountedRef.current || before.read.status !== 'done') return;
       const edits = ownEditsRef.current;
       const wasPartial = before.read.cloudFailed;
       const retry = (delay: number) => {
         if (retriesLeft <= 0) return;
-        setTimeout(() => { void quietReload(ids, retriesLeft - 1); }, delay);
+        timer = setTimeout(() => { void quietReload(ids, retriesLeft - 1); }, delay);
       };
       try {
         const result = await loadAllSessions(userId, user, { withContent: true });
-        if (!mountedRef.current) return;
+        if (!alive || !mountedRef.current) return;
         if (result.cloudLoadFailed) { retry(QUIET_CLOUD_RETRY_MS); return; }
         if (ownEditsRef.current !== edits) { retry(0); return; }
         const latest = latestRef.current;
@@ -160,10 +164,11 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
       }
     };
-    return onDomainEvent(e => {
+    const off = onDomainEvent(e => {
       if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
       void quietReload(e.ids, QUIET_RETRIES);
     });
+    return () => { alive = false; clearTimeout(timer); off(); };
   }, [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {

@@ -206,7 +206,9 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     }
   }, [sessionToContinue, actions, navigate, location.pathname]);
 
-  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog, cloudUnknown: lifeLogUnknown, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
+  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog, cloudUnknown: lifeLogCloudUnknown, daysUnknown: lifeLogDaysUnknown, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
+  // Серия и «+1» неполны и при сбое облака, и при сбое подходов (Н-3).
+  const lifeLogUnknown = lifeLogCloudUnknown || lifeLogDaysUnknown;
   const streakView = useStreak(lifeLogGroups, userId);
   const streakDays = streakView.days;
   const streakFreezeUsed = streakView.freezeUsed;
