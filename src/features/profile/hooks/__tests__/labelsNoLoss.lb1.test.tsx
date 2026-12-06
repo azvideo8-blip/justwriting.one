@@ -517,14 +517,23 @@ describe('LB-1 / I-1: что изменилось, решает форма по 
     expect(await cloudNames()).toEqual(['Альфа']);
   });
 
+  // Два слоя: `once` в useLabelEditor не пускает второе сохранение формы (счёт `adds`;
+  // мутация — снять проверку `savingRef.current.has(form)` → красный), а идемпотентный
+  // addLabel держит облако (одна метка и одна запись — и без `once`).
   it('два нажатия «Сохранить» подряд в форме новой метки — одна метка', async () => {
     await seed(['Альфа']);
-    const { result } = mountWithEditor();
+    let adds = 0;
+    const { result } = renderHook(() => {
+      const labels = useProfileLabels(UID);
+      const addLabel = (l: { name: string; color: string }) => { adds++; return labels.addLabel(l); };
+      return { labels, editor: useLabelEditor({ ...labels, addLabel, labels: labels.labels }) };
+    }, { wrapper });
     await waitFor(() => expect(result.current.labels.labels.length).toBe(1));
     act(() => { result.current.editor.setAddingLabel(true); result.current.editor.setNewLabelName('Бета'); });
     const writes = cloud.calls.write;
     act(() => { result.current.editor.handleAddLabel(); result.current.editor.handleAddLabel(); });
     await settled(result);
+    expect(adds, 'второе нажатие прошло мимо once').toBe(1);
     expect(await cloudNames()).toEqual(['Альфа', 'Бета']);
     expect(cloud.calls.write).toBe(writes + 1);
   });
