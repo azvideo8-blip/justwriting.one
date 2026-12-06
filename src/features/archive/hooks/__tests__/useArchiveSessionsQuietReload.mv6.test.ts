@@ -86,23 +86,36 @@ describe('MV-6a: архив тихо перечитывается после з�
 
   it('облако не ответило — частичный снимок не кладётся поверх полного', async () => {
     const { result } = await mounted();
-    loadAllSessions.mockResolvedValueOnce({ sessions: [], cloudLoadFailed: true });
-    await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: UID, ids: ['b'] }); });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-    expect(loadAllSessions).toHaveBeenCalledTimes(2);
-    expect(ids(result)).toEqual(['a']);
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      loadAllSessions.mockResolvedValueOnce({ sessions: [], cloudLoadFailed: true });
+      await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: UID, ids: ['b'] }); });
+      expect(loadAllSessions).toHaveBeenCalledTimes(2);
+      expect(ids(result)).toEqual(['a']);
+      // Н-2: облако ответило позже — повтор приносит пришедшее (забор его больше не назовёт).
+      loadAllSessions.mockResolvedValueOnce({ sessions: [note('b'), note('a')], cloudLoadFailed: false });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(ids(result)).toEqual(['b', 'a']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('список поменялся за время чтения (своё действие) — старый снимок его не откатывает', async () => {
     const { result } = await mounted();
     const slow = deferred<{ sessions: ArchiveSession[]; cloudLoadFailed: boolean }>();
     loadAllSessions.mockReturnValueOnce(slow.promise);
+    // Н-2: повторное чтение — уже после своей правки.
+    loadAllSessions.mockResolvedValueOnce({ sessions: [note('b'), note('a', { title: 'своя правка' })], cloudLoadFailed: false });
     await act(async () => { emitDomainEvent({ type: 'sync.notesPulled', userId: UID, ids: ['b'] }); });
     updateArchiveField.mockResolvedValueOnce({ ok: true });
     await act(async () => { await result.current.handleTitleChange(result.current.sessions[0]!, 'своя правка'); });
     expect(result.current.sessions[0]?.title).toBe('своя правка');
     await act(async () => { slow.resolve({ sessions: [note('b'), note('a')], cloudLoadFailed: false }); await slow.promise; });
-    expect(result.current.sessions).toEqual([expect.objectContaining({ id: 'a', title: 'своя правка' })]);
+    expect(result.current.sessions.find(s => s.id === 'a')?.title).toBe('своя правка');
+    // Н-2: старый снимок брошен, но пришедшее не потеряно — чтение повторено.
+    await waitFor(() => expect(ids(result)).toEqual(['b', 'a']));
+    expect(result.current.sessions.find(s => s.id === 'a')?.title).toBe('своя правка');
   });
 
   it('MV-6b: пришедшее помечено по облачному id, своё старое — нет', async () => {

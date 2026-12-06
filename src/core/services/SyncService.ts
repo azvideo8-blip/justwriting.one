@@ -511,8 +511,8 @@ export const SyncService = {
     try {
       const res = await CloudSyncService.pullNotesByRev(userId, opts);
       if (!res.locked) {
+        // sync.notesPulled шлёт сам pullNotesByRev — и при сбое после применения (Н-5).
         if (res.downloaded + res.reconciled > 0) announceQueueChange();
-        announceNotesPulled(userId, res); // намеренно: возвращает тот же res — его поля читают вызывающие pullNotes
         await syncStreakFreezesWithCloud(userId).catch(e =>
           reportError(e, { action: 'syncStreakFreezes_pullNotes', userId })
         );
