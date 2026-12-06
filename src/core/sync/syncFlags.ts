@@ -19,7 +19,8 @@ const SYNC_PULL_BY_REV_DEFAULT = false;
 
 const cached = new Map<string, { uid: string; value: boolean }>();
 
-export async function flagEnabled(flag: string, uid: string, fallback: boolean, action: string): Promise<boolean> {
+/** `action: null` — флаг чисто визуальный: сбой чтения не пишется в журнал (Н-7, аудит 06.12). */
+export async function flagEnabled(flag: string, uid: string, fallback: boolean, action: string | null): Promise<boolean> {
   const hit = cached.get(flag);
   if (hit?.uid === uid) return hit.value;
   try {
@@ -31,7 +32,7 @@ export async function flagEnabled(flag: string, uid: string, fallback: boolean, 
     cached.set(flag, { uid, value });
     return value;
   } catch (e) {
-    reportError(e, { action, uid }, 'warning');
+    if (action) reportError(e, { action, uid }, 'warning');
     return fallback;
   }
 }

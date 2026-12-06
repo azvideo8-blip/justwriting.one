@@ -13,9 +13,10 @@ const ATTR = 'data-note-vt';
 const NAME = 'note-title';
 const READER = '[data-testid="note-reader"]';
 
-/** Флаг владельца: без строки в `feature_flags`, у гостя и при сбое чтения — выключено. */
+/** Флаг владельца: без строки в `feature_flags`, у гостя и при сбое чтения — выключено.
+ *  Н-7: читается у всех на каждом входе в архив — без сети молча, не «нет связи» в журнал. */
 export const noteMorphEnabled = (uid: string | undefined): Promise<boolean> =>
-  uid ? flagEnabled('note_morph', uid, false, 'featureFlag_noteMorph') : Promise.resolve(false);
+  uid ? flagEnabled('note_morph', uid, false, null) : Promise.resolve(false);
 
 /**
  * Можно ли переезжать: есть API, не «уменьшить движение», кусок читалки загружен
