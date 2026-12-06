@@ -18,6 +18,28 @@ export const DIALOGUE_SCHEMA = 2 as const;
  */
 export const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
+/**
+ * S-37 (хвост П-6, 06.12): надгробия реплик живут не сроком по часам прибора, а числом.
+ * Убежавшие на 90 дней часы «протухали» отметки, и удалённая реплика возвращалась из
+ * живой копии. Союз по id (отметка — наибольшая); при переполнении уходят самые старые —
+ * для одних и тех же входов одинаково на любом приборе, поэтому копии сходятся.
+ * ponytail: потолок — копия, пропустившая больше MESSAGE_TOMBSTONE_CAP удалений, может
+ * вернуть удалённую реплику; ~55 байт на отметку, 1000 — ~55 КБ при пределе диалога 4 МБ.
+ */
+export const MESSAGE_TOMBSTONE_CAP = 1000;
+
+type MessageTombstone = { id: string; at: number };
+
+export function unionMessageTombstones(...lists: ReadonlyArray<MessageTombstone[] | undefined>): MessageTombstone[] {
+  const byId = new Map<string, number>();
+  for (const list of lists) for (const t of list ?? []) byId.set(t.id, Math.max(byId.get(t.id) ?? 0, t.at));
+  const idOrder = (x: MessageTombstone, y: MessageTombstone) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+  return [...byId].map(([id, at]) => ({ id, at }))
+    .sort((x, y) => y.at - x.at || idOrder(x, y))
+    .slice(0, MESSAGE_TOMBSTONE_CAP)
+    .sort(idOrder);
+}
+
 export function newMessageId(): string {
   return randomUUID();
 }
@@ -252,12 +274,9 @@ export function mergeDialogues(local: AIDialogue, cloud: AIDialogue, now = Date.
   const aNewer = (a.updatedAt ?? 0) >= (b.updatedAt ?? 0);
   const newer = aNewer ? a : b;
 
-  // S-37: надгробие реплики живёт срок — по часам прибора (решение S-37, не П-6).
-  const tomb = new Map<string, number>();
-  for (const t of [...(a.deletedMessages ?? []), ...(b.deletedMessages ?? [])]) {
-    if (now - t.at > TOMBSTONE_TTL_MS) continue;
-    tomb.set(t.id, Math.max(tomb.get(t.id) ?? 0, t.at));
-  }
+  // S-37: надгробия реплик — союз с потолком по числу, без часов прибора.
+  const deletedMessages = unionMessageTombstones(a.deletedMessages, b.deletedMessages);
+  const tomb = new Set(deletedMessages.map(t => t.id));
 
   let common = 0;
   while (common < a.messages.length && common < b.messages.length && a.messages[common]?.id === b.messages[common]?.id) common++;
@@ -283,7 +302,6 @@ export function mergeDialogues(local: AIDialogue, cloud: AIDialogue, now = Date.
 
   const messages = [...prefix, ...tail];
   const extracted = furthestExtractedId(a, b, messages);
-  const deletedMessages = [...tomb].map(([id, at]) => ({ id, at })).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 
   const result: AIDialogue = {
     ...newer,

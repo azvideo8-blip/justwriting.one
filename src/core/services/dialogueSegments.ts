@@ -15,7 +15,7 @@
 // слияние тривиально; сливается только открытый хвост. Любая запись — это CAS одной
 // строки, перехода «половина записана» в принципе нет.
 import type { AIDialogue, DialogueMessage } from '../storage/localDb';
-import { DIALOGUE_SCHEMA, TOMBSTONE_TTL_MS } from '../storage/dialogueMerge';
+import { DIALOGUE_SCHEMA, unionMessageTombstones } from '../storage/dialogueMerge';
 
 /** 400 КБ, а не 500: запас на то, что envelope (id, отметки, nonce) доезжает в той же
  *  строке, и на рост variants у последней реплики. */
@@ -268,7 +268,7 @@ export function planDialogue(
 
 /** Окно сегмента опознаётся по firstAt: переоткрытие (правка внутри закрытого
  *  сегмента) даёт тому же окну новое имя. В head на одно окно — одна ссылка. */
-export function mergeHeads(a: DialogueHead, b: DialogueHead, now = Date.now()): DialogueHead {
+export function mergeHeads(a: DialogueHead, b: DialogueHead): DialogueHead {
   const newer = a.updatedAt >= b.updatedAt ? a : b;
   const older = newer === a ? b : a;
 
@@ -280,7 +280,7 @@ export function mergeHeads(a: DialogueHead, b: DialogueHead, now = Date.now()): 
     }
   }
 
-  const deletedMessages = mergeTombstones(a.deletedMessages, b.deletedMessages, now);
+  const deletedMessages = unionMessageTombstones(a.deletedMessages, b.deletedMessages);
   const head: DialogueHead = {
     head: true,
     id: newer.id,
@@ -305,14 +305,6 @@ export function mergeHeads(a: DialogueHead, b: DialogueHead, now = Date.now()): 
     if (v !== undefined) (head as unknown as Record<string, unknown>)[k] = v;
   }
   return head;
-}
-
-function mergeTombstones(a: { id: string; at: number }[] | undefined, b: { id: string; at: number }[] | undefined, now: number) {
-  const byId = new Map<string, number>();
-  for (const list of [a ?? [], b ?? []]) for (const t of list) byId.set(t.id, Math.max(byId.get(t.id) ?? 0, t.at));
-  return [...byId.entries()]
-    .filter(([, at]) => now - at < TOMBSTONE_TTL_MS)
-    .map(([id, at]) => ({ id, at }));
 }
 
 /** Собирает диалог из head и пришедших сегментов. Неизвестные сегменты (head ещё не
