@@ -114,6 +114,8 @@ const RULE_MARKS: Record<string, number> = {
   'core/data/providers/localStore.ts': 1,
   // Шаг 6 DW-4: `decideDraftCopy` и чтение переехали в мутатор — разметка едет за кодом.
   'features/writing/services/draftWriter.ts': 1,
+  // П-6 (аудит 06.12): удаление разговора и реплик при слиянии — без часов прибора.
+  'core/storage/dialogueMerge.ts': 1,
 };
 
 /**

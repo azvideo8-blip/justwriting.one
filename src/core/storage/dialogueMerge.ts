@@ -231,8 +231,14 @@ export function mergeDialogues(local: AIDialogue, cloud: AIDialogue, now = Date.
   // S-58: удаление побеждает. Ходы, дописанные на другом устройстве после
   // удаления, пропадают — это и значит «удалить»; подтверждение в интерфейсе
   // говорит, что действие необратимо.
-  if (isTombstoned(local, now) || isTombstoned(cloud, now)) {
-    const deletedAt = Math.max(isTombstoned(local, now) ? local.deletedAt! : 0, isTombstoned(cloud, now) ? cloud.deletedAt! : 0);
+  // П-6 (аудит 06.12): решение — по наличию отметки удаления, не по её возрасту на
+  // часах прибора: убежавшие на 90 дней часы «протухали» надгробие, и удалённый
+  // разговор воскресал из живой копии. Срок (isTombstoned) — только уборка в list().
+  /*gate:clock-rule*/
+  const localDeleted = typeof local.deletedAt === 'number';
+  const cloudDeleted = typeof cloud.deletedAt === 'number';
+  if (localDeleted || cloudDeleted) {
+    const deletedAt = Math.max(localDeleted ? local.deletedAt! : 0, cloudDeleted ? cloud.deletedAt! : 0);
     const source = (local.updatedAt ?? 0) >= (cloud.updatedAt ?? 0) ? local : cloud;
     const result = tombstoneDialogue({ ...source, createdAt: Math.min(local.createdAt ?? 0, cloud.createdAt ?? 0) }, deletedAt);
     result.updatedAt = dialogueFingerprint(result) === dialogueFingerprint(cloud)
@@ -240,11 +246,13 @@ export function mergeDialogues(local: AIDialogue, cloud: AIDialogue, now = Date.
       : Math.max(now, (local.updatedAt ?? 0) + 1, (cloud.updatedAt ?? 0) + 1);
     return result;
   }
+  /*endgate:clock-rule*/
   const a = adoptIds(local, cloud);
   const b = adoptIds(cloud, local);
   const aNewer = (a.updatedAt ?? 0) >= (b.updatedAt ?? 0);
   const newer = aNewer ? a : b;
 
+  // S-37: надгробие реплики живёт срок — по часам прибора (решение S-37, не П-6).
   const tomb = new Map<string, number>();
   for (const t of [...(a.deletedMessages ?? []), ...(b.deletedMessages ?? [])]) {
     if (now - t.at > TOMBSTONE_TTL_MS) continue;
