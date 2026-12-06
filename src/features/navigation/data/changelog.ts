@@ -24,6 +24,23 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.42',
+    date: '2026-12-06',
+    announce: false,
+    items: [
+      fix('«Сегодня N слов» в журнале и «+1» в окне «Завершить» считают день, когда вы писали, а не день последней правки заметки.', '“Today N words” in the journal and the “+1” in the “Finish” window now count the day you wrote, not the day the note was last edited.'),
+      fix('Если журнал прочитать не удалось, серия на экране письма и итог «Сегодня» не показывают неверное число.', 'If the journal could not be read, the streak on the writing screen and the “Today” summary no longer show a wrong number.'),
+      fix('Только что сохранённая заметка больше не пропадает из журнала, если журнал в этот момент ещё загружался.', 'A note you just saved no longer disappears from the journal if the journal was still loading at that moment.'),
+      fix('Заметка, пришедшая с другого устройства, появляется в открытом архиве, даже если в этот момент догружался текст или связь оборвалась посреди синхронизации.', 'A note that arrives from another device now shows up in the open archive even if note text was loading at that moment or the connection dropped mid-sync.'),
+      fix('Заметка без названия из облака больше не мигает надписью «Заметка из облака», когда архив обновляется.', 'An untitled cloud note no longer flashes “Note from the cloud” when the archive refreshes.'),
+      fix('Отказ сервиса ИИ из-за лимита или оплаты на нашей стороне назван понятно — кроме ответа в чате, который пишется на глазах.', 'When the AI service refuses because of a limit or payment on our side, the message now says so — except for chat answers that stream as they are written.'),
+      fix('Разговор, удалённый на другом устройстве, больше не попадает к ИИ в «выводы прошлых разговоров».', 'A conversation deleted on another device no longer reaches the AI in “insights from past conversations”.'),
+      fix('Удалённый разговор не возвращается на устройстве со сбитыми часами.', 'A deleted conversation no longer comes back on a device whose clock is off.'),
+      fix('«Выйти и удалить данные» больше не мешает минуту сохранять черновик новому гостю в соседней вкладке.', '“Sign out and delete data” no longer blocks a new guest in another tab from saving a draft for a minute.'),
+      fix('Без сети архив больше не пишет в журнал «Нет связи с сервером» из-за настройки анимации.', 'When offline, the archive no longer logs “No connection to the server” because of an animation setting.'),
+    ],
+  },
+  {
     version: '0.11.41',
     date: '2026-12-05',
     announce: false,

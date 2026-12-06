@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.42 — 2026-12-06
+
+- **[RU]** «Сегодня N слов» в журнале и «+1» в окне «Завершить» считают день, когда вы писали, а не день последней правки заметки.
+- **[EN]** “Today N words” in the journal and the “+1” in the “Finish” window now count the day you wrote, not the day the note was last edited.
+- **[RU]** Если журнал прочитать не удалось, серия на экране письма и итог «Сегодня» не показывают неверное число.
+- **[EN]** If the journal could not be read, the streak on the writing screen and the “Today” summary no longer show a wrong number.
+- **[RU]** Только что сохранённая заметка больше не пропадает из журнала, если журнал в этот момент ещё загружался.
+- **[EN]** A note you just saved no longer disappears from the journal if the journal was still loading at that moment.
+- **[RU]** Заметка, пришедшая с другого устройства, появляется в открытом архиве, даже если в этот момент догружался текст или связь оборвалась посреди синхронизации.
+- **[EN]** A note that arrives from another device now shows up in the open archive even if note text was loading at that moment or the connection dropped mid-sync.
+- **[RU]** Заметка без названия из облака больше не мигает надписью «Заметка из облака», когда архив обновляется.
+- **[EN]** An untitled cloud note no longer flashes “Note from the cloud” when the archive refreshes.
+- **[RU]** Отказ сервиса ИИ из-за лимита или оплаты на нашей стороне назван понятно — кроме ответа в чате, который пишется на глазах.
+- **[EN]** When the AI service refuses because of a limit or payment on our side, the message now says so — except for chat answers that stream as they are written.
+- **[RU]** Разговор, удалённый на другом устройстве, больше не попадает к ИИ в «выводы прошлых разговоров».
+- **[EN]** A conversation deleted on another device no longer reaches the AI in “insights from past conversations”.
+- **[RU]** Удалённый разговор не возвращается на устройстве со сбитыми часами.
+- **[EN]** A deleted conversation no longer comes back on a device whose clock is off.
+- **[RU]** «Выйти и удалить данные» больше не мешает минуту сохранять черновик новому гостю в соседней вкладке.
+- **[EN]** “Sign out and delete data” no longer blocks a new guest in another tab from saving a draft for a minute.
+- **[RU]** Без сети архив больше не пишет в журнал «Нет связи с сервером» из-за настройки анимации.
+- **[EN]** When offline, the archive no longer logs “No connection to the server” because of an animation setting.
+
 ## 0.11.41 — 2026-12-05
 
 - **[RU]** Серия на экране письма и кружки дней в окне «Завершить» считают каждый день, когда заметку дописывали, — так же, как профиль.
