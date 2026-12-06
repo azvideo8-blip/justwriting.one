@@ -46,6 +46,8 @@ interface MobileWriteScreenProps {
   /** MR-6: «Писать» открывает редактор — экран-заглушка больше не нужен. */
   status?: string;
   streakDays?: number;
+  /** Аудит 06.12 П-1: журнал не прочитался — чип серии не показывается (число было бы неверным). */
+  streakKnown?: boolean;
   /** RA1-6: серия держится на заморозке — сказать об этом, а не молчать. */
   streakFreezeUsed?: boolean;
   /** Режим, с которым стартует сессия по первой букве (может остаться от прошлой). */
@@ -71,7 +73,7 @@ interface MobileWriteScreenProps {
 
 export function MobileWriteScreen({
   onPlay, onStop, saveStatus, saveErrorKind, keystrokeTrackerRef, renderAiPanel,
-  status: statusProp, streakDays = 0, streakFreezeUsed = false, sessionType = 'free', onOpenSetup, hasDraft, draftInEditor, restoreDraft, discardDraft, removeDraft,
+  status: statusProp, streakDays = 0, streakKnown = true, streakFreezeUsed = false, sessionType = 'free', onOpenSetup, hasDraft, draftInEditor, restoreDraft, discardDraft, removeDraft,
   userId, isGuest, onContinueNote, onOpenMemory,
 }: MobileWriteScreenProps) {
   const { t, tp, language } = useLanguage();
@@ -315,7 +317,7 @@ export function MobileWriteScreen({
               </span>
             ) : isIdleState ? (
               /* RA1-6; владелец 27.10: при нуле чип сам не рисуется. */
-              <StreakChip days={streakDays} displayDays={streakShown} />
+              <StreakChip days={streakKnown ? streakDays : 0} displayDays={streakShown} />
             ) : (
             /* U-2, U-17: время — Inter tabular-nums без плашки и свечения, как на десктопе;
                точка остаётся только сигналом паузы. */

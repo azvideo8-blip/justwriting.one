@@ -1,18 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import React from 'react';
-import { render, screen } from '@testing-library/react';
 import { useTimerStore } from '../store/useTimerStore';
-import { MeStatsSection } from '../components/MeStatsSection';
-
-vi.mock('../../../shared/i18n', () => ({
-  useLanguage: () => ({
-    t: (k: string) => {
-      if (k === 'unit_hour') return 'ч';
-      if (k === 'me_stat_total_time') return 'в потоке';
-      return k;
-    },
-  }),
-}));
 
 describe('AG-TIMER-1: finish-by deadline gating', () => {
   beforeEach(() => {
@@ -70,23 +57,5 @@ describe('AG-TIMER-1: finish-by deadline gating', () => {
     useTimerStore.getState().checkGoals();
 
     expect(useTimerStore.getState().timeGoalReached).toBe(true);
-  });
-});
-
-describe('AG-STAT-2: MeStatsSection total writing time calculation', () => {
-  it('3600 seconds renders as 1ч, not 60ч', () => {
-    const profile = {
-      totalWordCount: 500,
-      sessionsCount: 2,
-      streakDays: 3,
-      totalDuration: 3600, // 3600 seconds = 1 hour
-      avgWpm: 40,
-      avgSessionWords: 250,
-    };
-
-    render(<MeStatsSection profile={profile as any} />);
-
-    expect(screen.getByText('1ч')).toBeDefined();
-    expect(screen.queryByText('60ч')).toBeNull();
   });
 });

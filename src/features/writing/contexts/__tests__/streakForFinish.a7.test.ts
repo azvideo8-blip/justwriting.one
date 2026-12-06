@@ -2,9 +2,10 @@
 // Мутация: снять проверку journalKnown — красный.
 import { describe, it, expect } from 'vitest';
 import { streakForFinish } from '../WritingSessionContext';
+import type { Session } from '../../../../types';
 
 describe('streakForFinish', () => {
   it('журнал не прочитан — без «+1»', () => expect(streakForFinish(4, [], true, false)).toBe(4));
   it('КОНТРОЛЬ: журнал прочитан, сегодня сессии нет — «+1»', () => expect(streakForFinish(4, [], true, true)).toBe(5));
-  it('КОНТРОЛЬ: сессия сегодня уже есть — без «+1»', () => expect(streakForFinish(4, [Date.now()], true, true)).toBe(4));
+  it('КОНТРОЛЬ: сессия сегодня уже есть — без «+1»', () => expect(streakForFinish(4, [{ sessions: [{ id: 'n', sessionStartTime: Date.now() } as Session] }], true, true)).toBe(4));
 });

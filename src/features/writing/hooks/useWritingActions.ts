@@ -6,7 +6,6 @@ import { useSessionMetaStore } from '../store/useSessionMetaStore';
 import { resetAndClear, resetSession, loadDraftIntoStore } from '../store/storeActions';
 import { useWritingSettings } from '../../../core/settings/WritingSettingsContext';
 import { LifeLogDocument } from '../types/lifeLog';
-import { useLifeLog } from './useLifeLog';
 import { StorageService } from '../../../core/services/StorageService';
 import { LocalVersionService } from '../../../core/services/LocalVersionService';
 import { useToast } from '../../../shared/components/Toast';
@@ -52,7 +51,9 @@ export function useWritingActions({ session, flow }: UseWritingActionsParams) {
   const { handleStart: hookHandleStart } = session;
   const savingRef = React.useRef(false);
 
-  const { refresh: refreshLifeLog } = useLifeLog(userId, isGuest);
+  // Аудит 06.12 П-4: своего useLifeLog здесь нет. Его данные никто не читал, а
+  // перечитка после сохранения шла дважды (await refresh + note.saved): каждый
+  // проход тянет все версии. Экземпляры, которые показывают журнал, ловят note.saved.
 
   const handleContinueDocument = React.useCallback(async (doc: LifeLogDocument) => {
     const currentStatus = useTimerStore.getState().status;
@@ -251,7 +252,6 @@ export function useWritingActions({ session, flow }: UseWritingActionsParams) {
       // to IndexedDB — resurrecting it as a phantom "unsaved draft".
       resetSession();
 
-      await refreshLifeLog();
       emitDomainEvent({ type: 'note.saved', documentId: docIdToSync ?? undefined, userId });
 
       return { docId: docIdToSync ?? null, cloudSynced, isTooLarge };
@@ -261,7 +261,7 @@ export function useWritingActions({ session, flow }: UseWritingActionsParams) {
     } finally {
       savingRef.current = false;
     }
-  }, [userId, isGuest, refreshLifeLog, showToast, t]);
+  }, [userId, isGuest, showToast, t]);
 
   const handlePlay = React.useCallback(() => {
     const currentStatus = useTimerStore.getState().status;

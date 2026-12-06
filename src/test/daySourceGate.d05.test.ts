@@ -19,7 +19,18 @@ const SRC = join(process.cwd(), 'src');
 const toPosix = (p: string) => p.split(sep).join('/');
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
-const SINGLE_DATE = /\bgetSessionDate\(|(?:new Date|toDate)\(\s*\w+\.sessionStartTime\b|\.savedAt\s*\|\|\s*\w+\.sessionStartedAt\b/;
+// Аудит 06.12 Н-4: прежнее выражение не видело `??`/`?.`, `parseCloudDate(x.createdAt)` и
+// синтетических подходов из first/lastSessionAt (бывшая форма «В этот день» на главном).
+// `lastSessionAt` как таковой здесь не ловится: это законная дата заметки в синке,
+// экспорте, ИИ и подписях (30 файлов). «День письма по lastSessionAt» держат ворота
+// поведения `daySourceAgreement.d06` — все экраны сходятся на одном архиве.
+const SINGLE_DATE = new RegExp([
+  String.raw`\bgetSessionDate\(`,
+  String.raw`(?:new Date|toDate|parseCloudDate)\(\s*\w+\??\.sessionStartTime\b`,
+  String.raw`parseCloudDate\(\s*\w+\??\.createdAt\b`,
+  String.raw`\.savedAt\s*(?:\|\||\?\?)\s*\w+\??\.sessionStartedAt\b`,
+  String.raw`savedAt:\s*\w+\??\.(?:first|last)SessionAt\b`,
+].join('|'));
 
 interface SourceFile { path: string; text: string }
 
@@ -57,6 +68,10 @@ const READERS: Readonly<Record<string, string>> = {
     'подпись даты и времени заметки в строке',
   'src/features/archive/components/GridNoteCard.tsx':
     'подпись даты заметки в карточке сетки',
+  'src/features/writing/components/LifeLogPanel.tsx':
+    'подпись времени строки журнала; «Сегодня», столбики и серия — через computeDailySummary/wordsByDay',
+  'src/features/writing/hooks/useOnThisDayHome.ts':
+    'сбой чтения подходов — первая и последняя даты заметки (карточка — подсказка, не счёт дней)',
 };
 
 function walk(dir: string): string[] {
@@ -96,6 +111,10 @@ describe('ворота «день письма из одного источни�
       'const ts = sitting.savedAt || sitting.sessionStartedAt;',
       'const d = getSessionDate(s);',
       'const t = toDate(session.sessionStartTime);',
+      'const ts = sitting.savedAt ?? sitting.sessionStartedAt;',
+      'const d = new Date(s?.sessionStartTime);',
+      'const fake = [{ savedAt: d.firstSessionAt }, { savedAt: d.lastSessionAt }];',
+      'const d = parseCloudDate(s.createdAt);',
     ];
     for (const text of forms) {
       expect(evaluateDaySourceGate([{ path: 'src/features/x/New.tsx', text }], {}), text).toHaveLength(1);

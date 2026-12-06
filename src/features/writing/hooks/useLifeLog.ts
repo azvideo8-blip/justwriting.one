@@ -24,6 +24,7 @@ interface UseLifeLogReturn {
   unifiedDocuments: LifeLogDocument[];
   summary: DailySummary;
   loading: boolean;
+  /** Журнал прочитан не целиком: облако, местные заметки или подходы (аудит 06.12 Н-3). */
   cloudUnknown: boolean;
   refresh: () => Promise<void>;
 }
@@ -48,10 +49,16 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
   useEffect(() => { currentOwnerRef.current = userId; }, [userId]);
   const startOfToday = useStartOfToday();
 
+  // Аудит 06.12 П-2: номер запроса. Загрузка при открытии могла ответить позже
+  // перечитки после сохранения и вернуть журнал без только что сохранённой заметки.
+  const requestRef = useRef(0);
+
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
   const fetchSessions = useCallback(async () => {
     const ownerAtRequest = userId;
+    const request = ++requestRef.current;
+    const isLatest = () => request === requestRef.current;
     // Ключ не двигаем: чужой владелец ещё не прочитан, и наружу должно выйти
     // «читается», а не прежний список (его прячет производный снимок ниже).
     setData(s => (s.owner === ownerAtRequest ? { ...s, loading: true, cloudUnknown: false } : s));
@@ -91,65 +98,54 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
         ? localDocs.map(d => localDocToLifeLog(d, false))
         : mergeUnifiedDocuments(localDocs, cloudDocs);
 
-      // Н-1 (дейлик 05.12): серия главного экрана — по дням подходов, как у профиля
-      // и архива (`loadAllSessions`), а не по одному последнему дню заметки. Одна
-      // курсорная транзакция (E-7). Сбой — серия по дню заметки, как до правки.
+      // Н-1 (дейлик 05.12): серия, столбики и «Сегодня» — по дням подходов, как у
+      // профиля и архива (`loadAllSessions`), а не по одному последнему дню заметки.
+      // Одна курсорная транзакция (E-7). Аудит 06.12 Н-3: не прочитались подходы —
+      // дни письма неизвестны, журнал не выдаёт серию «по дню заметки» за прочитанную.
       let sittingsMap: Map<string, SessionSitting[]> | undefined;
       try {
         sittingsMap = await LocalVersionService.getAllDocumentSittings(userId);
       } catch (e) {
         reportError(e, { action: 'lifeLog/fetchSittings' }, 'warning');
+        didFail = true;
       }
-      const withSittings = sittingsMap
-        ? rawUnified.map(doc => {
-          const sittings = doc.localId ? sittingsMap.get(doc.localId) : undefined;
-          return sittings?.length ? { ...doc, sittings } : doc;
-        })
-        : rawUnified;
-
       const startTs = startOfToday.getTime();
-      const unifiedWithVersions = await Promise.all(
-        withSittings.map(async doc => {
-          if (doc.lastSessionAt < startTs) return doc;
-          try {
-            if (doc.localId) {
-              const vers = await LocalVersionService.getVersions(doc.localId);
-              return {
-                ...doc,
-                versions: vers.map(v => ({
-                  wordsAdded: v.wordsAdded ?? v.wordCount,
-                  duration: v.duration,
-                  savedAt: v.savedAt,
-                })),
-              };
-            } else if (doc.cloudId && !isGuest) {
-              const vers = await VersionService.getVersions(userId, doc.cloudId);
-              return {
-                ...doc,
-                versions: vers.map(v => ({
-                  wordsAdded: v.wordsAdded ?? v.wordCount,
-                  duration: v.duration,
-                  savedAt: v.savedAt ? new Date(v.savedAt).getTime() : 0,
-                })),
-              };
-            }
-          } catch (e) {
-            // Запись остаётся без разбивки по версиям. «Облако недоступно» сюда не годится:
-            // чтение обычно локальное — только журнал.
-            reportError(e, { action: 'lifeLog/fetchVersions' }, 'warning');
+      const unifiedWithSittings = await Promise.all(
+        rawUnified.map(async doc => {
+          if (doc.localId) {
+            const sittings = sittingsMap?.get(doc.localId);
+            return sittings?.length ? { ...doc, sittings } : doc;
           }
-          return doc;
+          // Облачная без локальной копии: подходов на устройстве нет, версии из облака
+          // нужны только сегодняшней — для «Сегодня» и столбика (дневная дельта, #101).
+          if (!doc.cloudId || isGuest || doc.lastSessionAt < startTs) return doc;
+          try {
+            const vers = await VersionService.getVersions(userId, doc.cloudId);
+            const sittings: SessionSitting[] = vers.map(v => ({
+              id: v.id,
+              documentId: doc.cloudId!,
+              version: v.version,
+              savedAt: v.savedAt ? new Date(v.savedAt).getTime() : 0,
+              wordsAdded: v.wordsAdded ?? v.wordCount,
+              duration: v.duration,
+            }));
+            return sittings.length ? { ...doc, sittings } : doc;
+          } catch (e) {
+            // Запись остаётся без разбивки — «Сегодня» по дню заметки.
+            reportError(e, { action: 'lifeLog/fetchVersions' }, 'warning');
+            return doc;
+          }
         })
       );
 
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || !isLatest()) return;
       if (ownerAtRequest !== currentOwnerRef.current) return;
       // Ход нового владельца: снимок целиком, вместе с ключом.
-      setData({ owner: ownerAtRequest, documents: cloudDocs, unified: unifiedWithVersions, loading: false, cloudUnknown: didFail });
+      setData({ owner: ownerAtRequest, documents: cloudDocs, unified: unifiedWithSittings, loading: false, cloudUnknown: didFail });
     } catch (e) {
       reportError(e, { action: 'lifeLog/fetchSessions' });
     } finally {
-      if (mountedRef.current && ownerAtRequest === currentOwnerRef.current) {
+      if (mountedRef.current && isLatest() && ownerAtRequest === currentOwnerRef.current) {
         // Сбой на первом чтении нового владельца: снимок всё ещё чужой, и без
         // смены ключа наружу навсегда шло «читается». Ответа нет — пустой
         // список с пометкой «неизвестно», а не «записей нет».
