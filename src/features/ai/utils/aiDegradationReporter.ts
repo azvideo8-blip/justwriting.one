@@ -69,7 +69,7 @@ export function classifyCause(cause: unknown): { category: AIDegradationCategory
 
   // Transient network / upstream / provider outages / rate limits
   if (
-    code === 'NETWORK' || code === 'UPSTREAM' || code === 'RATE_LIMIT' ||
+    code === 'NETWORK' || code === 'UPSTREAM' || code === 'UPSTREAM_QUOTA' || code === 'RATE_LIMIT' ||
     normCode.includes('deadline') || normCode.includes('unavailable') || normCode.includes('timeout') || normCode.includes('rate_limit') ||
     normMsg.includes('timeout') || normMsg.includes('network') || normMsg.includes('unavailable') || normMsg.includes('rate limit') ||
     (typeof navigator !== 'undefined' && navigator.onLine === false)

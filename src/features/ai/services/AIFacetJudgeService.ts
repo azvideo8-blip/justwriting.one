@@ -177,7 +177,7 @@ export const AIFacetJudgeService = {
       if (withEvidence.length === 0) continue;
       const r = await AIService.judgeFacets({ facets: withEvidence }, ...(opts ? [opts] : []));
       results.push(r);
-      if (!r.ok && (r.error === 'SERVER_ERROR' || r.error === 'RATE_LIMIT' || isDayLimitError(r.error) || r.error === 'NETWORK' || r.error === 'UPSTREAM')) break;
+      if (!r.ok && (r.error === 'SERVER_ERROR' || r.error === 'RATE_LIMIT' || isDayLimitError(r.error) || r.error === 'NETWORK' || r.error === 'UPSTREAM' || r.error === 'UPSTREAM_QUOTA')) break;
     }
     const verdicts = results.flatMap(r => (r.ok ? r.verdicts : []));
     const unchecked = Math.max(0, facets.length - verdicts.length);

@@ -27,6 +27,30 @@ function formatDateYYYYMMDD(timestamp: number): string {
 
 const MAX_MSG_LENGTH = 100_000;
 
+/**
+ * П-9 (аудит 06.12): следы разговора на устройстве — память, событие (пересказ для
+ * «Выводов прошлых разговоров»), ссылки граней. Одна точка для удаления здесь и для
+ * разговора, стёртого в облаке (AIRestoreService.dropDialoguesErasedInCloud): раньше
+ * второй путь снимал только голову, и пересказ стёртого разговора уходил ИИ.
+ */
+export async function removeDialogueTraces(id: string): Promise<void> {
+  try {
+    await AIChatMemoryService.deleteByDialogue(id);
+  } catch (e) {
+    console.warn('[AIDialogueService] deleteByDialogue failed:', e);
+  }
+  try {
+    const db = await getLocalDb();
+    const tx = db.transaction('aiDialogueEvents', 'readwrite');
+    await tx.store.delete(id);
+    await tx.done;
+  } catch (e) {
+    console.warn('[AIDialogueService] delete dialogue event failed:', e);
+  }
+  await removeDialogueFromFacets(id);
+  LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id, 'any');
+}
+
 async function removeDialogueFromFacets(dialogueId: string): Promise<void> {
   await writeFacetStore(async (store) => {
     try {
@@ -641,21 +665,7 @@ export const AIDialogueService = {
   async delete(id: string): Promise<void> {
     const db = await getLocalDb();
 
-    try {
-      await AIChatMemoryService.deleteByDialogue(id);
-    } catch (e) {
-      console.warn('[AIDialogueService] deleteByDialogue failed:', e);
-    }
-
-    try {
-      const tx = db.transaction('aiDialogueEvents', 'readwrite');
-      await tx.store.delete(id);
-      await tx.done;
-    } catch (e) {
-      console.warn('[AIDialogueService] delete dialogue event failed:', e);
-    }
-
-    await removeDialogueFromFacets(id);
+    await removeDialogueTraces(id);
 
     // S-58: не стирание строки, а надгробие — иначе устройство, ещё державшее
     // диалог, дописывало ход и возвращало его в облако (сценарий 15 стенда).
@@ -665,7 +675,6 @@ export const AIDialogueService = {
     if (existing) await tx.store.put(tombstoneDialogue(existing, Date.now()));
     await tx.done;
     if (existing) LocalStoreSyncService.scheduleStoreSync('aiDialogues', id);
-    LocalStoreSyncService.scheduleStoreDelete('aiDialogueEvents', id, 'any');
   },
 
   /**

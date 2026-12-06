@@ -14,6 +14,8 @@ export type AIErrorCode =
   | 'GLOBAL_LIMIT'
   | 'TOO_LONG'
   | 'UPSTREAM'
+  /** Н-6: у поставщика ИИ кончились средства или лимит ключа — не лимит человека. */
+  | 'UPSTREAM_QUOTA'
   | 'SERVER_ERROR'
   | 'NETWORK'
   | 'MISCONFIGURED'
