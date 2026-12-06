@@ -1097,7 +1097,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
         setDailyLimitExhausted(false);
       } else if (rawMsg === 'REASONING_LIMIT') {
         setDailyLimitExhausted(true);
-      } else if (rawMsg === 'UPSTREAM' || rawMsg === 'UPSTREAM_ERROR' || rawMsg === 'SERVICE_UNAVAILABLE') {
+      } else if (rawMsg === 'UPSTREAM' || rawMsg === 'UPSTREAM_ERROR' || rawMsg === 'UPSTREAM_QUOTA' || rawMsg === 'SERVICE_UNAVAILABLE') {
         clearCooldown();
         void useAiLimitStore.getState().loadLimitFromServer();
       }

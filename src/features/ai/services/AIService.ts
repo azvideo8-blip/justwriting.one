@@ -88,6 +88,9 @@ export function mapAIError(e: unknown): AIErrorCode {
     // DY9-12: «Reasoning limit reached.» — суточный лимит рассуждений, не частота.
     if (errData?.errorType === 'REASONING_LIMIT' || message.toLowerCase().includes('reasoning')) return 'REASONING_LIMIT';
     if (errData?.errorType === 'DAILY_LIMIT' || message.toLowerCase().includes('daily')) return 'DAILY_LIMIT';
+    // Н-6 (аудит 06.12): лимит ключа у поставщика (providerAiError, «quota/spend limit») —
+    // не «частые запросы»: повтор через минуту не поможет.
+    if (/quota|spend limit/i.test(message)) return 'UPSTREAM_QUOTA';
     return 'RATE_LIMIT';
   }
   if (code === 'invalid-argument') return 'TOO_LONG';
@@ -95,6 +98,8 @@ export function mapAIError(e: unknown): AIErrorCode {
   // where retrying in a minute is the right advice, and where the user should
   // not wonder whether something is wrong with their notes or their account.
   if (code === 'unavailable' || status === 503) {
+    // Н-6: 402 поставщика — кончились средства, а не «модель не отвечает».
+    if (message === 'UPSTREAM_QUOTA') return 'UPSTREAM_QUOTA';
     if (message.includes('could not check') || code === 'SERVICE_UNAVAILABLE') {
       return 'SERVICE_UNAVAILABLE';
     }

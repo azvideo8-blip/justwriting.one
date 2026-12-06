@@ -25,15 +25,23 @@ function currentGuestId(): string | null {
   try { return localStorage.getItem('jw_guest_id'); } catch { return null; }
 }
 
+// П-5 (аудит 06.12): выход ставит метку дважды (до стирания и перед выходом с
+// сервера), а между ними подметание снимает `jw_guest_id`, и соседняя вкладка может
+// создать нового гостя. Перечитанный id пометил бы его — его черновик минуту не
+// писался бы. Гость запоминается при первой постановке; `undefined` — ещё не ставили.
+let markedGuest: string | null | undefined;
+
 export function setSignOutWipeMark(uid: string | null | undefined): void {
   const at = String(Date.now());
-  for (const id of [uid, currentGuestId()]) {
+  if (markedGuest === undefined) markedGuest = currentGuestId();
+  for (const id of [uid, markedGuest]) {
     if (!id) continue;
     try { localStorage.setItem(WIPE_MARK_PREFIX + id, at); } catch { /* приватный режим: вкладка выхода держит флаг в памяти */ }
   }
 }
 
 export function clearSignOutWipeMark(uid: string | null | undefined): void {
+  markedGuest = undefined;
   if (!uid) return;
   try { localStorage.removeItem(WIPE_MARK_PREFIX + uid); } catch { /* нечего снимать */ }
 }

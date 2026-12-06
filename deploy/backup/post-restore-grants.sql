@@ -24,6 +24,9 @@ grant execute on function public.sync_document_stats(text, bigint, bigint) to au
 revoke all on function public.mobile_layout_allowed() from public, anon;
 grant execute on function public.mobile_layout_allowed() to authenticated;
 revoke all on public.admin_users_view from public, anon;
+-- 0055: представление пересоздано без streak_days; образ выдаёт authenticated всё —
+-- снять и оставить только чтение (строка ниже).
+revoke all on public.admin_users_view from public, anon, authenticated;
 grant select on public.admin_users_view to authenticated;
 revoke all on public.applied_migrations from authenticated, anon;
 revoke all on public.ai_global_daily from authenticated, anon;

@@ -108,11 +108,14 @@ export async function buildProactiveBlock({ personaId }: BuildProactiveBlockPara
   try {
     const db = await getLocalDb();
     const allEvents = await db.getAll('aiDialogueEvents');
-    const leakingDialogues = new Set(
-      (await db.getAll('aiDialogues')).filter(citesHidden).map(d => d.id),
-    );
+    const heads = await db.getAll('aiDialogues');
+    const leakingDialogues = new Set(heads.filter(citesHidden).map(d => d.id));
+    // П-9: пересказ — только живого разговора. Голову снимают и пути мимо
+    // AIDialogueService.delete (стёрт в облаке, удалён на другом устройстве —
+    // LocalStoreSyncService), событие там может остаться.
+    const liveDialogues = new Set(heads.filter(d => !d.deletedAt).map(d => d.id));
     const otherEvents = allEvents
-      .filter(e => !shownIds.has(e.dialogueId) && !leakingDialogues.has(e.dialogueId))
+      .filter(e => liveDialogues.has(e.dialogueId) && !shownIds.has(e.dialogueId) && !leakingDialogues.has(e.dialogueId))
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 5);
 

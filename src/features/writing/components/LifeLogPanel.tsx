@@ -136,10 +136,10 @@ export function LifeLogPanel({
   const { showToast } = useToast();
   const { execute } = useServiceAction();
   const { isGuest } = useAuthStatus();
-  const { sessionGroups, summary, loading, cloudUnknown, refresh, unifiedDocuments } = useLifeLog(userId, isGuest);
+  const { sessionGroups, summary, loading, cloudUnknown, daysUnknown, refresh, unifiedDocuments } = useLifeLog(userId, isGuest);
   // Н-3 (дейлик 05.12): журнал не дочитан или облако не ответило — «сегодня 0 слов»
   // было бы выдумкой; итог дня и серия показываются только по прочитанному целиком.
-  const summaryKnown = !loading && !cloudUnknown;
+  const summaryKnown = !loading && !cloudUnknown && !daysUnknown;
 
   const requestDelete = async (target: Session) => {
     const ok = await confirm({

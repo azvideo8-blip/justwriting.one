@@ -90,6 +90,14 @@ describe('MC-1: экран письма в idle', () => {
     expect(screen.getByText(/home_streak_days/)).toBeInTheDocument();
   });
 
+  // Аудит 06.12 П-1: облако или подходы не прочитались — серия неполная (облачные
+  // заметки без локальной копии не посчитаны); число без оговорки не показываем.
+  // Мутация: снять `streakKnown` с чипа — красный.
+  it('журнал не прочитан — чипа серии нет', () => {
+    renderScreen({ streakDays: 3, streakKnown: false });
+    expect(screen.queryByTestId('streak-chip')).toBeNull();
+  });
+
   it('второй строки нет: токен режима живёт в панели письма', () => {
     const { container } = renderScreen();
     const token = screen.getByRole('button', { name: 'writing_mode_token' });

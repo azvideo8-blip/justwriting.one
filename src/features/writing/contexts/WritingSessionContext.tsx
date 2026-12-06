@@ -15,6 +15,7 @@ import { useWritingActions, AnySessionReturn } from '../hooks/useWritingActions'
 import { useWritingKeyboard } from '../hooks/useWritingKeyboard';
 import { useLifeLog } from '../hooks/useLifeLog';
 import { useStreak } from '../hooks/useStreak';
+import { getActiveDayKeys } from '../../../core/utils/utils';
 import { KeystrokeTracker, KeystrokeStats } from '../utils/keystrokeTracker';
 import { useLayoutMode } from '../../../shared/hooks/useLayoutMode';
 import { useSettings } from '../../../core/settings/SettingsContext';
@@ -51,6 +52,8 @@ export interface WritingSessionContextValue {
   lifeLogSummary: DailySummary;
   refreshLifeLog: () => Promise<void>;
   streakDays: number;
+  /** Аудит 06.12 П-1: журнал прочитан целиком (облако и подходы) — серии можно верить. */
+  streakKnown: boolean;
   /** RA1-6: серия держится на заморозке — на главном это сказано словами. */
   streakFreezeUsed: boolean;
   streakForModal: number;
@@ -77,10 +80,13 @@ const WritingSessionContext = createContext<WritingSessionContextValue | null>(n
  * Аудит 03.12 обл. 7 (подозрение 3): журнал не прочитался или ещё грузится — «сессии
  * сегодня нет» не доказано, «+1» не обещаем (класс «сбой чтения = пусто»).
  */
-export function streakForFinish(streakDays: number, groupDates: ReadonlyArray<string | number | Date>, hasContent: boolean, journalKnown: boolean): number {
+export function streakForFinish(streakDays: number, groups: ReadonlyArray<{ sessions: Session[] }>, hasContent: boolean, journalKnown: boolean): number {
   if (!journalKnown || !hasContent) return streakDays;
-  const todayStr = new Date().toDateString();
-  return groupDates.some(d => new Date(d).toDateString() === todayStr) ? streakDays : streakDays + 1;
+  // Аудит 06.12 Н-1: «сегодня уже писал» — по дням письма (`getActiveDayKeys`, тот же
+  // источник, что у серии), а не по датам групп журнала (день последней правки):
+  // перенесённая на вчера сегодняшняя заметка давала «+1» к уже посчитанному дню.
+  const active = getActiveDayKeys(groups.flatMap(g => g.sessions));
+  return active.has(new Date().toDateString()) ? streakDays : streakDays + 1;
 }
 
 export function useWritingSessionContext() {
@@ -200,7 +206,9 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     }
   }, [sessionToContinue, actions, navigate, location.pathname]);
 
-  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog, cloudUnknown: lifeLogUnknown, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
+  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog, cloudUnknown: lifeLogCloudUnknown, daysUnknown: lifeLogDaysUnknown, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
+  // Серия и «+1» неполны и при сбое облака, и при сбое подходов (Н-3).
+  const lifeLogUnknown = lifeLogCloudUnknown || lifeLogDaysUnknown;
   const streakView = useStreak(lifeLogGroups, userId);
   const streakDays = streakView.days;
   const streakFreezeUsed = streakView.freezeUsed;
@@ -209,7 +217,7 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     if (!isFinishModalOpen) return streakDays;
     // DA-16: «+1» — только если сессию есть что сохранять.
     const hasContent = useContentStore.getState().content.trim().length > 0;
-    return streakForFinish(streakDays, lifeLogGroups.map(g => g.date), hasContent, !lifeLogUnknown && !lifeLogLoading);
+    return streakForFinish(streakDays, lifeLogGroups, hasContent, !lifeLogUnknown && !lifeLogLoading);
   }, [streakDays, lifeLogGroups, isFinishModalOpen, lifeLogUnknown, lifeLogLoading]);
 
   const onFinishClick = React.useCallback(() => {
@@ -251,6 +259,7 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     lifeLogSummary,
     refreshLifeLog,
     streakDays,
+    streakKnown: !lifeLogUnknown,
     streakFreezeUsed,
     streakForModal,
     isFinishModalOpen,
@@ -277,6 +286,7 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     lifeLogSummary,
     refreshLifeLog,
     streakDays,
+    lifeLogUnknown,
     streakFreezeUsed,
     streakForModal,
     isFinishModalOpen,

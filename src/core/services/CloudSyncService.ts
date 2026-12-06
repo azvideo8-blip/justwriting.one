@@ -756,6 +756,17 @@ export const CloudSyncService = {
     const active = _activePullPromises.get(userId);
     if (active) return active;
 
+    // Н-5 (аудит 06.12): о применённых заметках говорит сам забор, и при сбое на
+    // следующей странице тоже: курсор уже за ними, следующий забор их не назовёт, и
+    // открытый архив не узнал бы о пришедшем. В событии только uuid.
+    const appliedIds: string[] = [];
+    const runAndAnnounce = async (): Promise<PullNotesResult> => {
+      try {
+        return await run();
+      } finally {
+        if (appliedIds.length > 0) emitDomainEvent({ type: 'sync.notesPulled', userId, ids: [...appliedIds] });
+      }
+    };
     const run = async (): Promise<PullNotesResult> => {
       // Как в старом пути: без восстановления ссылок любая загрузка создаёт
       // вторую облачную/локальную копию. Отказ чтения здесь — исключение.
@@ -777,7 +788,6 @@ export const CloudSyncService = {
       let skipped = 0;
       let corrupted = 0;
       let paused = false;
-      const appliedIds: string[] = [];
 
       // uuid, чья строка уже обработана этим забором (документы или версии).
       const handled = new Set<string>();
@@ -1084,7 +1094,7 @@ export const CloudSyncService = {
       return { downloaded, reconciled, skipped, corrupted, failed: 0, documentsRev, versionsRev, deferred: deferred.size, appliedIds, ...(paused ? { paused } : {}) };
     };
 
-    const promise = withSyncRevPullLock(userId, run);
+    const promise = withSyncRevPullLock(userId, runAndAnnounce);
     _activePullPromises.set(userId, promise);
     try {
       return await promise;

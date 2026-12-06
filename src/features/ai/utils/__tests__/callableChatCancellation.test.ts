@@ -42,4 +42,10 @@ describe('SB-4: сигнал чата доходит до callable-пути', ()
     vi.mocked(AIService.chat).mockResolvedValue({ ok: false, error: 'DISALLOWED_PHRASE' } as never);
     await expect(callableChat(base)).rejects.toThrow('DISALLOWED_PHRASE');
   });
+
+  // Н-6: мутация — снять проброс UPSTREAM_QUOTA в callableChat — красный (SERVER_ERROR).
+  it('Н-6: отказ поставщика по оплате доходит своим кодом, а не «ошибкой сервера»', async () => {
+    vi.mocked(AIService.chat).mockResolvedValue({ ok: false, error: 'UPSTREAM_QUOTA' } as never);
+    await expect(callableChat(base)).rejects.toThrow('UPSTREAM_QUOTA');
+  });
 });

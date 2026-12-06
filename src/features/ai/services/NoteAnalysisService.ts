@@ -338,8 +338,9 @@ export const NoteAnalysisService = {
         }
         if (res.indexed !== 'ok' && res.indexed !== 'skip') result.missingVectors++;
         rateWaits = 0;
-      } else if (res.error === 'GLOBAL_LIMIT') {
+      } else if (res.error === 'GLOBAL_LIMIT' || res.error === 'UPSTREAM_QUOTA') {
         // Раньше isDayLimitError — общий потолок называется отдельно (обл. 5 Н-3).
+        // Ревью 0.11.42: лимит/оплата у поставщика — тоже потолок нашей стороны, проход стоп.
         result.stopped = 'global';
         break;
       } else if (isDayLimitError(res.error)) {

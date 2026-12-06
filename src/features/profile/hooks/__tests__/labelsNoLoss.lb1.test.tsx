@@ -443,7 +443,16 @@ describe('LB-1 / I-1: что изменилось, решает форма по 
     r.current.editor.setEditLabelName(label.name);
     r.current.editor.setEditLabelColor(label.color);
   });
-  const save = async (r: Mounted, id: string) => { await act(async () => { r.current.editor.handleUpdateLabel(id); await cloud.idle(); }); };
+  // cloud.idle() видит только вызовы в пути: на медленном раннере форма ещё не дошла до
+  // облака, а idle уже вернулся (CI 47662145361). Сначала ждём конец своего сохранения.
+  const settled = async (r: Mounted) => {
+    await waitFor(() => {
+      expect(r.current.editor.savingNewLabel).toBe(false);
+      expect(r.current.editor.savingEditedLabel).toBe(false);
+    });
+    await act(async () => { await cloud.idle(); });
+  };
+  const save = async (r: Mounted, id: string) => { act(() => { r.current.editor.handleUpdateLabel(id); }); await settled(r); };
 
   it('форма открыта на «…» при запертом сейфе, сейф открыли, сохранили цвет — имя в облаке прежнее', async () => {
     await seed(['Альфа']);
@@ -514,7 +523,8 @@ describe('LB-1 / I-1: что изменилось, решает форма по 
     await waitFor(() => expect(result.current.labels.labels.length).toBe(1));
     act(() => { result.current.editor.setAddingLabel(true); result.current.editor.setNewLabelName('Бета'); });
     const writes = cloud.calls.write;
-    await act(async () => { result.current.editor.handleAddLabel(); result.current.editor.handleAddLabel(); await cloud.idle(); });
+    act(() => { result.current.editor.handleAddLabel(); result.current.editor.handleAddLabel(); });
+    await settled(result);
     expect(await cloudNames()).toEqual(['Альфа', 'Бета']);
     expect(cloud.calls.write).toBe(writes + 1);
   });

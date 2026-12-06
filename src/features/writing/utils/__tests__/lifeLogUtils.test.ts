@@ -255,9 +255,9 @@ describe('computeDailySummary', () => {
         lastSessionAt: now.getTime(),
         tags: [],
         storage: { local: true, cloud: false },
-        versions: [
-          { wordsAdded: 5000, duration: 7200, savedAt: yesterdayTs },
-          { wordsAdded: 20, duration: 180, savedAt: now.getTime() },
+        sittings: [
+          { id: 'v1', documentId: 'd', version: 1, savedAt: yesterdayTs, wordsAdded: 5000, duration: 7200 },
+          { id: 'v2', documentId: 'd', version: 2, savedAt: now.getTime(), wordsAdded: 20, duration: 180 },
         ],
       },
     ];

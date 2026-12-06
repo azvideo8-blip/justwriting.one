@@ -2,6 +2,7 @@ import { Session, Document } from '../../../types';
 import { LocalDocument } from '../../../core/storage/localDb';
 import { toDate } from '../../../core/utils/dateUtils';
 import { getSessionDate } from '../../../core/utils/utils';
+import { wordsByDay, secondsByDay } from '../../../core/utils/writingDays';
 import { LifeLogDocument, SessionGroup } from '../types/lifeLog';
 
 export function localDocToLifeLog(d: LocalDocument, hasCloud: boolean): LifeLogDocument {
@@ -58,17 +59,9 @@ export function mergeUnifiedDocuments(
   return unified;
 }
 
-export function groupSessionsByDate(
-  unifiedDocuments: LifeLogDocument[],
-  startOfToday: Date,
-  t: (key: string) => string,
-  language: string
-): SessionGroup[] {
-  const groups = new Map<string, SessionGroup>();
-  const yesterday = new Date(startOfToday);
-  yesterday.setDate(yesterday.getDate() - 1);
-
-  const docSessions = unifiedDocuments.map(d => ({
+/** Строка журнала как сессия: день заметки — `lastSessionAt`, дни письма — подходы. */
+function lifeLogDocToSession(d: LifeLogDocument): Session {
+  return {
     id: d.localId || d.cloudId || '',
     userId: '',
     content: '',
@@ -83,7 +76,20 @@ export function groupSessionsByDate(
     sittings: d.sittings,
     _isLocal: !!d.localId,
     mood: d.mood,
-  } as Session));
+  } as Session;
+}
+
+export function groupSessionsByDate(
+  unifiedDocuments: LifeLogDocument[],
+  startOfToday: Date,
+  t: (key: string) => string,
+  language: string
+): SessionGroup[] {
+  const groups = new Map<string, SessionGroup>();
+  const yesterday = new Date(startOfToday);
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  const docSessions = unifiedDocuments.map(lifeLogDocToSession);
 
   docSessions.forEach(entry => {
     const date = getSessionDate(entry);
@@ -117,29 +123,21 @@ export function groupSessionsByDate(
     .sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
+/**
+ * «Сегодня N слов / минут» — из тех же дней письма, что столбики «7 дней» и серия
+ * (`wordsByDay`/`secondsByDay` по тем же сессиям): у заметки с подходами — подходы
+ * сегодня, без подходов — день заметки. Аудит 06.12 Н-1: прежний счёт по
+ * `lastSessionAt` давал «Сегодня 0» при живом столбике у перенесённой заметки.
+ */
 export function computeDailySummary(
   unifiedDocuments: LifeLogDocument[],
   startOfToday: Date
 ): { totalWords: number; totalMinutes: number } {
-  let totalWords = 0;
-  let totalDuration = 0;
-  const startTs = startOfToday.getTime();
-
-  for (const d of unifiedDocuments) {
-    if (d.versions && d.versions.length > 0) {
-      const todayVersions = d.versions.filter(v => v.savedAt >= startTs);
-      for (const v of todayVersions) {
-        totalWords += (v.wordsAdded ?? 0);
-        totalDuration += (v.duration ?? 0);
-      }
-    } else if (d.lastSessionAt >= startTs) {
-      totalWords += d.totalWords;
-      totalDuration += d.totalDuration;
-    }
-  }
-
+  const key = startOfToday.toDateString();
+  const sessions = unifiedDocuments.map(lifeLogDocToSession);
+  const seconds = secondsByDay(sessions, d => d.toDateString())[key] ?? 0;
   return {
-    totalWords,
-    totalMinutes: Math.round(totalDuration / 60),
+    totalWords: wordsByDay(sessions, d => d.toDateString())[key] ?? 0,
+    totalMinutes: Math.round(seconds / 60),
   };
 }

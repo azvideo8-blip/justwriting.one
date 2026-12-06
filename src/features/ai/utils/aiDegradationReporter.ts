@@ -77,9 +77,10 @@ export function classifyCause(cause: unknown): { category: AIDegradationCategory
     return { category: 'transient', code: code !== 'UNKNOWN' ? code : 'RATE_LIMIT' };
   }
 
-  // Misconfiguration / authorization issues
+  // Misconfiguration / authorization issues. Ревью 0.11.42: лимит/оплата у поставщика
+  // (UPSTREAM_QUOTA) — не «временно», чинится на стороне сервиса.
   if (
-    code === 'AUTH_REQUIRED' || code === 'MISCONFIGURED' ||
+    code === 'AUTH_REQUIRED' || code === 'MISCONFIGURED' || code === 'UPSTREAM_QUOTA' ||
     normCode.includes('unauthenticated') || normCode.includes('permission') ||
     normMsg.includes('auth') || normMsg.includes('unauthorized') || normMsg.includes('401')
   ) {

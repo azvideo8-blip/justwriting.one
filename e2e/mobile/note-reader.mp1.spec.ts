@@ -203,6 +203,13 @@ test.describe('MV-3: заголовок складывается в шапку',
     const line = reader.locator('.reader-progress');
     expect(await line.evaluate(el => el.getBoundingClientRect().height), 'линия прогресса тоньше 2 px').toBeGreaterThanOrEqual(2);
     expect(await line.evaluate(el => getComputedStyle(el).backgroundColor), 'линия прогресса полупрозрачная').not.toMatch(/rgba\(.*, 0\.\d+\)|\/ 0\.\d+\)/);
+    // Н-8 (аудит 06.12): высота и цвет не видят линию нулевой ширины (`scaleX(0)`).
+    // После прокрутки на 200 px линия должна быть шире нуля — там, где браузер
+    // ведёт её прокруткой. Без scroll-timeline и при «уменьшить движение» линии
+    // нет намеренно (index.css). Мутация: снять `animation` у `.reader-progress` → красный.
+    if (supported) {
+      await expect.poll(() => line.evaluate(el => el.getBoundingClientRect().width), { message: 'линия прогресса нулевой ширины после прокрутки' }).toBeGreaterThan(0);
+    }
 
     // Дубль — не цель: нажатий не ловит и скринридеру не читается (заголовок — настоящий h1).
     expect(await bar.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none');

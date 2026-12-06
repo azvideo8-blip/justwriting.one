@@ -1,11 +1,5 @@
 import { Session, SessionSitting } from '../../../shared/types/common';
 
-export interface LifeLogVersion {
-  wordsAdded: number;
-  duration: number;
-  savedAt: number;
-}
-
 export interface LifeLogDocument {
   localId?: string | undefined;
   cloudId?: string | undefined;
@@ -20,8 +14,7 @@ export interface LifeLogDocument {
   labelId?: string | undefined;
   storage: { local: boolean; cloud: boolean };
   mood?: string | undefined;
-  versions?: LifeLogVersion[] | undefined;
-  /** Подходы локальной заметки: по ним серия главного экрана видит все дни письма (дейлик 05.12, Н-1). */
+  /** Подходы: по ним серия, столбики и «Сегодня» видят все дни письма (дейлик 05.12, Н-1; аудит 06.12 Н-1). */
   sittings?: SessionSitting[] | undefined;
 }
 

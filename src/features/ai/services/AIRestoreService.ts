@@ -37,6 +37,7 @@ import { useActivityLogStore } from '../../../shared/activity/useActivityLogStor
 import { writeFacetStore } from '../../../core/services/facetLock';
 import { localDayKey, localMonthKey } from '../../../core/utils/dateUtils';
 import { getPendingAnalysisDeleteKeys } from './pendingAnalysisDeletes';
+import { removeDialogueTraces } from './AIDialogueService';
 import { getCurrentUser } from '../../../core/auth';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
@@ -146,8 +147,10 @@ export async function dropDialoguesErasedInCloud(
       if (res[j]?.status !== 'conflict' || res[j]?.row?.deleted !== true) continue;
       const tx = db.transaction('aiDialogues', 'readwrite');
       const cur = await tx.store.get(chunk[j]!);
-      if (cur && !cur.deletedAt) { await tx.store.delete(chunk[j]!); dropped++; }
+      const erased = Boolean(cur && !cur.deletedAt);
+      if (erased) { await tx.store.delete(chunk[j]!); dropped++; }
       await tx.done;
+      if (erased) await removeDialogueTraces(chunk[j]!);
     }
   }
   if (dropped > 0 && typeof window !== 'undefined') window.dispatchEvent(new Event('dialogue-updated'));
