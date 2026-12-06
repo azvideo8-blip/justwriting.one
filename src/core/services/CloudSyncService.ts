@@ -760,14 +760,14 @@ export const CloudSyncService = {
     // следующей странице тоже: курсор уже за ними, следующий забор их не назовёт, и
     // открытый архив не узнал бы о пришедшем. В событии только uuid.
     const appliedIds: string[] = [];
-    const run = async (): Promise<PullNotesResult> => {
+    const runAndAnnounce = async (): Promise<PullNotesResult> => {
       try {
-        return await pullPages();
+        return await run();
       } finally {
         if (appliedIds.length > 0) emitDomainEvent({ type: 'sync.notesPulled', userId, ids: [...appliedIds] });
       }
     };
-    const pullPages = async (): Promise<PullNotesResult> => {
+    const run = async (): Promise<PullNotesResult> => {
       // Как в старом пути: без восстановления ссылок любая загрузка создаёт
       // вторую облачную/локальную копию. Отказ чтения здесь — исключение.
       await CloudSyncService.relinkOrphanedDocuments(userId);
@@ -1094,7 +1094,7 @@ export const CloudSyncService = {
       return { downloaded, reconciled, skipped, corrupted, failed: 0, documentsRev, versionsRev, deferred: deferred.size, appliedIds, ...(paused ? { paused } : {}) };
     };
 
-    const promise = withSyncRevPullLock(userId, run);
+    const promise = withSyncRevPullLock(userId, runAndAnnounce);
     _activePullPromises.set(userId, promise);
     try {
       return await promise;
