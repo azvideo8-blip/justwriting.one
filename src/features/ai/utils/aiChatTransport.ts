@@ -564,7 +564,12 @@ export async function streamChat(params: {
     try { code = extractErrorCode(await response.clone().json()); } catch { /* not json */ }
     throw new Error(code === 'SERVICE_UNAVAILABLE' ? 'SERVICE_UNAVAILABLE' : 'UPSTREAM');
   }
-  if (response.status === 502 || response.status === 504) throw new Error('UPSTREAM');
+  if (response.status === 502 || response.status === 504) {
+    // Хвост Н-6: сервер называет отказ поставщика по оплате (402) кодом UPSTREAM_QUOTA.
+    let code: string | undefined;
+    try { code = extractErrorCode(await response.clone().json()); } catch { /* nginx/не json */ }
+    throw new Error(code === 'UPSTREAM_QUOTA' ? 'UPSTREAM_QUOTA' : 'UPSTREAM');
+  }
   if (!response.ok) {
     // Сервер отвечает кодом в теле; без разбора человек видит «произошла
     // ошибка» на несколько разных случаев, из которых часть он может исправить
