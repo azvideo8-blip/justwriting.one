@@ -26,6 +26,8 @@ const BUSY_NOTICE_MS = 3_000;
 // Н-2: тихое перечитывание после забора — до двух повторов; облаку — пауза.
 const QUIET_RETRIES = 2;
 const QUIET_CLOUD_RETRY_MS = 5_000;
+/** Возврат во вкладку после отсутствия дольше этого — тихое перечитывание (дейлик 07.12). */
+const QUIET_ON_RETURN_AFTER_MS = 30_000;
 
 /** П-7: свежий снимок отдаёт облачной заметке «текст не читан» — уже догруженный
  *  текст той же (не менявшейся) заметки переносится, иначе строка до новой догрузки
@@ -175,7 +177,20 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
       void quietReload(e.ids, QUIET_RETRIES);
     });
-    return () => { alive = false; clearTimeout(timer); off(); };
+    // Дейлик 07.12, подозрения 1 и 4: событие забора живёт во вкладке, где забор
+    // применил заметки, — архив в другой вкладке о нём не узнаёт; и после сбоя облака
+    // дольше повторов пришедшее ждало перезахода. Возврат во вкладку после отсутствия
+    // перечитывает тихо (без подсветки: какие пришли — неизвестно). ponytail: время
+    // отсутствия по часам прибора — только чтобы не читать архив на каждое переключение.
+    let hiddenAt: number | null = null;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away >= QUIET_ON_RETURN_AFTER_MS) void quietReload(undefined, QUIET_RETRIES);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { alive = false; clearTimeout(timer); off(); document.removeEventListener('visibilitychange', onVisibility); };
   }, [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {
