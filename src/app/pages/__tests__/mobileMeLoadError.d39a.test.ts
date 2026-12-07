@@ -75,6 +75,17 @@ describe('d39a: сбой чтения профиля на телефоне — �
     });
   });
 
+  // Дейлик 07.12, подозрение 3: версии сегодняшней облачной заметки не прочитались —
+  // дни и слова письма неполны, статистика частичная (не кэшируется, есть «повторить»).
+  // Мутация: `partial` без `daysUnknown` — красный.
+  it('версии облачной заметки не прочитались (daysUnknown) — та же пометка частичной статистики', async () => {
+    loadAllSessions.mockResolvedValue({ sessions: [], cloudLoadFailed: false, daysUnknown: true });
+    renderScreen();
+    await waitFor(() => {
+      expect(screen.getByText('Облако не прочиталось — статистика только по этому устройству.')).toBeTruthy();
+    });
+  });
+
   // load-state-fable: хук отдаёт одно состояние (shared/loadState) — сигнал
   // тот же, форма новая: status='error' вместо error='load_failed' + sessions=[].
   it('КОНТРОЛЬ: хук отдаёт status=error — сигнал есть, экран его теряет', async () => {

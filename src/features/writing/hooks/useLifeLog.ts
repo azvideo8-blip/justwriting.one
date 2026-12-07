@@ -4,7 +4,7 @@ import { isUnreadableCloudList } from '../../../core/services/cloudListPartial';
 import { pendingRemovalIds } from '../../../core/services/syncQueueOps';
 import { LocalDocumentService } from '../../../core/services/LocalDocumentService';
 import { LocalVersionService } from '../../../core/services/LocalVersionService';
-import { VersionService } from '../../../core/services/VersionService';
+import { cloudNoteSittings } from '../../../core/services/cloudNoteSittings';
 import { Document, SessionSitting } from '../../../types';
 import { useLanguage } from '../../../shared/i18n';
 import { useStartOfToday } from '../../../shared/hooks/useStartOfToday';
@@ -128,15 +128,7 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
           // нужны только сегодняшней — для «Сегодня» и столбика (дневная дельта, #101).
           if (!doc.cloudId || isGuest || doc.lastSessionAt < startTs) return doc;
           try {
-            const vers = await VersionService.getVersions(userId, doc.cloudId);
-            const sittings: SessionSitting[] = vers.map(v => ({
-              id: v.id,
-              documentId: doc.cloudId!,
-              version: v.version,
-              savedAt: v.savedAt ? new Date(v.savedAt).getTime() : 0,
-              wordsAdded: v.wordsAdded ?? v.wordCount,
-              duration: v.duration,
-            }));
+            const sittings = await cloudNoteSittings(userId, doc.cloudId);
             return sittings.length ? { ...doc, sittings } : doc;
           } catch (e) {
             reportError(e, { action: 'lifeLog/fetchVersions' }, 'warning');

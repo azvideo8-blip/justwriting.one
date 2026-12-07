@@ -19,12 +19,18 @@ async function signInWithEmail(email: string, password: string): Promise<{ user:
   resetDbInstance();
   const user = await signIn(email, password);
   const currentUid = user.uid;
+  const { STORAGE_KEYS } = await import('../../../shared/constants/storageKeys');
+  // Дейлик 07.12-2 Н-2 (ревью): недосланная смена пароля сейфа — сначала дослать, иначе
+  // вход новым паролем не откроет сейф и окно подскажет «прежний пароль», которого уже нет.
+  try {
+    if (localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(currentUid))) {
+      await (await import('../../../core/services/vaultPendingFlush')).flushVaultPasswordPending(currentUid);
+    }
+  } catch (e) { reportError(e, { action: 'signIn_vaultPendingRewrap', userId: currentUid }, 'warning'); }
   const { DataProvider } = await import('../../../core/data');
   const profileData = await DataProvider.getProfile(currentUid);
 
   const hasExistingVault = !!(profileData?.encryptionMeta || (profileData?.encryptionSalt && profileData?.encryptedDataKey));
-
-  const { STORAGE_KEYS } = await import('../../../shared/constants/storageKeys');
 
   if (hasExistingVault) {
     const unlocked = await unlockVaultFromProfile(profileData!, password, currentUid);

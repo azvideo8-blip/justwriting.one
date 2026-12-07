@@ -6,7 +6,8 @@
 // профиля/архива (loadAllSessions), и все показания обязаны совпасть.
 // Мутации (каждая — красный): «+1» по датам групп (`streakForFinish`); «Сегодня» по
 // `lastSessionAt` (`computeDailySummary`); снять подходы в `useLifeLog`; сбой чтения
-// подходов без `daysUnknown`.
+// подходов без `daysUnknown`; (07.12) облачная заметка вошедшего без подходов из
+// версий в `loadAllSessions`; сбой версий без `daysUnknown` у загрузчика.
 import 'fake-indexeddb/auto';
 import React, { type ReactNode } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -22,7 +23,10 @@ import { useStreak } from '../features/writing/hooks/useStreak';
 import { streakForFinish } from '../features/writing/contexts/WritingSessionContext';
 import { wordsByDay } from '../core/utils/writingDays';
 import { calculateStreak, getActiveDayKeys } from '../core/utils/utils';
-import type { Session } from '../types';
+import type { Session, Document, Version } from '../types';
+import type { AppUser } from '../core/auth/types';
+import { DocumentService } from '../core/services/DocumentService';
+import { VersionService } from '../core/services/VersionService';
 
 const UID = 'guest_d06_agreement';
 const wrapper = ({ children }: { children: ReactNode }) => React.createElement(LanguageProvider, null, children);
@@ -52,13 +56,14 @@ async function seedNote(i: number, spec: NoteSpec) {
   }
 }
 
-async function readAll() {
-  const log = renderHook(() => useLifeLog(UID, true), { wrapper });
+async function readAll(signedIn = false) {
+  const log = renderHook(() => useLifeLog(UID, !signedIn), { wrapper });
   await waitFor(() => expect(log.result.current.loading).toBe(false));
   const { sessionGroups, summary, cloudUnknown, daysUnknown } = log.result.current;
   const mainSessions = sessionGroups.flatMap(g => g.sessions);
   const streak = renderHook(() => useStreak(sessionGroups, UID)).result.current.days;
-  const profile = (await loadAllSessions(UID, null)).sessions as Session[];
+  const user = signedIn ? ({ uid: UID } as AppUser) : null;
+  const profile = (await loadAllSessions(UID, user)).sessions as Session[];
   log.unmount();
   return { sessionGroups, summary, cloudUnknown, daysUnknown, mainSessions, streak, profile };
 }
@@ -115,6 +120,39 @@ describe('ворота поведения: дни письма сходятся 
       }
       assertAgreement(await readAll(), `зерно ${seed}`);
     }
+  });
+
+  // Дейлик 07.12, подозрение 3: ворота гонялись только гостем — облачные заметки без
+  // локальной копии (запись с другого устройства) и сегодняшние версии из облака
+  // (`useLifeLog`) не проверялись. Вошедший: локальные + облачные, одна сегодняшняя.
+  it('вошедший: облачные заметки без локальной копии сходятся с профилем', async () => {
+    await seedNote(0, { daysAgo: [2, 0] });
+    const at = (ago: number, h = 9) => new Date(subDays(new Date(), ago).setHours(h, 0, 0, 0));
+    const cloud = (id: string, ago: number, words: number): Document => ({
+      id, userId: UID, title: `MARKER_D06_${id}`, currentVersion: 2, totalWords: words, totalDuration: 120,
+      sessionsCount: 2, firstSessionAt: at(ago + 3), lastSessionAt: at(ago),
+    });
+    vi.spyOn(DocumentService, 'getUserDocuments').mockResolvedValue([cloud('c_today', 0, 900), cloud('c_old', 3, 400)]);
+    vi.spyOn(VersionService, 'getVersions').mockImplementation(async (_uid, docId) => (docId === 'c_today'
+      ? [{ id: 'v1', documentId: docId, version: 1, wordsAdded: 850, wordCount: 850, duration: 60, savedAt: at(3) },
+         { id: 'v2', documentId: docId, version: 2, wordsAdded: 50, wordCount: 900, duration: 60, savedAt: at(0) }]
+      : []) as unknown as Version[]);
+    const r = await readAll(true);
+    expect(r.cloudUnknown).toBe(false);
+    expect(r.daysUnknown).toBe(false);
+    assertAgreement(r, 'вошедший');
+  });
+
+  it('вошедший: версии сегодняшней облачной заметки не прочитались — оба входа «неизвестно»', async () => {
+    const now = new Date();
+    vi.spyOn(DocumentService, 'getUserDocuments').mockResolvedValue([{
+      id: 'c_today', userId: UID, title: 'MARKER_D06_c', currentVersion: 1, totalWords: 900, totalDuration: 60,
+      sessionsCount: 1, firstSessionAt: now, lastSessionAt: now,
+    }]);
+    vi.spyOn(VersionService, 'getVersions').mockRejectedValue(new Error('MARKER_D06 versions'));
+    const r = await readAll(true);
+    expect(r.daysUnknown, 'журнал главного').toBe(true);
+    expect((await loadAllSessions(UID, { uid: UID } as AppUser)).daysUnknown, 'профиль/архив').toBe(true);
   });
 
   it('подходы не прочитались — журнал «неизвестно», а не серия по дню заметки', async () => {

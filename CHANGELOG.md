@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.44 — 2026-12-07
+
+- **[RU]** В журнале «Сегодня» столбики за 7 дней не рисуют неверных чисел, если журнал не удалось прочитать, а надпись «серия сохранена заморозкой» не появляется, когда серия неизвестна.
+- **[EN]** In the “Today” journal the 7-day bars no longer show wrong numbers when the journal could not be read, and “streak saved by a freeze” no longer appears when the streak is unknown.
+- **[RU]** Профиль и архив считают слова и дни письма сегодняшней заметки, написанной на другом устройстве, так же, как главный экран.
+- **[EN]** Profile and archive now count the words and writing days of today’s note written on another device the same way as the main screen.
+- **[RU]** Открытый архив показывает заметки, пришедшие с другого устройства, когда вы возвращаетесь во вкладку (даже если их получила другая вкладка) и при перебоях связи с облаком.
+- **[EN]** The open archive now shows notes that arrived from another device when you come back to the tab (even if another tab received them) and when the connection to the cloud is unstable.
+- **[RU]** Если при смене пароля вход сменился, а сейф не успел, сейф переходит на новый пароль сам — и после перезагрузки страницы; подсказка «сейф на прежнем пароле» исчезает, как только пароли снова одинаковые.
+- **[EN]** If changing your password updated sign-in but not the vault, the vault now switches to the new password on its own — even after a page reload; the “vault is on the old password” hint goes away as soon as the passwords match again.
+
 ## 0.11.43 — 2026-12-07
 
 - **[RU]** Ответ в чате, который пишется на глазах, при отказе сервиса ИИ из-за лимита или оплаты на нашей стороне тоже называет причину, а не «модель не отвечает».

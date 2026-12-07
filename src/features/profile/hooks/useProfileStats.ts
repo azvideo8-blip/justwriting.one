@@ -156,8 +156,10 @@ export function useProfileStats(userId: string, user: AppUser | null) {
           kpiStats: kpi,
         };
         // D-2: облако не прочиталось — статистика только по устройству, в кэш не кладём.
-        if (!result.cloudLoadFailed) profileStatsCache.set(userId, { data, timestamp: Date.now() });
-        setState(loadState.settled(data, hasNoSessions, result.cloudLoadFailed ? { retry: refresh } : null));
+        // Дейлик 07.12: то же, если не прочитались версии сегодняшней облачной заметки.
+        const partial = result.cloudLoadFailed || result.daysUnknown;
+        if (!partial) profileStatsCache.set(userId, { data, timestamp: Date.now() });
+        setState(loadState.settled(data, hasNoSessions, partial ? { retry: refresh } : null));
       } catch (err) {
         if (cancelled) return;
         reportError(err, { page: 'profileStats', userId: user?.uid ?? 'guest' });

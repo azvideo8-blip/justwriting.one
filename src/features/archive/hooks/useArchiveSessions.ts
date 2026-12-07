@@ -26,6 +26,8 @@ const BUSY_NOTICE_MS = 3_000;
 // Н-2: тихое перечитывание после забора — до двух повторов; облаку — пауза.
 const QUIET_RETRIES = 2;
 const QUIET_CLOUD_RETRY_MS = 5_000;
+/** Возврат во вкладку после отсутствия дольше этого — тихое перечитывание (дейлик 07.12). */
+const QUIET_ON_RETURN_AFTER_MS = 30_000;
 
 /** П-7: свежий снимок отдаёт облачной заметке «текст не читан» — уже догруженный
  *  текст той же (не менявшейся) заметки переносится, иначе строка до новой догрузки
@@ -63,10 +65,13 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     ownEditsRef.current += 1;
     setSessions(next);
   }, []);
-  // Дейлик 07.12 (Н-1): снимок кладёт только последнее начатое тихое чтение — опоздавшее
-  // старое (медленное облако) затирало бы свежий список: пришедшая заметка и тег
-  // пропадали с экрана. ponytail: подсветку «что пришло» опоздавшего чтения не переносим.
+  // Дейлик 07.12 (Н-1): опоздавшее старое тихое чтение (медленное облако) затирало бы
+  // свежий список — пришедшая заметка и тег пропадали с экрана. Снимок не кладётся, только
+  // если уже положен снимок чтения, начатого позже. Досмотр 07.12: прежде отбрасывали по
+  // «начато чтение новее» — а оно могло упасть или не иметь повторов, и свежий ответ
+  // старого терялся до перезахода.
   const quietGenRef = useRef(0);
+  const quietCommittedGenRef = useRef(0);
   const isVaultUnlocked = useEncryptionStore(s => s.isVaultUnlocked);
   const prevVaultUnlockedRef = useRef(isVaultUnlocked);
   const { showToast } = useToast();
@@ -156,12 +161,13 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       try {
         const result = await loadAllSessions(userId, user, { withContent: true });
         if (!alive || !mountedRef.current) return;
-        // Начато чтение новее — оно и положит список (и само повторит при сбое).
-        if (gen !== quietGenRef.current) return;
+        // Уже положен снимок чтения, начатого позже, — этот старее его.
+        if (gen < quietCommittedGenRef.current) return;
         if (result.cloudLoadFailed) { retry(QUIET_CLOUD_RETRY_MS); return; }
         if (ownEditsRef.current !== edits) { retry(0); return; }
         const latest = latestRef.current;
         const fresh = keepLoadedText(result.sessions as ArchiveSession[], latest.sessions);
+        quietCommittedGenRef.current = gen;
         setSessions(fresh);
         if (wasPartial) setRead({ status: 'done', cloudFailed: false });
         hydrateUntitledCloud(fresh);
@@ -169,13 +175,28 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         markPulled(pickPulledRows(ids, latest.sessions, fresh, [latest.previewSession?.id, getActiveEditorDocumentId()]));
       } catch (err) {
         logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
+        // Досмотр 07.12: сбой чтения (IndexedDB) — тоже повтор, иначе пришедшее ждёт перезахода.
+        retry(QUIET_CLOUD_RETRY_MS);
       }
     };
     const off = onDomainEvent(e => {
       if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
       void quietReload(e.ids, QUIET_RETRIES);
     });
-    return () => { alive = false; clearTimeout(timer); off(); };
+    // Дейлик 07.12, подозрения 1 и 4: событие забора живёт во вкладке, где забор
+    // применил заметки, — архив в другой вкладке о нём не узнаёт; и после сбоя облака
+    // дольше повторов пришедшее ждало перезахода. Возврат во вкладку после отсутствия
+    // перечитывает тихо (без подсветки: какие пришли — неизвестно). ponytail: время
+    // отсутствия по часам прибора — только чтобы не читать архив на каждое переключение.
+    let hiddenAt: number | null = null;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away >= QUIET_ON_RETURN_AFTER_MS) void quietReload(undefined, QUIET_RETRIES);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { alive = false; clearTimeout(timer); off(); document.removeEventListener('visibilitychange', onVisibility); };
   }, [userId, user, hydrateUntitledCloud]);
 
   useEffect(() => {

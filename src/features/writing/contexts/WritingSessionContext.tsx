@@ -211,7 +211,9 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
   const lifeLogUnknown = lifeLogCloudUnknown || lifeLogDaysUnknown;
   const streakView = useStreak(lifeLogGroups, userId);
   const streakDays = streakView.days;
-  const streakFreezeUsed = streakView.freezeUsed;
+  // Дейлик 07.12, подозрение 7: серия неизвестна — и «сохранена заморозкой» не говорим
+  // (одна точка для десктопа и телефона).
+  const streakFreezeUsed = !lifeLogUnknown && streakView.freezeUsed;
 
   const streakForModal = React.useMemo(() => {
     if (!isFinishModalOpen) return streakDays;

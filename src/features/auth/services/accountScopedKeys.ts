@@ -96,6 +96,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     // ожидающий подтверждения код восстановления и признак авто-создания сейфа (F-01)
     `pending_recovery_code_${uid}`,
     `vault_auto_created_${uid}`,
+    // недосланная обёртка сейфа под новым паролем (дейлик 07.12-2 Н-2)
+    `vault_pending_rewrap_${uid}`,
     // сохранённая цель по словам (D-19)
     `word_goal_${uid}`,
     // «Больше не показывать» листа «Голосовой ввод» (MF-5)

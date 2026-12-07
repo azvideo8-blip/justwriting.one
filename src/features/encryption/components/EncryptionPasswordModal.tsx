@@ -287,10 +287,6 @@ export function EncryptionPasswordModal({ mode, userId, context, onDone, onClose
         () => false,
         (err: unknown) => { if (err instanceof LoginPasswordNotUpdatedError) return true; throw err; },
       );
-      try {
-        const { STORAGE_KEYS } = await import('../../../shared/constants/storageKeys');
-        sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId));
-      } catch { /* ignore */ }
       await refreshProfile();
       if (loginNotUpdated) showToast(t('enc_recovery_login_password_failed'), 'warning');
       else showToast(t('enc_recovery_success'), 'success');

@@ -5,6 +5,7 @@ import { DocumentService } from './DocumentService';
 import { isUnreadableCloudList } from './cloudListPartial';
 import { LocalVersionService } from './LocalVersionService';
 import { VersionService, isVersionContentTooLarge } from './VersionService';
+import { cloudNoteSittings } from './cloudNoteSittings';
 import { maybeDecrypt, DecryptionError, getEncryptionEnabled } from '../crypto/cryptoHelpers';
 import { toDate } from '../utils/dateUtils';
 import { pendingRemovalIds } from './syncQueueOps';
@@ -36,6 +37,8 @@ interface LoadedSession extends Session {
 interface LoadResult {
   sessions: LoadedSession[];
   cloudLoadFailed: boolean;
+  /** Версии сегодняшней облачной заметки не прочитались — дни и слова письма неполны. */
+  daysUnknown: boolean;
 }
 
 export async function loadAllSessions(
@@ -50,6 +53,7 @@ export async function loadAllSessions(
   const allSessions: LoadedSession[] = [];
   const seenIds = new Set<string>();
   let cloudLoadFailed = false;
+  let daysUnknown = false;
 
   const pendingDocIds = new Set<string>();
   let removalIds = new Set<string>();
@@ -216,14 +220,27 @@ export async function loadAllSessions(
           };
         });
 
-      allSessions.push(...cloudSessions);
+      // Тронутые сегодня — подходы из облачных версий, как в журнале главного; старые —
+      // днём заметки (так же и там). ponytail: чтение на каждую такую заметку.
+      const todayStart = new Date().setHours(0, 0, 0, 0);
+      allSessions.push(...await Promise.all(cloudSessions.map(async s => {
+        if (s.sessionStartTime < todayStart) return s;
+        try {
+          const sittings = await cloudNoteSittings(uid, s.id);
+          return sittings.length ? { ...s, sittings } : s;
+        } catch (e) {
+          daysUnknown = true;
+          reportError(e, { action: 'loadAllSessions_cloudSittings' }, 'warning');
+          return s;
+        }
+      })));
     }
   }
 
 
   allSessions.sort((a, b) => (toDate(b.createdAt)?.getTime() ?? 0) - (toDate(a.createdAt)?.getTime() ?? 0));
 
-  return { sessions: allSessions, cloudLoadFailed };
+  return { sessions: allSessions, cloudLoadFailed, daysUnknown };
 }
 
 type ContentFlags = Pick<LoadedSession, 'content' | '_locked' | '_decryptionError' | '_contentError' | '_contentNotLoaded'>;

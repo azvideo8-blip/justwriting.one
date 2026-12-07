@@ -61,7 +61,7 @@ export function AccountSecuritySection({ userId }: AccountSecuritySectionProps) 
         setPasswordError(t('auth_error_wrong_password'));
         return;
       }
-      // Аудит 03.12 обл. 4 Н-2: вход уже сменён, сейф — при следующей разблокировке.
+      // Аудит 03.12 обл. 4 Н-2: вход уже сменён, сейф досылается сам (дейлик 07.12-2 Н-2).
       if (err instanceof VaultPasswordPendingError) {
         setCurrentPassword('');
         setNewPassword('');
