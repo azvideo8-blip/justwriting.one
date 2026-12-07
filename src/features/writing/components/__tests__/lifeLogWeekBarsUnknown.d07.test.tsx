@@ -29,7 +29,7 @@ vi.mock('../../hooks/useLifeLog', () => ({
 function todayBarHeight() {
   render(<LifeLogPanel userId="u1" onContinueSession={vi.fn()} onClose={vi.fn()} activeTab="log" onTabChange={vi.fn()} pinned={false} onTogglePin={vi.fn()} streakDays={0} />);
   const bars = screen.getByTestId('lifelog-week-bars').children;
-  return (bars[bars.length - 1].firstElementChild as HTMLElement).style.height;
+  return (bars[bars.length - 1]!.firstElementChild as HTMLElement).style.height;
 }
 
 describe('столбики «7 дней» — только по прочитанному', () => {
