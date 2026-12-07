@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.43 — 2026-12-07
+
+- **[RU]** Ответ в чате, который пишется на глазах, при отказе сервиса ИИ из-за лимита или оплаты на нашей стороне тоже называет причину, а не «модель не отвечает».
+- **[EN]** Chat answers that stream as they are written now also say so when the AI service refuses because of a limit or payment on our side, instead of “the model is not responding”.
+- **[RU]** Удалённая реплика в разговоре с ИИ больше не возвращается на устройстве со сбитыми часами.
+- **[EN]** A deleted message in an AI conversation no longer comes back on a device whose clock is off.
+
 ## 0.11.42 — 2026-12-06
 
 - **[RU]** «Сегодня N слов» в журнале и «+1» в окне «Завершить» считают день, когда вы писали, а не день последней правки заметки.
