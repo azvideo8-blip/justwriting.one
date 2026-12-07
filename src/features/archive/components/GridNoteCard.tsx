@@ -370,6 +370,7 @@ export const GridNoteCard = memo<GridNoteCardProps>(({
             label={t('archive_note_actions')}
           />
         )}
+        {menu.saveAsMenu}
         {menu.storage.dialogs}
       </div>
     </motion.div>

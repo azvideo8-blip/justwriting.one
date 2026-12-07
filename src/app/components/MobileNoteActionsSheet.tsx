@@ -12,10 +12,7 @@ import { useDiscussNote } from '../../features/archive/hooks/useDiscussNote';
 import { buildNoteActions, type NoteActionId, type NoteActionItem, type NoteLabelsSection } from '../../features/archive/components/noteActions';
 import { splitNoteTitle } from '../../features/archive/components/noteTitle';
 import type { ArchiveSession } from '../../features/archive/types';
-import { exportAsDocx, exportAsMd, exportAsTxt, exportRefusalKey, type ExportStrings } from '../../core/services/ArchiveExportService';
-import { loadSessionContent } from '../../core/services/UnifiedSessionLoader';
-import { reportError } from '../../shared/errors/reportError';
-import { useToast } from '../../shared/components/Toast';
+import { useNoteExport } from '../../features/archive/hooks/useNoteExport';
 import { useNoteStorageActions } from '../../features/archive/components/useNoteStorageActions';
 
 interface MobileNoteActionsSheetProps {
@@ -58,7 +55,6 @@ function MobileNoteActionsSheetBody({
   onLabelChange, onStorageChange, aiProcessed, aiLoading, onAIClick, aiExclusionLoading, onAIExclusionClick,
 }: MobileNoteActionsSheetProps) {
   const { t } = useLanguage();
-  const { showToast } = useToast();
   const [saveAsOpen, setSaveAsOpen] = useState(false);
   // N-8: пол высоты для вложенного вида. Меряется в момент нажатия, а не эффектом:
   // обработчик имеет право на setState, а эффект с синхронным setState — нет.
@@ -103,53 +99,11 @@ function MobileNoteActionsSheetBody({
   const labelsSection = sections.find((x): x is NoteLabelsSection => x.kind === 'labels');
   const deleteItem = byId('delete');
 
-  const exportStrings: ExportStrings = {
-    date: t('export_header_date'), words: t('export_header_words'), time: t('export_header_time'),
-    tags: t('export_header_tags'), untitled: t('export_untitled'), untitledFilename: t('export_filename_default'),
-  };
-  // Тот же отказ, что в десктопном превью: нечитаемую заметку не сохраняем пустым
-  // файлом. R7F-023: причина обязана быть настоящей — запертую заметку лист
-  // показывает как запертую (прежний порядок проверял `_contentNotLoaded`, а
-  // useArchiveSessions ставит его и запертым тоже); незагруженный облачный текст
-  // докачивается, как это делает десктоп; и провал экспорта виден человеком, а не
-  // только в консоли — `void fn()` выбрасывал промис вместе с неудачей.
-  const runExport = async (fn: (target: ArchiveSession) => Promise<void> | void) => {
-    let target = session;
-    if (target._locked) {
-      showToast(t('archive_export_locked'), 'error');
-      return;
-    }
-    if (target._contentNotLoaded && !target._isLocal) {
-      try {
-        target = { ...target, ...(await loadSessionContent(userId, target.id)) };
-      } catch (e) {
-        reportError(e, { action: 'noteActionsSheet_loadForExport', id: target.id });
-      }
-      if (target._locked) {
-        showToast(t('archive_export_locked'), 'error');
-        return;
-      }
-    }
-    const refusal = exportRefusalKey(target);
-    if (refusal) {
-      showToast(t(refusal), 'error');
-      return;
-    }
-    try {
-      await fn(target);
-    } catch (e) {
-      reportError(e, { action: 'noteActionsSheet_export', id: target.id });
-      showToast(t('archive_export_failed'), 'error');
-    }
-    onClose();
-  };
   // PDF на телефоне не предлагается: мобильная ветка exportAsPdf отдаёт .html
   // через «Поделиться», окна печати там нет (MF-12, отчёт).
-  const formats = [
-    { key: 'txt', label: t('export_txt'), run: () => runExport(s => exportAsTxt(s, exportStrings)) },
-    { key: 'md', label: t('export_md'), run: () => runExport(s => exportAsMd(s, exportStrings)) },
-    { key: 'docx', label: t('export_docx'), run: () => runExport(s => exportAsDocx(s, exportStrings)) },
-  ];
+  const formats = useNoteExport(session, userId)
+    .filter(f => f.key !== 'pdf')
+    .map(f => ({ ...f, run: async () => { if (await f.run()) onClose(); } }));
 
   // SA-17: строки меню на всю ширину — значок и текст слева, без рамок; пять
   // одинаковых карточек подряд читались как форма, а не как меню.

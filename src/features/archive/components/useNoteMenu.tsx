@@ -3,7 +3,9 @@ import type { ArchiveSession } from '../types';
 import type { Label } from '../../../types';
 import { useNoteStorageActions, type StorageDoc } from './useNoteStorageActions';
 import { buildNoteActions, sectionsToMenuEntries, type NoteAIState } from './noteActions';
-import type { MenuAnchor } from '../../../shared/components/Menu';
+import { Download } from 'lucide-react';
+import { Menu, type MenuAnchor, type MenuEntry } from '../../../shared/components/Menu';
+import { useNoteExport } from '../hooks/useNoteExport';
 import { useDiscussNote } from '../hooks/useDiscussNote';
 
 /** Строка и карточка заметки показывают одно и то же: цветные иконки копий и
@@ -43,6 +45,10 @@ export function useNoteMenu({
   onAIExclusionClick?: (() => void) | undefined;
 }) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  // «Сохранить как…» открывает второе меню с форматами на том же месте — как лист
+  // на телефоне подменяет пункты форматами.
+  const [saveAsAnchor, setSaveAsAnchor] = useState<MenuAnchor | null>(null);
+  const formats = useNoteExport(session, userId);
   const discuss = useDiscussNote(session);
 
   const doc: StorageDoc = {
@@ -68,7 +74,7 @@ export function useNoteMenu({
     ...(exclusion ? { exclusion } : {}),
   });
 
-  const entries = sectionsToMenuEntries(buildNoteActions({
+  const actionEntries = sectionsToMenuEntries(buildNoteActions({
     t,
     doc,
     userId,
@@ -85,5 +91,20 @@ export function useNoteMenu({
     onDelete: () => onDelete?.(session),
   }));
 
-  return { doc, storage, ai, exclusion, entries, anchor, setAnchor };
+  // Перед «Удалить заметку» (и её разделителем) — как на телефоне.
+  const saveAs: MenuEntry = { kind: 'item', key: 'saveAs', label: t('archive_save_as'), icon: <Download size={15} aria-hidden="true" />, onSelect: () => setSaveAsAnchor(anchor) };
+  const del = actionEntries.findIndex(e => e.key === 'delete');
+  const at = del < 0 ? actionEntries.length : actionEntries[del - 1]?.kind === 'separator' ? del - 1 : del;
+  const entries = [...actionEntries.slice(0, at), saveAs, ...actionEntries.slice(at)];
+
+  const saveAsMenu = saveAsAnchor !== null && (
+    <Menu
+      entries={formats.map(f => ({ kind: 'item', key: f.key, label: f.label, icon: <Download size={15} aria-hidden="true" />, onSelect: () => { void f.run(); } }))}
+      anchor={saveAsAnchor}
+      onClose={() => setSaveAsAnchor(null)}
+      label={t('archive_save_as')}
+    />
+  );
+
+  return { doc, storage, ai, exclusion, entries, anchor, setAnchor, saveAsMenu };
 }

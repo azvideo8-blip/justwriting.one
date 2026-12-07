@@ -481,6 +481,7 @@ function NoteRow({ session, onOpen, t, language, onDelete, onTagsChange, onStora
           label={t('archive_note_actions')}
         />
       )}
+      {menu.saveAsMenu}
       {menu.storage.dialogs}
     </div>
   );
