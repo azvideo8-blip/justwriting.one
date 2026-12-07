@@ -1,8 +1,9 @@
 // Дейлик 07.12-2 Н-2: досылка недошедшей смены пароля сейфа. Отдельный модуль, который
 // грузится по требованию (`import()` в useEncryptionSetup и AuthService): EncryptionService
-// лежит в стартовом чанке, а досылка нужна только после сбоя смены пароля.
+// тянет за собой большой кусок, а досылка нужна только после сбоя смены пароля. Модуль
+// не импортирует EncryptionService: иначе `import()` в стартовом чанке несёт его список
+// предзагрузки (CI пакета 0.11.44: +246 байт gzip стартового чанка).
 import { getEncryptionMeta, saveEncryptionMeta, ENCRYPTION_META_VERSION } from './EncryptionMetaService';
-import { clearVaultPasswordPending } from './EncryptionService';
 import { clearPendingLoginPassword } from '../crypto/pendingLoginPassword';
 import { VAULT_PASSWORD_CONVERGED_EVENT } from '../crypto/vaultEvents';
 import { STORAGE_KEYS } from '../../shared/constants/storageKeys';
@@ -15,6 +16,12 @@ import { reportError } from '../../shared/errors/reportError';
  * записи — запись остаётся до следующей попытки («нет ответа» ≠ «уже не нужно»).
  * Возвращает true, если сейф перешёл на новый пароль.
  */
+/** Тот же снимок, что `clearVaultPasswordPending` в EncryptionService (без импорта — см. выше). */
+function clearPending(userId: string): void {
+  try { sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId)); } catch { /* намеренно: только подсказка баннера */ }
+  try { localStorage.removeItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId)); } catch { /* намеренно: приватный режим — записи и нет */ }
+}
+
 export async function flushVaultPasswordPending(userId: string): Promise<boolean> {
   let rec: { basedOn: { salt: string; wrappedDataKey: string }; next: { salt: string; wrappedDataKey: string; iterations: number; verification: string } };
   try {
@@ -30,7 +37,7 @@ export async function flushVaultPasswordPending(userId: string): Promise<boolean
   try {
     const latest = await getEncryptionMeta(userId);
     if (latest && latest.salt === next.salt && latest.wrappedDataKey === next.wrappedDataKey) {
-      clearVaultPasswordPending(userId);   // уже дошла (другая вкладка)
+      clearPending(userId);   // уже дошла (другая вкладка)
       return true;
     }
     if (!latest || latest.salt !== basedOn.salt || latest.wrappedDataKey !== basedOn.wrappedDataKey) {
@@ -53,7 +60,7 @@ export async function flushVaultPasswordPending(userId: string): Promise<boolean
     reportError(e, { action: 'vaultPendingRewrap_flush', userId }, 'warning');
     return false;
   }
-  clearVaultPasswordPending(userId);
+  clearPending(userId);
   clearPendingLoginPassword(userId);
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
   return true;

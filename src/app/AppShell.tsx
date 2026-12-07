@@ -28,7 +28,7 @@ const EncryptionPasswordModal = React.lazy(() =>
 import { useEncryptionSetup } from '../features/encryption/hooks/useEncryptionSetup';
 import { RecoveryCodeGate } from '../features/encryption/components/RecoveryCodeGate';
 import { setupGlobalErrorListeners } from '../shared/errors/reportError';
-import { ActivityLogBadge } from './ActivityLogBadge';
+import { useActivityLogStore } from '../shared/activity/useActivityLogStore';
 import { LOCAL_DB_STALLED_EVENT } from '../core/storage/localDbStall';
 import { STORAGE_KEYS } from '../shared/constants/storageKeys';
 import { TOUR_START_EVENT } from '../shared/tourEvent';
@@ -56,8 +56,20 @@ const TourAutoStart = React.lazy(() =>
   import('./TourAutoStart').then(m => ({ default: m.TourAutoStart })),
 );
 
+// 0.11.44 (бюджет стартового куска): панель журнала активности рисуется только открытой —
+// приходит по требованию. Журнал открывают как раз при сбоях, часто без сети, а ленивый
+// кусок service worker кладёт в кэш только после первой загрузки — поэтому кусок
+// подгружается заранее, через 3 с после старта, и отказ загрузки гасит только панель.
+const loadActivityLog = () => import('./ActivityLogBadge');
+const ActivityLogBadge = React.lazy(() => loadActivityLog().then(m => ({ default: m.ActivityLogBadge })));
+
 export function AppShell() {
   const location = useLocation();
+  const activityPanelOpen = useActivityLogStore(s => s.panelOpen);
+  useEffect(() => {
+    const t = setTimeout(() => { loadActivityLog().catch(() => { /* намеренно: без сети — подгрузится при открытии */ }); }, 3000);
+    return () => clearTimeout(t);
+  }, []);
   // ON-1: мастер приглашения сам создаёт сейф и показывает код восстановления —
   // окна сейфа и кода поверх него не нужны.
   const isResetPassword = location.pathname.startsWith('/reset-password');
@@ -242,7 +254,13 @@ export function AppShell() {
         </ErrorBoundary>
       )}
       <ConfirmDialogRenderer />
-      <ActivityLogBadge />
+      {activityPanelOpen && (
+        <ErrorBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <ActivityLogBadge />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       {encryptionMode !== 'none' && user && !isResetPassword && !queued && (
         <Suspense fallback={null}>
           <EncryptionPasswordModal

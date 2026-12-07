@@ -31,6 +31,10 @@ const MUST_BE_LAZY = [
   'features/ai/services/AIEmbeddingService.ts',
   'features/auth/components/MigrationPrompt.tsx',
   'features/settings/components/SettingsPanel.tsx',
+  // 0.11.44: досылка смены пароля сейфа и панель журнала активности — бюджет
+  // стартового куска (CI пакета 47784341254: 106669 > 106500).
+  'core/services/vaultPendingFlush.ts',
+  'app/ActivityLogBadge.tsx',
 ];
 
 // BR-3 (ревью 25.10): пакет добавил на главный полосу синка, баннер «в облаке
