@@ -20,7 +20,27 @@ type DomainEventHandler = (e: DomainEvent) => void | Promise<void>;
 
 const handlers = new Set<DomainEventHandler>();
 
+// Забор пишет в общую для вкладок базу, а событие живёт во вкладке: открытый архив
+// соседней вкладки узнаёт о пришедшем через канал (дейлик 07.12, подозрение 1).
+// Пришедшее из канала раздаётся только своим подписчикам — обратно не пересылается.
+let pulledChannel: BroadcastChannel | null | undefined;
+function getPulledChannel(): BroadcastChannel | null {
+  if (pulledChannel !== undefined) return pulledChannel;
+  pulledChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('jw-notes-pulled');
+  if (pulledChannel) {
+    (pulledChannel as { unref?: () => void }).unref?.();
+    pulledChannel.onmessage = (m: MessageEvent) => {
+      const d = m.data as { userId?: unknown; ids?: unknown } | null;
+      if (typeof d?.userId !== 'string') return;
+      const ids = Array.isArray(d.ids) ? d.ids.filter((x): x is string => typeof x === 'string') : undefined;
+      deliver({ type: 'sync.notesPulled', userId: d.userId, ids });
+    };
+  }
+  return pulledChannel;
+}
+
 export function onDomainEvent(fn: DomainEventHandler): () => void {
+  getPulledChannel();
   handlers.add(fn);
   return () => {
     handlers.delete(fn);
@@ -28,6 +48,17 @@ export function onDomainEvent(fn: DomainEventHandler): () => void {
 }
 
 export function emitDomainEvent(e: DomainEvent): void {
+  deliver(e);
+  if (e.type === 'sync.notesPulled') {
+    try {
+      getPulledChannel()?.postMessage({ userId: e.userId, ids: e.ids });
+    } catch (err) {
+      reportError(err, { action: 'domainEvent_broadcast_failed', eventType: e.type });
+    }
+  }
+}
+
+function deliver(e: DomainEvent): void {
   for (const h of handlers) {
     try {
       const res = h(e);
