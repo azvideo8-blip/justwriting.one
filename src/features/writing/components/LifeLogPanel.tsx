@@ -179,14 +179,16 @@ export function LifeLogPanel({
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      const words = byDay[d.toDateString()] || 0;
+      // Дейлик 07.12, подозрение 2: журнал не дочитан — столбики плоские, как «—» в итоге
+      // (иначе «сегодня» рисовал объём всей заметки при сбое чтения версий).
+      const words = summaryKnown ? byDay[d.toDateString()] || 0 : 0;
       const label = i === 0
         ? t('lifelog_today').slice(0, 2)
         : d.toLocaleDateString(language, { weekday: 'short' }).replace('.', '').slice(0, 2);
       days.push({ label, words, isToday: i === 0 });
     }
     return days;
-  }, [sessionGroups, language, t]);
+  }, [sessionGroups, language, t, summaryKnown]);
 
   const docMap = useMemo(() => {
     const map = new Map<string, LifeLogDocument>();
@@ -317,7 +319,7 @@ export function LifeLogPanel({
             {(() => {
               const maxWords = Math.max(...sevenDayData.map(d => d.words), 1);
               return (
-                <div className="flex items-end gap-1 h-10">
+                <div className="flex items-end gap-1 h-10" data-testid="lifelog-week-bars">
                   {sevenDayData.map((day, i) => {
                     const barHeight = day.words > 0 ? Math.max(4, Math.round((day.words / maxWords) * 28)) : 3;
                     return (
