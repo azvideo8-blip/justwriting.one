@@ -25,12 +25,12 @@ const a11y = item('accessibility');
 export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '0.11.44',
-    date: '2026-12-08',
+    date: '2026-12-07',
     announce: false,
     items: [
       fix('В журнале «Сегодня» столбики за 7 дней не рисуют неверных чисел, если журнал не удалось прочитать, а надпись «серия сохранена заморозкой» не появляется, когда серия неизвестна.', 'In the “Today” journal the 7-day bars no longer show wrong numbers when the journal could not be read, and “streak saved by a freeze” no longer appears when the streak is unknown.'),
       fix('Профиль и архив считают слова и дни письма сегодняшней заметки, написанной на другом устройстве, так же, как главный экран.', 'Profile and archive now count the words and writing days of today’s note written on another device the same way as the main screen.'),
-      fix('Открытый архив показывает заметки, пришедшие с другого устройства, когда вы возвращаетесь во вкладку, — даже если их получила другая вкладка.', 'The open archive now shows notes that arrived from another device when you come back to the tab, even if another tab received them.'),
+      fix('Открытый архив показывает заметки, пришедшие с другого устройства, когда вы возвращаетесь во вкладку (даже если их получила другая вкладка) и при перебоях связи с облаком.', 'The open archive now shows notes that arrived from another device when you come back to the tab (even if another tab received them) and when the connection to the cloud is unstable.'),
     ],
   },
   {
