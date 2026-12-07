@@ -98,9 +98,15 @@ describe('потоковый чат: 402 поставщика назван UPSTR
   for (const viaOnError of [true, false]) {
     it(`402 до первого слова (${viaOnError ? 'onError' : 'без onError'}) — UPSTREAM_QUOTA`, async () => {
       mode = { err: callErr(402), viaOnError };
+      const infos: string[] = [];
+      const info = vi.spyOn(console, 'info').mockImplementation((...a: unknown[]) => { infos.push(a.map(String).join(' ')); });
       const res = await run();
+      info.mockRestore();
       expect(res.statusCode).toBe(502);
       expect(JSON.parse(res.body).error.code).toBe('UPSTREAM_QUOTA');
+      // Дейлик 07.12: строка хода пишется до ответа — иначе end() → 'close' → «ушёл клиент».
+      // Мутация: снять endChat перед sendError в onError — красный (случай onError).
+      expect(infos.find(l => l.includes('[chat-end]')), 'отказ поставщика записан уходом клиента').toContain('"finish":"provider_error"');
     });
   }
 

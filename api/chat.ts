@@ -743,6 +743,9 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
       console.error(res.headersSent ? '[api/chat] streamText failed:' : '[api/chat] provider failed before response:', safeErrorShape(error));
       await settlement.settle('failed');
       if (!res.headersSent) {
+        // Дейлик 07.12: строка хода — ДО ответа, как в catch ниже (DR-8): end() эмитит
+        // 'close', и отказ поставщика записывался бы уходом клиента.
+        endChat(endSignals());
         sendError(res, 502, upstreamFailureCode(error), 'AI provider failed before response started');
       }
     },
@@ -798,6 +801,8 @@ function waitForNextOrAbort<T>(
       firstResult = await waitForNextOrAbort(iterator, controller.signal);
     } catch (err) {
       console.error('[api/chat] provider failed before response started:', safeErrorShape(err));
+      // Дейлик 07.12: отказ, пришедший броском потока, — тоже отказ поставщика в строке хода.
+      streamErrorOccurred ??= err ?? new Error('stream failed');
       await settlement.settle('failed');
       // DR-8: строка пишется ДО sendError — end() в составе ответа эмитит 'close',
       // и штатный отказ провайдера был бы записан как уход клиента.
