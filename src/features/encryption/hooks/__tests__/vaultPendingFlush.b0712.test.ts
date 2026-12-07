@@ -1,5 +1,6 @@
 // Дейлик 07.12-2 Н-2: досылку недошедшей смены пароля сейфа запускает приложение само —
-// при старте и при возврате сети. Мутация: снять эффект досылки в useEncryptionSetup — красный.
+// при старте, при возврате сети и во вкладку. Мутации: снять досылку на старте; снять
+// слушатель visibilitychange — красный.
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 
@@ -29,6 +30,9 @@ describe('досылка обёртки сейфа', () => {
     await waitFor(() => expect(flush).toHaveBeenCalledTimes(1));
     act(() => { window.dispatchEvent(new Event('online')); });
     await waitFor(() => expect(flush).toHaveBeenCalledTimes(2));
+    // сбой сервера при живой сети: online не придёт — досылает возврат во вкладку
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(flush).toHaveBeenCalledTimes(3));
     expect(flush).toHaveBeenCalledWith(auth.user.uid);
     hook2.unmount();
   });

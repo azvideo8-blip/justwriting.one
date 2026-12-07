@@ -4,11 +4,13 @@
 //      лежит готовая обёртка (без пароля), `flushVaultPasswordPending` досылает её.
 // Н-3: флаг расхождения снимают и успешная смена пароля, и восстановление кодом.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import 'fake-indexeddb/auto';
 
 const st = vi.hoisted(() => ({ meta: null as Record<string, unknown> | null, saves: 0, failSavesFrom: Infinity, failReads: false }));
 
 vi.mock('@/core/data', () => ({
   DataProvider: {
+    getProfile: vi.fn(async () => (st.meta ? { encryptionMeta: st.meta } : null)),
     getEncryptionMeta: vi.fn(async () => {
       if (st.failReads) throw new TypeError('Failed to fetch');
       return st.meta ? { encryptionMeta: st.meta } : null;
@@ -25,6 +27,7 @@ const updateUserPassword = vi.hoisted(() => vi.fn());
 vi.mock('@/core/auth', async (orig) => ({
   ...(await orig<object>()),
   getCurrentUser: () => ({ uid: 'u-0712b', email: 'synthetic@example.com' }),
+  signIn: async () => ({ uid: 'u-0712b', email: 'synthetic@example.com' }),
   updateUserPassword: (p: string) => updateUserPassword(p),
 }));
 vi.mock('@/shared/errors/reportError', () => ({ reportError: vi.fn() }));
@@ -36,6 +39,8 @@ import {
 import { clearPendingLoginPassword } from '@/core/crypto/pendingLoginPassword';
 import { useEncryptionStore } from '@/core/crypto/useEncryptionStore';
 import { STORAGE_KEYS } from '@/shared/constants/storageKeys';
+import { isVaultUnlocked } from '@/core/crypto/encrypt';
+import { AuthService } from '@/features/auth/services/AuthService';
 
 const U = 'u-0712b';
 const OLD = 'synthetic-old-pass';
@@ -96,6 +101,29 @@ describe('Н-2: недошедшая смена пароля сейфа досы
     expect(await flushVaultPasswordPending(U)).toBe(false);
     expect(localStorage.getItem(REC)).toBeNull();
     await expect(unlockVault(U, other)).resolves.toBeUndefined();
+  }, 60_000);
+});
+
+describe('ревью: входы досылки и сбой до записи', () => {
+  it('вход новым паролем после перезагрузки: сначала досылка — сейф открыт, подсказки «прежний пароль» нет', async () => {
+    await failedChangeThenReload();
+    sessionStorage.clear();                    // новая вкладка
+    await AuthService.signInWithEmail('synthetic@example.com', NEW);
+    expect(isVaultUnlocked()).toBe(true);
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+    expect(localStorage.getItem(REC)).toBeNull();
+  }, 60_000);
+
+  it('обёртка не построилась после смены входа — это расхождение, а не голая ошибка', async () => {
+    const spy = vi.spyOn(crypto.subtle, 'wrapKey').mockRejectedValueOnce(new Error('synthetic wrap failure'));
+    await expect(changePassword(U, OLD, NEW)).rejects.toBeInstanceOf(VaultPasswordPendingError);
+    spy.mockRestore();
+    expect(updateUserPassword).toHaveBeenCalledWith(NEW);
+    expect(sessionStorage.getItem(FLAG)).toBe('1');
+    useEncryptionStore.getState().lockVault();
+    await unlockVault(U, OLD);                 // D-28 в этой вкладке сводит пароли
+    useEncryptionStore.getState().lockVault();
+    await expect(unlockVault(U, NEW)).resolves.toBeUndefined();
   }, 60_000);
 });
 

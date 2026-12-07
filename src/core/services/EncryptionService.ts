@@ -453,8 +453,11 @@ export async function changePassword(userId: string, currentPassword: string, ne
   // сейфа после — расхождение «вход новый, сейф старый», которое сводит D-28.
   const unwrapped = await unwrapVaultKey(userId, currentPassword);
   if (getCurrentUser()) await updateUserPassword(newPassword);
-  const next = await rewrapMeta(unwrapped, newPassword);
+  let next: Awaited<ReturnType<typeof rewrapMeta>> | undefined;
   try {
+    // Ревью: обёртка строится внутри try — любой сбой после смены входа (и деривации тоже)
+    // остаётся расхождением, которое сводит D-28, а не голой ошибкой.
+    next = await rewrapMeta(unwrapped, newPassword);
     await saveEncryptionMeta(userId, next);
   } catch (e) {
     reportError(e, { action: 'changePassword_rewrapAfterLogin', userId });
@@ -462,7 +465,7 @@ export async function changePassword(userId: string, currentPassword: string, ne
     // Дейлик 07.12-2 Н-2: пароль в памяти вкладки сгорал при перезагрузке, и сейф
     // оставался на прежнем пароле. Готовая обёртка (без пароля) переживает перезагрузку
     // и досылается сама — `flushVaultPasswordPending` при старте и при возврате сети.
-    try {
+    if (next) try {
       localStorage.setItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId), JSON.stringify({
         basedOn: { salt: unwrapped.meta.salt, wrappedDataKey: unwrapped.meta.wrappedDataKey },
         next: { salt: next.salt, wrappedDataKey: next.wrappedDataKey, iterations: next.iterations, verification: next.verification },

@@ -150,7 +150,8 @@ export function useEncryptionSetup(): {
   }, [check]);
 
   // Дейлик 07.12-2 Н-2: смена пароля не дописала сейф — готовая обёртка лежит на
-  // устройстве и досылается при старте и при возврате сети; пароля для этого не нужно.
+  // устройстве и досылается при старте, при возврате сети и при возврате во вкладку
+  // (сбой сервера при живой сети `online` не даёт); пароля для этого не нужно.
   useEffect(() => {
     const uid = user?.uid;
     if (!uid) return;
@@ -160,9 +161,14 @@ export function useEncryptionSetup(): {
         .then(m => m.flushVaultPasswordPending(uid))
         .catch(e => reportError(e, { action: 'vaultPendingRewrap_load', userId: uid }, 'warning'));
     };
+    const onVisible = () => { if (document.visibilityState === 'visible') flush(); };
     flush();
     window.addEventListener('online', flush);
-    return () => window.removeEventListener('online', flush);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', flush);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [user?.uid]);
 
   useEffect(() => {
