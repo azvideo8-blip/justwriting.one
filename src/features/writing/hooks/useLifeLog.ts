@@ -108,6 +108,9 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
       // дни письма неизвестны, журнал не выдаёт серию «по дню заметки» за прочитанную.
       let sittingsMap: Map<string, SessionSitting[]> | undefined;
       let sittingsFailed = false;
+      // Дейлик 07.12 (Н-3): сегодняшние версии облачной заметки не прочитались — «Сегодня»
+      // взял бы объём всей заметки (#101) за известное число; день письма неизвестен.
+      let versionsFailed = false;
       try {
         sittingsMap = await LocalVersionService.getAllDocumentSittings(userId);
       } catch (e) {
@@ -136,8 +139,8 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
             }));
             return sittings.length ? { ...doc, sittings } : doc;
           } catch (e) {
-            // Запись остаётся без разбивки — «Сегодня» по дню заметки.
             reportError(e, { action: 'lifeLog/fetchVersions' }, 'warning');
+            versionsFailed = true;
             return doc;
           }
         })
@@ -146,7 +149,7 @@ export function useLifeLog(userId: string, isGuest: boolean): UseLifeLogReturn {
       if (!mountedRef.current || !isLatest()) return;
       if (ownerAtRequest !== currentOwnerRef.current) return;
       // Ход нового владельца: снимок целиком, вместе с ключом.
-      setData({ owner: ownerAtRequest, documents: cloudDocs, unified: unifiedWithSittings, loading: false, cloudUnknown: didFail, daysUnknown: sittingsFailed });
+      setData({ owner: ownerAtRequest, documents: cloudDocs, unified: unifiedWithSittings, loading: false, cloudUnknown: didFail, daysUnknown: sittingsFailed || versionsFailed });
     } catch (e) {
       reportError(e, { action: 'lifeLog/fetchSessions' });
     } finally {
