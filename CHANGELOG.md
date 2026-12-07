@@ -6,6 +6,12 @@
 - **[EN]** Chat answers that stream as they are written now also say so when the AI service refuses because of a limit or payment on our side, instead of “the model is not responding”.
 - **[RU]** Удалённая реплика в разговоре с ИИ больше не возвращается на устройстве со сбитыми часами.
 - **[EN]** A deleted message in an AI conversation no longer comes back on a device whose clock is off.
+- **[RU]** Заметка или тег, пришедшие с другого устройства, больше не пропадают из открытого архива, если два обновления пришли одно за другим.
+- **[EN]** A note or tag that arrives from another device no longer disappears from the open archive when two updates arrive one after another.
+- **[RU]** «Разобрать архив» при отказе сервиса ИИ из-за лимита или оплаты на нашей стороне называет причину, а не «дневной лимит исчерпан».
+- **[EN]** “Analyse archive” now names the reason when the AI service refuses because of a limit or payment on our side, instead of “daily limit reached”.
+- **[RU]** Если не удалось прочитать из облака сегодняшние правки заметки, итог «Сегодня» показывает «—», а не объём всей заметки.
+- **[EN]** If today’s edits of a note could not be read from the cloud, the “Today” summary shows “—” instead of the size of the whole note.
 
 ## 0.11.42 — 2026-12-06
 

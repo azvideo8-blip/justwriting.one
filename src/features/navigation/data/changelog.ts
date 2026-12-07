@@ -30,6 +30,9 @@ export const CHANGELOG: ChangelogRelease[] = [
     items: [
       fix('Ответ в чате, который пишется на глазах, при отказе сервиса ИИ из-за лимита или оплаты на нашей стороне тоже называет причину, а не «модель не отвечает».', 'Chat answers that stream as they are written now also say so when the AI service refuses because of a limit or payment on our side, instead of “the model is not responding”.'),
       fix('Удалённая реплика в разговоре с ИИ больше не возвращается на устройстве со сбитыми часами.', 'A deleted message in an AI conversation no longer comes back on a device whose clock is off.'),
+      fix('Заметка или тег, пришедшие с другого устройства, больше не пропадают из открытого архива, если два обновления пришли одно за другим.', 'A note or tag that arrives from another device no longer disappears from the open archive when two updates arrive one after another.'),
+      fix('«Разобрать архив» при отказе сервиса ИИ из-за лимита или оплаты на нашей стороне называет причину, а не «дневной лимит исчерпан».', '“Analyse archive” now names the reason when the AI service refuses because of a limit or payment on our side, instead of “daily limit reached”.'),
+      fix('Если не удалось прочитать из облака сегодняшние правки заметки, итог «Сегодня» показывает «—», а не объём всей заметки.', 'If today’s edits of a note could not be read from the cloud, the “Today” summary shows “—” instead of the size of the whole note.'),
     ],
   },
   {
