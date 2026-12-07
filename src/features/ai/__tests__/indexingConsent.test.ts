@@ -154,6 +154,16 @@ describe('D4.27 — Indexing Consent Contract', () => {
     expect(pendingRes.stopped).toBe('daily');
   });
 
+  // Досмотр 0.11.43 (07.12): остановку прохода на отказе поставщика (402 → UPSTREAM_QUOTA)
+  // не держал ни один тест. Мутация: снять `|| result === 'provider'` в runIndex — красный.
+  it('7b. When embed fails with UPSTREAM_QUOTA, indexPending stops with stopped: "provider"', async () => {
+    setIndexingConsent(USER, 'granted');
+    embedSpy.mockResolvedValue({ ok: false, error: 'UPSTREAM_QUOTA' });
+
+    const pendingRes = await indexPending();
+    expect(pendingRes.stopped).toBe('provider');
+  });
+
   it('8. D-25: AICommitmentService.upsertCommitments does NOT call AIService.embed when indexing consent is not granted', async () => {
     setIndexingConsent(USER, 'unanswered');
     expect(hasIndexingConsent(USER)).toBe(false);

@@ -65,10 +65,13 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     ownEditsRef.current += 1;
     setSessions(next);
   }, []);
-  // Дейлик 07.12 (Н-1): снимок кладёт только последнее начатое тихое чтение — опоздавшее
-  // старое (медленное облако) затирало бы свежий список: пришедшая заметка и тег
-  // пропадали с экрана. ponytail: подсветку «что пришло» опоздавшего чтения не переносим.
+  // Дейлик 07.12 (Н-1): опоздавшее старое тихое чтение (медленное облако) затирало бы
+  // свежий список — пришедшая заметка и тег пропадали с экрана. Снимок не кладётся, только
+  // если уже положен снимок чтения, начатого позже. Досмотр 07.12: прежде отбрасывали по
+  // «начато чтение новее» — а оно могло упасть или не иметь повторов, и свежий ответ
+  // старого терялся до перезахода.
   const quietGenRef = useRef(0);
+  const quietCommittedGenRef = useRef(0);
   const isVaultUnlocked = useEncryptionStore(s => s.isVaultUnlocked);
   const prevVaultUnlockedRef = useRef(isVaultUnlocked);
   const { showToast } = useToast();
@@ -158,12 +161,13 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       try {
         const result = await loadAllSessions(userId, user, { withContent: true });
         if (!alive || !mountedRef.current) return;
-        // Начато чтение новее — оно и положит список (и само повторит при сбое).
-        if (gen !== quietGenRef.current) return;
+        // Уже положен снимок чтения, начатого позже, — этот старее его.
+        if (gen < quietCommittedGenRef.current) return;
         if (result.cloudLoadFailed) { retry(QUIET_CLOUD_RETRY_MS); return; }
         if (ownEditsRef.current !== edits) { retry(0); return; }
         const latest = latestRef.current;
         const fresh = keepLoadedText(result.sessions as ArchiveSession[], latest.sessions);
+        quietCommittedGenRef.current = gen;
         setSessions(fresh);
         if (wasPartial) setRead({ status: 'done', cloudFailed: false });
         hydrateUntitledCloud(fresh);
@@ -171,6 +175,8 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         markPulled(pickPulledRows(ids, latest.sessions, fresh, [latest.previewSession?.id, getActiveEditorDocumentId()]));
       } catch (err) {
         logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
+        // Досмотр 07.12: сбой чтения (IndexedDB) — тоже повтор, иначе пришедшее ждёт перезахода.
+        retry(QUIET_CLOUD_RETRY_MS);
       }
     };
     const off = onDomainEvent(e => {
