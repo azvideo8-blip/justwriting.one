@@ -57,6 +57,7 @@ function baseData(overrides: Record<string, unknown> = {}) {
   return {
     listState: { status: 'empty' },
     fetchSessions: vi.fn(), sessions: [], trashedSessions: [],
+    daysUnknown: false, streakOf: () => null,
     handleTrashSession: vi.fn(), handleRestoreSession: vi.fn(),
     handlePermanentDeleteSession: vi.fn(), handleEmptyTrash: vi.fn(),
     handleTagsChange: vi.fn(), handleTitleChange: vi.fn(), handleDateChange: vi.fn(), handleLabelChange: vi.fn(),
@@ -149,6 +150,18 @@ describe('вкладка «Заметки»: не прочиталось ≠ п�
     await waitFor(() => expect(screen.getByText('Ошибка при загрузке заметок')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  // WD-1: подходы не прочитались — своя плашка (облако не обвиняется), «Повторить» перечитывает.
+  // Мутация: плашка по `listState.status === 'partial'` вместо `daysUnknown` — красный.
+  it('подходы не прочитались — своя плашка, не «облако недоступно»', async () => {
+    const fetchSessions = vi.fn();
+    archiveData.current = baseData({ listState: { status: 'data', data: [] }, daysUnknown: true, fetchSessions });
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/Не удалось прочитать, когда вы писали/)).toBeTruthy());
+    expect(screen.queryByText('Не удалось загрузить облачные документы. Показаны только локальные.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(fetchSessions).toHaveBeenCalledTimes(1);
   });
 
   it('КОНТРОЛЬ: прочитано целиком и пусто — «Пока нет записей»', async () => {

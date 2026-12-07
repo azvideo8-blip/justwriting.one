@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type { AppUser } from '../../../core/auth/types';
 import { loadAllSessions, loadSessionContent, loadSessionsByIds } from '../../../core/services/UnifiedSessionLoader';
 import { toDate } from '../../../core/utils/dateUtils';
+import { calculateStreak } from '../../../core/utils/utils';
 import { ArchiveSession } from '../types';
 import {
   updateArchiveField,
@@ -60,7 +61,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   // справедливо считает чтением ref.
   const [readKey, setReadKey] = useState(0);
   const retryRead = useCallback(() => setReadKey(k => k + 1), []);
-  type ReadState = { status: 'loading' } | { status: 'error' } | { status: 'done'; cloudFailed: boolean };
+  type ReadState = { status: 'loading' } | { status: 'error' } | { status: 'done'; cloudFailed: boolean; daysUnknown: boolean };
   const [read, setReadState] = useState<ReadState>({ status: 'loading' });
   // Итог чтения для очереди ниже: она идёт между рендерами, состояние ей не видно.
   const readDoneRef = useRef(false);
@@ -120,7 +121,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         const { remainingSessions } = await pruneExpiredTrash(result.sessions as ArchiveSession[], userId);
         if (!mountedRef.current) return;
         setSessions(remainingSessions);
-        setRead({ status: 'done', cloudFailed: result.cloudLoadFailed });
+        setRead({ status: 'done', cloudFailed: result.cloudLoadFailed, daysUnknown: result.daysUnknown });
 
         hydrateUntitledCloud(remainingSessions);
       } catch (err) {
@@ -376,11 +377,18 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     return loadState.settled(sessions, list => list.length === 0, read.cloudFailed ? { retry } : null);
   }, [read, sessions, retryRead]);
 
+  // WD-1: подходы не прочитались ни разом, ни по одной — список полный, а дни письма
+  // нет (своя плашка: облако тут ни при чём). Серия — только по полному ответу,
+  // как на главном и в профиле.
+  const daysUnknown = read.status === 'done' && read.daysUnknown;
+  const daysKnown = read.status === 'done' && !read.cloudFailed && !read.daysUnknown;
+  const streakOf = useCallback((list: ArchiveSession[]) => (daysKnown ? calculateStreak(list) : null), [daysKnown]);
+
   const activeSessions = sessions.filter(s => !s.trashedAt);
   const trashedSessions = sessions.filter(s => !!s.trashedAt);
 
   return {
-    sessions, activeSessions, trashedSessions, listState, fetchSessions,
+    sessions, activeSessions, trashedSessions, listState, fetchSessions, daysUnknown, streakOf,
     handleDeleteSession, handleTrashSession, handleRestoreSession, handlePermanentDeleteSession, handleEmptyTrash,
     handleTagsChange, handleTitleChange, handleDateChange, handleLabelChange,
     previewSession, setPreviewSession, openPreview,

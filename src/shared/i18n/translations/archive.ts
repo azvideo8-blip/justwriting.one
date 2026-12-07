@@ -25,6 +25,7 @@ export const archiveTranslations: Translations = {
   archive_trash_days: { ru: '10 дней', en: '10 days' },
   archive_load_error: { ru: 'Ошибка при загрузке заметок', en: 'Error loading notes' },
   archive_cloud_load_error: { ru: 'Не удалось загрузить облачные документы. Показаны только локальные.', en: 'Failed to load cloud documents. Showing local only.' },
+  archive_days_load_error: { ru: 'Не удалось прочитать, когда вы писали. Серия не посчитана, дни в календаре могут быть неточными. Заметки на месте.', en: 'Couldn’t read when you wrote. Streak not counted; calendar days may be off. Your notes are safe.' },
   archive_list: { ru: 'Список', en: 'List' },
   archive_grid: { ru: 'Сетка', en: 'Grid' },
   archive_empty_title:    { ru: 'Пока нет записей',          en: 'No entries yet' },
