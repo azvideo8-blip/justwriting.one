@@ -158,7 +158,7 @@ describe('вкладка «Заметки»: не прочиталось ≠ п�
     const fetchSessions = vi.fn();
     archiveData.current = baseData({ listState: { status: 'data', data: [] }, daysUnknown: true, fetchSessions });
     renderPage();
-    await waitFor(() => expect(screen.getByText(/Не удалось прочитать, когда вы писали/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Не удалось прочитать дни письма/)).toBeTruthy());
     expect(screen.queryByText('Не удалось загрузить облачные документы. Показаны только локальные.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(fetchSessions).toHaveBeenCalledTimes(1);
