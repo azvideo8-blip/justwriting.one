@@ -43,6 +43,7 @@ describe('post-deploy smoke: обрыв стрима при не-200', () => {
     [429, ''],
     [403, 'AI_CONSENT_REQUIRED'],
     [502, 'UPSTREAM_ERROR'],
+    [502, 'UPSTREAM_QUOTA'],
     [504, 'UPSTREAM_TIMEOUT'],
   ])('%i %s — внешняя причина: «не измерено», без ошибки деплоя', async (status, code) => {
     vi.stubEnv('SMOKE_JWT_SECRET', 's');

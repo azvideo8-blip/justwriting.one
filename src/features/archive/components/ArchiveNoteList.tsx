@@ -56,7 +56,7 @@ interface ArchiveNoteListProps {
   language: string;
   allTags?: string[];
   onClearSearch?: () => void;
-  onAnalyzeNote?: (sessionId: string) => Promise<{ ok: boolean; error?: string; indexed?: 'ok' | 'skip' | 'rate' | 'daily' | 'error' }>;
+  onAnalyzeNote?: (sessionId: string) => Promise<{ ok: boolean; error?: string; indexed?: 'ok' | 'skip' | 'rate' | 'daily' | 'provider' | 'error' }>;
   onClearAnalysis?: (sessionId: string) => Promise<{ cloudSynced: boolean; localFailed?: boolean }>;
   loadAiProcessedMap?: () => Promise<Record<string, boolean>>;
 }
@@ -187,7 +187,7 @@ export function ArchiveNoteList({
         setAiProcessedMap(m => ({ ...m, [session.id]: true }));
         // NB-8: сводка есть, а вектор не построен — поиск по смыслу заметку
         // не увидит; это warning с причиной, а не зелёное «разобрана».
-        if (res.indexed === 'daily' || res.indexed === 'rate') showToast(t('ai_note_analyzed_index_limit'), 'warning');
+        if ((res.indexed === 'daily' || res.indexed === 'rate' || res.indexed === 'provider')) showToast(t('ai_note_analyzed_index_limit'), 'warning');
         else if (res.indexed === 'error') showToast(t('ai_note_analyzed_index_error'), 'warning');
         else showToast(t('ai_note_analyzed'), 'success');
       } else {

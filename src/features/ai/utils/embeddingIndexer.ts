@@ -20,7 +20,8 @@ export const CURRENT_EMBED_DIM = 1024;
 // texts (for chunk-level profile domains). Bumping forces a full re-index.
 export const CURRENT_EMBED_SCHEMA = 3;
 
-export type IndexResult = 'ok' | 'skip' | 'rate' | 'daily' | 'error';
+// Дейлик 07.12 (Н-2): 'provider' — сервис ИИ отказал (лимит/оплата на нашей стороне), не дневной лимит человека.
+export type IndexResult = 'ok' | 'skip' | 'rate' | 'daily' | 'provider' | 'error';
 
 /** True when a stored embedding matches the current model/dim/schema. */
 export function isEmbeddingFresh(emb: { model: string; dim: number; schemaV?: number } | undefined): boolean {
@@ -106,7 +107,8 @@ export async function indexDocument(documentId: string, force = false): Promise<
   if (!result.ok) {
     // Ревью 0.11.42: лимит/оплата у поставщика — проход останавливается, как на дневном
     // лимите (до Н-6 это был RATE_LIMIT → 'rate'); иначе каждая заметка — отказ.
-    if (isDayLimitError(result.error) || result.error === 'UPSTREAM_QUOTA') return 'daily';
+    if (result.error === 'UPSTREAM_QUOTA') return 'provider';
+    if (isDayLimitError(result.error)) return 'daily';
     if (result.error === 'RATE_LIMIT') return 'rate';
     if (result.error === 'TOO_LONG' || result.error === 'INVALID_ARGUMENT') {
       await AIEmbeddingService.save({
@@ -180,7 +182,7 @@ export interface IndexRunSummary {
   ok: number;
   skipped: number;
   failed: number;
-  stopped: 'rate' | 'daily' | null;
+  stopped: 'rate' | 'daily' | 'provider' | null;
 }
 
 type ProgressFn = (done: number, total: number, lastResult: IndexResult) => void;
@@ -192,7 +194,7 @@ async function runIndex(ids: string[], force: boolean, onProgress?: ProgressFn):
     if (result === 'ok') summary.ok++;
     else if (result === 'skip') summary.skipped++;
     else if (result === 'error') summary.failed++;
-    else if (result === 'daily' || result === 'rate') {
+    else if (result === 'daily' || result === 'rate' || result === 'provider') {
       summary.stopped = result;
       onProgress?.(i + 1, ids.length, result);
       break;

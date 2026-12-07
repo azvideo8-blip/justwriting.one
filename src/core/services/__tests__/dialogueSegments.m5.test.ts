@@ -203,23 +203,16 @@ describe('M-5 mergeHeads: то, чего не умел paging', () => {
     expect(ids.length).toBeGreaterThanOrEqual(12);
   });
 
-  it('надгробия реплик: union по id с максимальной отметкой, TTL-старые отпадают', () => {
+  // Хвост П-6: без срока по часам прибора. Мутация: вернуть фильтр TTL в mergeHeads — красный.
+  it('надгробия реплик: union по id с максимальной отметкой, старые не отпадают', () => {
     const base = headOf(dialogue([msg('a', 'раз', 1_000)]));
     const merged = mergeHeads(
       { ...base, updatedAt: 2_000, deletedMessages: [{ id: 'x', at: 1_500 }, { id: 'old', at: 0 }] },
       { ...base, updatedAt: 2_000, deletedMessages: [{ id: 'x', at: 1_800 }, { id: 'y', at: 1_700 }] },
-      2_000, // «old» ещё внутри TTL: 90 дней с начала отсчёта
     );
     const ids = (merged.deletedMessages ?? []).map(t => t.id).sort();
     expect(ids).toEqual(['old', 'x', 'y']);
     expect(merged.deletedMessages?.find(t => t.id === 'x')?.at).toBe(1_800);
-
-    const expired = mergeHeads(
-      { ...base, deletedMessages: [{ id: 'x', at: 1_000 }] },
-      { ...base },
-      1_000 + 91 * 24 * 3600_000,
-    );
-    expect(expired.deletedMessages ?? []).toEqual([]);
   });
 });
 

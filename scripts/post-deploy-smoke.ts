@@ -609,6 +609,8 @@ export async function checkChatStreamRefund(baseUrl: string): Promise<string[]> 
           (stream.status === 403 && stream.code === 'AI_CONSENT_REQUIRED') ||
           stream.status === 429 ||
           (stream.status === 502 && stream.code === 'UPSTREAM_ERROR') ||
+          // 0.11.43: отказ поставщика по оплате (402) — тоже внешняя причина, не откат выпуска.
+          (stream.status === 502 && stream.code === 'UPSTREAM_QUOTA') ||
           (stream.status === 504 && stream.code === 'UPSTREAM_TIMEOUT');
 
         if (isExternalUnmeasured) {

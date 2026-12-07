@@ -291,6 +291,7 @@ export const adminTranslations: Translations = {
   admin_embed_test_search_footer: { ru: 'Эмбеддит запрос → косинус по локальным векторам → LLM-рерэнк по саммари → топ-5. Так это работает в чате при запросах «что я писал про…».', en: 'Embeds query → cosine over local vectors → LLM rerank on summaries → top-5. This is how chat queries work.' },
   admin_embed_toast_status_error: { ru: 'Не удалось загрузить статус индексации', en: 'Failed to load indexing status' },
   admin_embed_toast_daily_limit: { ru: 'Индексация приостановлена: дневной лимит ИИ', en: 'Indexing paused: daily AI limit' },
+  admin_embed_toast_provider_limit: { ru: 'Индексация приостановлена: у поставщика ИИ кончился лимит или оплата', en: 'Indexing paused: the AI provider limit or payment ran out' },
   admin_embed_toast_rate_limit: { ru: 'Индексация приостановлена: слишком много запросов', en: 'Indexing paused: rate limit exceeded' },
   admin_embed_toast_index_summary: { ru: 'Индексация: +{ok} новых, {skipped} пропущено, {failed} ошибок', en: 'Indexing: +{ok} new, {skipped} skipped, {failed} errors' },
   admin_embed_toast_index_error: { ru: 'Ошибка индексации', en: 'Indexing error' },

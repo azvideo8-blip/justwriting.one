@@ -57,6 +57,16 @@ export const AI_PROVIDER_COUNTRY = process.env.AI_PROVIDER_COUNTRY ?? '';
 const providerRouting = AI_PROVIDER_COUNTRY ? { country: AI_PROVIDER_COUNTRY } : undefined;
 
 /**
+ * Отказ поставщика до первого слова: 402 (кончились средства/лимит ключа на нашей стороне) —
+ * свой код, иначе клиент показывал «модель не отвечает» (хвост Н-6, 0.11.42). AI SDK кладёт
+ * статус в APICallError.statusCode, после повторов — в RetryError.lastError.
+ */
+function upstreamFailureCode(err: unknown): 'UPSTREAM_QUOTA' | 'UPSTREAM_ERROR' {
+  const e = err as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null | undefined;
+  return (e?.statusCode ?? e?.lastError?.statusCode) === 402 ? 'UPSTREAM_QUOTA' : 'UPSTREAM_ERROR';
+}
+
+/**
  * AI-1: Reasoning effort for chat mode.
  * Measured on deepseek/deepseek-v4-flash via RouterAI (scripts/ai-bench/reasoning-bench.mjs, 2026-08-20):
  * - effort: 'high'   -> 16342 chars deliberation, 5695 chars answer, 7252 tokens, 69.7 s
@@ -276,7 +286,7 @@ async function streamOpenRouterReasoning(
     // то есть текст заметки.
     console.error('[api/chat] reasoning upstream returned error:', safeErrorShape(undefined, upstream.status));
     await settlement.settle('failed');
-    sendError(res, 502, 'UPSTREAM_ERROR', 'AI provider returned an error.');
+    sendError(res, 502, upstreamFailureCode({ statusCode: upstream.status }), 'AI provider returned an error.');
     return;
   }
 
@@ -733,7 +743,10 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
       console.error(res.headersSent ? '[api/chat] streamText failed:' : '[api/chat] provider failed before response:', safeErrorShape(error));
       await settlement.settle('failed');
       if (!res.headersSent) {
-        sendError(res, 502, 'UPSTREAM_ERROR', 'AI provider failed before response started');
+        // Дейлик 07.12: строка хода — ДО ответа, как в catch ниже (DR-8): end() эмитит
+        // 'close', и отказ поставщика записывался бы уходом клиента.
+        endChat(endSignals());
+        sendError(res, 502, upstreamFailureCode(error), 'AI provider failed before response started');
       }
     },
   });
@@ -788,12 +801,14 @@ function waitForNextOrAbort<T>(
       firstResult = await waitForNextOrAbort(iterator, controller.signal);
     } catch (err) {
       console.error('[api/chat] provider failed before response started:', safeErrorShape(err));
+      // Дейлик 07.12: отказ, пришедший броском потока, — тоже отказ поставщика в строке хода.
+      streamErrorOccurred ??= err ?? new Error('stream failed');
       await settlement.settle('failed');
       // DR-8: строка пишется ДО sendError — end() в составе ответа эмитит 'close',
       // и штатный отказ провайдера был бы записан как уход клиента.
       endChat(endSignals());
       if (!res.headersSent) {
-        sendError(res, 502, 'UPSTREAM_ERROR', 'AI provider failed before response started');
+        sendError(res, 502, upstreamFailureCode(err), 'AI provider failed before response started');
       }
       return;
     }
@@ -819,7 +834,7 @@ function waitForNextOrAbort<T>(
     if (streamErrorOccurred || settlement.settled) {
       endChat(endSignals());
       if (!res.headersSent) {
-        sendError(res, 502, 'UPSTREAM_ERROR', 'AI provider failed before response started');
+        sendError(res, 502, upstreamFailureCode(streamErrorOccurred), 'AI provider failed before response started');
       }
       return;
     }

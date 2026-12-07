@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mergeDialogues, withMessageIds, DIALOGUE_SCHEMA, TOMBSTONE_TTL_MS } from '../../../../core/storage/dialogueMerge';
+import { mergeDialogues, withMessageIds, DIALOGUE_SCHEMA, TOMBSTONE_TTL_MS, MESSAGE_TOMBSTONE_CAP } from '../../../../core/storage/dialogueMerge';
 import type { AIDialogue, DialogueMessage } from '../../../../core/storage/localDb';
 
 // S-37: смешанные версии и рост записи. Запись старого клиента (без маркера
@@ -74,18 +74,23 @@ describe('S-37: growth', () => {
     expect(mergeDialogues(twice, twice, NOW)).toEqual(once);
   });
 
-  it('tombstones older than 90 days are dropped; younger ones still suppress the message', () => {
+  // Хвост П-6 (06.12): срок по часам прибора снят — убежавшие часы «протухали» отметку.
+  // Мутация: вернуть фильтр `now - t.at > TOMBSTONE_TTL_MS` — красный; снять .slice потолка — красный.
+  it('отметка удаления не протухает по часам прибора; рост держит потолок по числу', () => {
     const base = [m('user', 'u1', 'Вопрос', 10), m('assistant', 'a1', 'Ответ', 11, { turnId: 'u1' })];
     const other = dialogue(base, { updatedAt: 1500 });
 
     const old = dialogue([base[0]!], { deletedMessages: [{ id: 'a1', at: NOW - TOMBSTONE_TTL_MS - DAY }] });
-    const merged = mergeDialogues(old, other, NOW);
-    expect(merged.deletedMessages ?? []).toEqual([]);
-    expect(texts(merged)).toEqual(['Вопрос', 'Ответ']);
+    for (const now of [NOW, NOW + 400 * DAY]) {
+      const merged = mergeDialogues(old, other, now);
+      expect(merged.deletedMessages?.map(t => t.id)).toEqual(['a1']);
+      expect(texts(merged), 'удалённая реплика вернулась на приборе с убежавшими часами').toEqual(['Вопрос']);
+    }
 
-    const fresh = dialogue([base[0]!], { deletedMessages: [{ id: 'a1', at: NOW - TOMBSTONE_TTL_MS + DAY }] });
-    const kept = mergeDialogues(fresh, other, NOW);
-    expect(kept.deletedMessages?.map(t => t.id)).toEqual(['a1']);
-    expect(texts(kept), 'удалённая реплика вернулась при живой отметке').toEqual(['Вопрос']);
+    const many = Array.from({ length: MESSAGE_TOMBSTONE_CAP + 5 }, (_, i) => ({ id: `t${String(i).padStart(5, '0')}`, at: 1_000 + i }));
+    const capped = mergeDialogues(dialogue([base[0]!], { deletedMessages: many }), other, NOW);
+    expect(capped.deletedMessages).toHaveLength(MESSAGE_TOMBSTONE_CAP);
+    expect(capped.deletedMessages?.some(t => t.id === 't00000'), 'уходят самые старые').toBe(false);
+    expect(capped.deletedMessages?.some(t => t.id === `t${String(MESSAGE_TOMBSTONE_CAP + 4).padStart(5, '0')}`)).toBe(true);
   });
 });

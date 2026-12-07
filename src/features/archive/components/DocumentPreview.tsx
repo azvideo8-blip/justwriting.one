@@ -63,7 +63,7 @@ export function DocumentPreview({
   labels?: Label[] | undefined;
   allTags?: string[] | undefined;
   onAttach?: ((documentId: string) => void) | undefined;
-  onAnalyzeNote?: ((sessionId: string) => Promise<{ ok: boolean; error?: string; indexed?: 'ok' | 'skip' | 'rate' | 'daily' | 'error' }>) | undefined;
+  onAnalyzeNote?: ((sessionId: string) => Promise<{ ok: boolean; error?: string; indexed?: 'ok' | 'skip' | 'rate' | 'daily' | 'provider' | 'error' }>) | undefined;
   /** MF-12: «Удалить разбор ИИ» из листа действий читалки (телефон). */
   onClearAnalysis?: ((sessionId: string) => Promise<{ cloudSynced: boolean; localFailed?: boolean }>) | undefined;
   fetchSummary?: ((sessionId: string) => Promise<AIDocumentSummary | null>) | undefined;
@@ -215,7 +215,7 @@ export function DocumentPreview({
       if (res.ok) {
         setJustFinished(true);
         // NB-8: вектор не построен (лимит/ошибка) — warning, а не «разобрана».
-        if (res.indexed === 'daily' || res.indexed === 'rate') showToast(t('ai_note_analyzed_index_limit'), 'warning');
+        if ((res.indexed === 'daily' || res.indexed === 'rate' || res.indexed === 'provider')) showToast(t('ai_note_analyzed_index_limit'), 'warning');
         else if (res.indexed === 'error') showToast(t('ai_note_analyzed_index_error'), 'warning');
         else showToast(t('ai_note_analyzed'), 'success');
         if (fetchSummary) {

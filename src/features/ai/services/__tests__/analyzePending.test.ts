@@ -135,6 +135,20 @@ describe('NoteAnalysisService.analyzePending', () => {
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 
+  // Дейлик 07.12 (Н-2): вектор отказан поставщиком (лимит/оплата) — проход стоит с исходом
+  // 'provider', не «дневной лимит», и хвост векторов не добирается. Мутация: в ветке
+  // indexed — всегда 'daily' — красный; снять 'provider' из условия добора — красный.
+  it('stops with provider when the vector half is refused by the provider', async () => {
+    documents = [{ id: 'doc_1' }, { id: 'doc_2' }, { id: 'doc_3' }];
+    contentByDoc = { doc_1: LONG, doc_2: LONG, doc_3: LONG };
+    indexDocument.mockResolvedValueOnce('ok').mockResolvedValueOnce('provider');
+
+    const result = await run();
+
+    expect(result).toEqual({ analyzed: 2, skipped: 0, failed: 0, missingVectors: 1, stopped: 'provider' });
+    expect(indexPending).not.toHaveBeenCalled();
+  });
+
   it('stops on the daily limit instead of walking the rest of the queue', async () => {
     documents = [{ id: 'doc_1' }, { id: 'doc_2' }, { id: 'doc_3' }];
     contentByDoc = { doc_1: LONG, doc_2: LONG, doc_3: LONG };
@@ -149,7 +163,9 @@ describe('NoteAnalysisService.analyzePending', () => {
   });
 
   // Ревью 0.11.42: лимит/оплата у поставщика (Н-6) — стоп сразу, как общий потолок.
-  // Мутация: снять UPSTREAM_QUOTA из ветки GLOBAL_LIMIT — красный (три отказа, 'errors').
+  // Дейлик 07.12 (Н-2): исход свой — 'provider', текст не «общий дневной лимит».
+  // Мутация: снять UPSTREAM_QUOTA из ветки GLOBAL_LIMIT — красный (три отказа, 'errors');
+  // вернуть 'global' — красный.
   it('stops at once when the provider refuses for its limit or payment', async () => {
     documents = Array.from({ length: 10 }, (_, i) => ({ id: `doc_${i}` }));
     contentByDoc = Object.fromEntries(documents.map(d => [d.id, LONG]));
@@ -157,7 +173,7 @@ describe('NoteAnalysisService.analyzePending', () => {
 
     const result = await run();
 
-    expect(result.stopped).toBe('global');
+    expect(result.stopped).toBe('provider');
     expect(summarize).toHaveBeenCalledTimes(1);
   });
 
