@@ -24,7 +24,7 @@ async function signInWithEmail(email: string, password: string): Promise<{ user:
   // вход новым паролем не откроет сейф и окно подскажет «прежний пароль», которого уже нет.
   try {
     if (localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(currentUid))) {
-      await (await import('../../../core/services/EncryptionService')).flushVaultPasswordPending(currentUid);
+      await (await import('../../../core/services/vaultPendingFlush')).flushVaultPasswordPending(currentUid);
     }
   } catch (e) { reportError(e, { action: 'signIn_vaultPendingRewrap', userId: currentUid }, 'warning'); }
   const { DataProvider } = await import('../../../core/data');

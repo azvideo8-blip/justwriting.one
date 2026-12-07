@@ -464,7 +464,7 @@ export async function changePassword(userId: string, currentPassword: string, ne
     setPendingLoginPassword(userId, newPassword);
     // Дейлик 07.12-2 Н-2: пароль в памяти вкладки сгорал при перезагрузке, и сейф
     // оставался на прежнем пароле. Готовая обёртка (без пароля) переживает перезагрузку
-    // и досылается сама — `flushVaultPasswordPending` при старте и при возврате сети.
+    // и досылается сама — `vaultPendingFlush.ts` (старт, вход, сеть, возврат во вкладку).
     if (next) try {
       localStorage.setItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId), JSON.stringify({
         basedOn: { salt: unwrapped.meta.salt, wrappedDataKey: unwrapped.meta.wrappedDataKey },
@@ -480,61 +480,11 @@ export async function changePassword(userId: string, currentPassword: string, ne
 }
 
 /** Сейф и вход снова на одном пароле: снять флаг расхождения и недосланную обёртку (Н-3). */
-function clearVaultPasswordPending(userId: string): void {
+export function clearVaultPasswordPending(userId: string): void {
   try { sessionStorage.removeItem(STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(userId)); } catch { /* намеренно: только подсказка баннера */ }
   try { localStorage.removeItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId)); } catch { /* намеренно: приватный режим — записи и нет */ }
 }
 
-/**
- * Дослать обёртку, не дошедшую при смене пароля. Пишет, только если мета в облаке
- * всё ещё та, от которой считали (`basedOn`): иначе её уже переписали (другая вкладка,
- * восстановление кодом, сведение D-28) — запись снимается без записи. Сбой чтения или
- * записи — запись остаётся до следующей попытки («нет ответа» ≠ «уже не нужно»).
- * Возвращает true, если сейф перешёл на новый пароль.
- */
-export async function flushVaultPasswordPending(userId: string): Promise<boolean> {
-  let rec: { basedOn: { salt: string; wrappedDataKey: string }; next: { salt: string; wrappedDataKey: string; iterations: number; verification: string } };
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId));
-    if (!raw) return false;
-    rec = JSON.parse(raw);
-  } catch { return false; }
-  const { basedOn, next } = rec ?? {};
-  if (!basedOn?.salt || !basedOn.wrappedDataKey || !next?.salt || !next.wrappedDataKey || !next.iterations) {
-    try { localStorage.removeItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId)); } catch { /* приватный режим */ }
-    return false;
-  }
-  try {
-    const latest = await getEncryptionMeta(userId);
-    if (latest && latest.salt === next.salt && latest.wrappedDataKey === next.wrappedDataKey) {
-      clearVaultPasswordPending(userId);   // уже дошла (другая вкладка)
-      return true;
-    }
-    if (!latest || latest.salt !== basedOn.salt || latest.wrappedDataKey !== basedOn.wrappedDataKey) {
-      reportError(new Error('vault meta changed before pending rewrap'), { action: 'vaultPendingRewrap_stale', userId }, 'warning');
-      try { localStorage.removeItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId)); } catch { /* приватный режим */ }
-      return false;
-    }
-    // Из перечитанной меты: код восстановления и autoCreated переживают досылку.
-    await saveEncryptionMeta(userId, {
-      salt: next.salt,
-      version: latest.version ?? ENCRYPTION_META_VERSION,
-      wrappedDataKey: next.wrappedDataKey,
-      verification: latest.verification || next.verification,
-      recoveryWrappedDataKey: latest.recoveryWrappedDataKey,
-      recoverySalt: latest.recoverySalt,
-      autoCreated: latest.autoCreated,
-      iterations: next.iterations,
-    });
-  } catch (e) {
-    reportError(e, { action: 'vaultPendingRewrap_flush', userId }, 'warning');
-    return false;
-  }
-  clearVaultPasswordPending(userId);
-  clearPendingLoginPassword(userId);
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(VAULT_PASSWORD_CONVERGED_EVENT));
-  return true;
-}
 
 /**
  * Перешифровать ключ сейфа новым паролем, не трогая пароль входа. Ключ данных

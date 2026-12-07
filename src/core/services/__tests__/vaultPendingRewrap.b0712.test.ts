@@ -34,8 +34,9 @@ vi.mock('@/shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
 import {
   initializeEncryption, changePassword, unlockVault, recoverVaultWithCode,
-  flushVaultPasswordPending, VaultPasswordPendingError, WrongPasswordError,
+  VaultPasswordPendingError, WrongPasswordError,
 } from '@/core/services/EncryptionService';
+import { flushVaultPasswordPending } from '@/core/services/vaultPendingFlush';
 import { clearPendingLoginPassword } from '@/core/crypto/pendingLoginPassword';
 import { useEncryptionStore } from '@/core/crypto/useEncryptionStore';
 import { STORAGE_KEYS } from '@/shared/constants/storageKeys';

@@ -157,7 +157,7 @@ export function useEncryptionSetup(): {
     if (!uid) return;
     const flush = () => {
       try { if (!localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(uid))) return; } catch { return; }
-      void import('../../../core/services/EncryptionService')
+      void import('../../../core/services/vaultPendingFlush')
         .then(m => m.flushVaultPasswordPending(uid))
         .catch(e => reportError(e, { action: 'vaultPendingRewrap_load', userId: uid }, 'warning'));
     };

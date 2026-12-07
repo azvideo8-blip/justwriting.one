@@ -13,7 +13,7 @@ vi.mock('../../../../core/services/EncryptionMetaService', () => ({
 vi.mock('../../../../core/services/LegacyKeyMigration', () => ({ hasLegacyEncryption: () => false }));
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 const flush = vi.hoisted(() => vi.fn(async () => false));
-vi.mock('../../../../core/services/EncryptionService', () => ({ flushVaultPasswordPending: flush }));
+vi.mock('../../../../core/services/vaultPendingFlush', () => ({ flushVaultPasswordPending: flush }));
 
 import { STORAGE_KEYS } from '../../../../shared/constants/storageKeys';
 import { useEncryptionSetup } from '../useEncryptionSetup';
