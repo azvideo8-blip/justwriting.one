@@ -29,7 +29,7 @@ export type AnalyzeResult =
   | { ok: false; error: 'NO_CONTENT' | 'TOO_SHORT' | 'EXCLUDED' | AIErrorCode };
 
 /** Почему проход по архиву остановился, не дойдя до конца очереди. */
-export type BatchStop = 'daily' | 'rate' | 'global' | 'consent' | 'auth' | 'errors';
+export type BatchStop = 'daily' | 'rate' | 'global' | 'provider' | 'consent' | 'auth' | 'errors';
 
 export interface BatchResult {
   analyzed: number;
@@ -319,9 +319,9 @@ export const NoteAnalysisService = {
         result.analyzed++;
         consecutiveFailures = 0;
 
-        if (res.indexed === 'daily') {
+        if (res.indexed === 'daily' || res.indexed === 'provider') {
           result.missingVectors++;
-          result.stopped = 'daily';
+          result.stopped = res.indexed;
           break;
         }
         if (res.indexed === 'rate') {
@@ -340,8 +340,9 @@ export const NoteAnalysisService = {
         rateWaits = 0;
       } else if (res.error === 'GLOBAL_LIMIT' || res.error === 'UPSTREAM_QUOTA') {
         // Раньше isDayLimitError — общий потолок называется отдельно (обл. 5 Н-3).
-        // Ревью 0.11.42: лимит/оплата у поставщика — тоже потолок нашей стороны, проход стоп.
-        result.stopped = 'global';
+        // Ревью 0.11.42: лимит/оплата у поставщика — тоже потолок нашей стороны, проход стоп;
+        // дейлик 07.12 (Н-2): назван своим текстом, а не «общий дневной лимит».
+        result.stopped = res.error === 'UPSTREAM_QUOTA' ? 'provider' : 'global';
         break;
       } else if (isDayLimitError(res.error)) {
         result.stopped = 'daily';
@@ -371,7 +372,7 @@ export const NoteAnalysisService = {
     // он сам пропускает свежие и умеет останавливаться на лимите. Без этого
     // такая заметка осталась бы без вектора навсегда — очередь разбора смотрит
     // на сводки и второй раз её не предложит.
-    if (result.missingVectors > 0 && result.stopped !== 'daily' && result.stopped !== 'consent' && result.stopped !== 'auth') {
+    if (result.missingVectors > 0 && result.stopped !== 'daily' && result.stopped !== 'provider' && result.stopped !== 'consent' && result.stopped !== 'auth') {
       try {
         const caught = await indexPending();
         result.missingVectors = Math.max(0, result.missingVectors - caught.ok);

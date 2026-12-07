@@ -54,6 +54,7 @@ export function EmbeddingDiagnostics() {
       });
       if (summary.stopped === 'daily') showToast(t('admin_embed_toast_daily_limit'), 'error');
       else if (summary.stopped === 'rate') showToast(t('admin_embed_toast_rate_limit'), 'error');
+      else if (summary.stopped === 'provider') showToast(t('admin_embed_toast_provider_limit'), 'error');
       else showToast(t('admin_embed_toast_index_summary', { ok: summary.ok, skipped: summary.skipped, failed: summary.failed }), summary.failed > 0 ? 'warning' : 'success');
     } catch (e) {
       reportError(e, { action: 'embedding_diagnostics_index' });
@@ -78,6 +79,7 @@ export function EmbeddingDiagnostics() {
       const summary = await reindexAll({ onProgress: (done, t) => setProgress({ done, total: t }) });
       if (summary.stopped === 'daily') showToast(t('admin_embed_toast_reindex_daily'), 'error');
       else if (summary.stopped === 'rate') showToast(t('admin_embed_toast_reindex_rate'), 'error');
+      else if (summary.stopped === 'provider') showToast(t('admin_embed_toast_provider_limit'), 'error');
       else showToast(t('admin_embed_toast_reindex_summary', { ok: summary.ok, skipped: summary.skipped, failed: summary.failed }), summary.failed > 0 ? 'warning' : 'success');
     } catch (e) {
       reportError(e, { action: 'embedding_diagnostics_reindex' });

@@ -1020,7 +1020,7 @@ export function MassAnalyzeNotes() {
       }
       if (result.analyzed + result.skipped + result.failed === 0 && result.stopped === null) {
         showToast('Все заметки уже проанализированы', 'success');
-      } else if (result.stopped === 'daily' || result.stopped === 'rate' || result.stopped === 'global') {
+      } else if (result.stopped === 'daily' || result.stopped === 'rate' || result.stopped === 'global' || result.stopped === 'provider') {
         showToast('Превышен лимит запросов к ИИ', 'error');
       } else if (result.stopped === 'consent') {
         // Ревью DA-1: остановка по согласию или входу — названа, а не «завершён».

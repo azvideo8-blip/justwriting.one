@@ -497,8 +497,8 @@ export function useAIPageData(linkedDocId?: string, draftFacetId?: string, openI
           showToast(aiErrorToText(res.error, { t, isLoggedIn: !!getCurrentUser() }), 'error');
           break;
         }
-        showToast(res.indexed === 'daily' || res.indexed === 'rate' ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'),
-          res.indexed === 'daily' || res.indexed === 'rate' ? 'warning' : 'success');
+        showToast((res.indexed === 'daily' || res.indexed === 'rate' || res.indexed === 'provider') ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'),
+          (res.indexed === 'daily' || res.indexed === 'rate' || res.indexed === 'provider') ? 'warning' : 'success');
       }
     } catch (e) {
       reportError(e, { action: 'useAIPageData/analyzeAttached' }, 'warning');

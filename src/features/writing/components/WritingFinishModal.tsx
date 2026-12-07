@@ -715,7 +715,7 @@ function WritingFinishModalBody({
             showToast(t('finish_analyzing'), 'info');
             void onAnalyzeSaved(docId).then(
               res => {
-                if (res.ok) showToast(res.indexed === 'daily' || res.indexed === 'rate' ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'), res.indexed === 'daily' || res.indexed === 'rate' ? 'warning' : 'success');
+                if (res.ok) showToast((res.indexed === 'daily' || res.indexed === 'rate' || res.indexed === 'provider') ? t('ai_note_analyzed_index_limit') : t('ai_note_analyzed'), (res.indexed === 'daily' || res.indexed === 'rate' || res.indexed === 'provider') ? 'warning' : 'success');
                 else showToast(aiErrorToText(res.error, { t, isLoggedIn: !!getCurrentUser() }), 'error');
               },
               (e: unknown) => { reportError(e, { action: 'finishModal_analyzeSaved' }, 'warning'); showToast(t('ai_error_server'), 'error'); },
