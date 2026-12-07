@@ -1,11 +1,11 @@
 // Дейлик 07.12, подозрение 2: при сбое чтения подходов/версий (`daysUnknown`) итог
 // «Сегодня» — «—», а столбик «сегодня» рисовал объём всей заметки. Мутация: брать
-// `byDay` без `summaryKnown` — красный.
+// `byDay` без `daysKnown` — красный.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { LifeLogPanel } from '../LifeLogPanel';
 
-const lifeLog = vi.hoisted(() => ({ daysUnknown: false }));
+const lifeLog = vi.hoisted(() => ({ daysUnknown: false, loading: false }));
 
 vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: (k: string) => k, tp: (k: string) => k, language: 'ru' }),
@@ -18,7 +18,7 @@ vi.mock('../../hooks/useLifeLog', () => ({
   useLifeLog: () => ({
     sessionGroups: [{ label: 'g', date: new Date(), sessions: [{ id: 'n1', title: 'Синтетика', content: 'x', wordCount: 5000, duration: 60, sessionStartTime: Date.now(), createdAt: Date.now() }] }],
     summary: { totalWords: 5000, totalMinutes: 1 },
-    loading: false,
+    loading: lifeLog.loading,
     cloudUnknown: false,
     daysUnknown: lifeLog.daysUnknown,
     refresh: vi.fn(async () => {}),
@@ -33,7 +33,7 @@ function todayBarHeight() {
 }
 
 describe('столбики «7 дней» — только по прочитанному', () => {
-  beforeEach(() => { cleanup(); lifeLog.daysUnknown = false; });
+  beforeEach(() => { cleanup(); lifeLog.daysUnknown = false; lifeLog.loading = false; });
 
   it('прочитано — столбик «сегодня» высокий', () => {
     expect(todayBarHeight()).toBe('28px');
@@ -42,5 +42,12 @@ describe('столбики «7 дней» — только по прочитан
   it('подходы/версии не прочитались — столбик плоский, как «—» в итоге', () => {
     lifeLog.daysUnknown = true;
     expect(todayBarHeight()).toBe('3px');
+  });
+
+  // Ревью 0.11.44: перечитывание после сохранения (loading) не роняет столбики.
+  // Мутация: столбики по `summaryKnown` (с `loading`) — красный.
+  it('журнал перечитывается — прежние столбики на месте', () => {
+    lifeLog.loading = true;
+    expect(todayBarHeight()).toBe('28px');
   });
 });

@@ -140,6 +140,7 @@ export function LifeLogPanel({
   // Н-3 (дейлик 05.12): журнал не дочитан или облако не ответило — «сегодня 0 слов»
   // было бы выдумкой; итог дня и серия показываются только по прочитанному целиком.
   const summaryKnown = !loading && !cloudUnknown && !daysUnknown;
+  const daysKnown = !cloudUnknown && !daysUnknown;
 
   const requestDelete = async (target: Session) => {
     const ok = await confirm({
@@ -179,16 +180,17 @@ export function LifeLogPanel({
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      // Дейлик 07.12, подозрение 2: журнал не дочитан — столбики плоские, как «—» в итоге
-      // (иначе «сегодня» рисовал объём всей заметки при сбое чтения версий).
-      const words = summaryKnown ? byDay[d.toDateString()] || 0 : 0;
+      // Дейлик 07.12, подозрение 2: журнал не прочитался — столбики плоские, как «—» в итоге
+      // (иначе «сегодня» рисовал объём всей заметки при сбое чтения версий). Пока журнал
+      // перечитывается после сохранения — прежние столбики (ревью 0.11.44: мигали).
+      const words = daysKnown ? byDay[d.toDateString()] || 0 : 0;
       const label = i === 0
         ? t('lifelog_today').slice(0, 2)
         : d.toLocaleDateString(language, { weekday: 'short' }).replace('.', '').slice(0, 2);
       days.push({ label, words, isToday: i === 0 });
     }
     return days;
-  }, [sessionGroups, language, t, summaryKnown]);
+  }, [sessionGroups, language, t, daysKnown]);
 
   const docMap = useMemo(() => {
     const map = new Map<string, LifeLogDocument>();
