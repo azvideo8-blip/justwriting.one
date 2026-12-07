@@ -66,6 +66,9 @@ export const STORAGE_KEYS = {
   LOST_SESSION_UID: 'jw_lost_session_uid',
   VAULT_AUTO_CREATED: (uid: string) => `vault_auto_created_${uid}`,
   VAULT_AUTO_UNLOCK_FAILED: (uid: string) => `vault_auto_unlock_failed_${uid}`,
+  /** Дейлик 07.12-2 Н-2: готовая обёртка ключа под новым паролем, не дошедшая до облака
+   *  при смене пароля (вход уже новый). Пароля в записи нет — только то, что и так лежит в мете. */
+  VAULT_PENDING_REWRAP: (uid: string) => `vault_pending_rewrap_${uid}`,
   /** TR-1: знакомство «Как всё устроено» — `done` или `skipped:<шаг>`, только на устройстве. */
   TOUR_STATE: (uid: string) => `jw_tour_v1_${uid}`,
   // X-5: поколение векторного индекса — общее для вкладок, см. embeddingIndexCache.

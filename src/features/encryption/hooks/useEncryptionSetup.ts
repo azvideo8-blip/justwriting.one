@@ -8,6 +8,7 @@ import { hasEncryptionMeta, getEncryptionMeta } from '../../../core/services/Enc
 import { hasLegacyEncryption } from '../../../core/services/LegacyKeyMigration';
 // BS (N-2): SyncService грузится по требованию там, где сейф реально открыли (см. ниже).
 import { reportError } from '../../../shared/errors/reportError';
+import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
 
 export type EncryptionModalMode = 'none' | 'setup' | 'unlock' | 'migrate';
 
@@ -147,6 +148,22 @@ export function useEncryptionSetup(): {
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
   }, [check]);
+
+  // Дейлик 07.12-2 Н-2: смена пароля не дописала сейф — готовая обёртка лежит на
+  // устройстве и досылается при старте и при возврате сети; пароля для этого не нужно.
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    const flush = () => {
+      try { if (!localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(uid))) return; } catch { return; }
+      void import('../../../core/services/EncryptionService')
+        .then(m => m.flushVaultPasswordPending(uid))
+        .catch(e => reportError(e, { action: 'vaultPendingRewrap_load', userId: uid }, 'warning'));
+    };
+    flush();
+    window.addEventListener('online', flush);
+    return () => window.removeEventListener('online', flush);
+  }, [user?.uid]);
 
   useEffect(() => {
     const uid = user?.uid ?? null;

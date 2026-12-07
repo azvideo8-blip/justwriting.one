@@ -1,0 +1,117 @@
+// Дейлик 07.12-2 (B, обл. 4). Синтетика.
+// Н-2: смена пароля сменила вход, а запись сейфа упала — обещание «сейф перейдёт на новый»
+//      держал только пароль в памяти вкладки; перезагрузка его стирала. Теперь на устройстве
+//      лежит готовая обёртка (без пароля), `flushVaultPasswordPending` досылает её.
+// Н-3: флаг расхождения снимают и успешная смена пароля, и восстановление кодом.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const st = vi.hoisted(() => ({ meta: null as Record<string, unknown> | null, saves: 0, failSavesFrom: Infinity, failReads: false }));
+
+vi.mock('@/core/data', () => ({
+  DataProvider: {
+    getEncryptionMeta: vi.fn(async () => {
+      if (st.failReads) throw new TypeError('Failed to fetch');
+      return st.meta ? { encryptionMeta: st.meta } : null;
+    }),
+    saveEncryptionMeta: vi.fn(async (_u: string, d: { encryptionMeta: Record<string, unknown> }) => {
+      st.saves++;
+      if (st.saves >= st.failSavesFrom) throw new TypeError('Failed to fetch');
+      st.meta = d.encryptionMeta;
+    }),
+  },
+}));
+vi.mock('@/core/services/SyncService', () => ({ SyncService: { reviveLockedTasks: vi.fn(async () => {}), syncPending: vi.fn(async () => {}) } }));
+const updateUserPassword = vi.hoisted(() => vi.fn());
+vi.mock('@/core/auth', async (orig) => ({
+  ...(await orig<object>()),
+  getCurrentUser: () => ({ uid: 'u-0712b', email: 'synthetic@example.com' }),
+  updateUserPassword: (p: string) => updateUserPassword(p),
+}));
+vi.mock('@/shared/errors/reportError', () => ({ reportError: vi.fn() }));
+
+import {
+  initializeEncryption, changePassword, unlockVault, recoverVaultWithCode,
+  flushVaultPasswordPending, VaultPasswordPendingError, WrongPasswordError,
+} from '@/core/services/EncryptionService';
+import { clearPendingLoginPassword } from '@/core/crypto/pendingLoginPassword';
+import { useEncryptionStore } from '@/core/crypto/useEncryptionStore';
+import { STORAGE_KEYS } from '@/shared/constants/storageKeys';
+
+const U = 'u-0712b';
+const OLD = 'synthetic-old-pass';
+const NEW = 'synthetic-new-pass';
+const FLAG = STORAGE_KEYS.VAULT_AUTO_UNLOCK_FAILED(U);
+const REC = STORAGE_KEYS.VAULT_PENDING_REWRAP(U);
+let CODE = '';
+
+/** Смена пароля: вход сменён, запись сейфа упала; затем перезагрузка вкладки. */
+async function failedChangeThenReload() {
+  st.failSavesFrom = st.saves + 1;
+  await expect(changePassword(U, OLD, NEW)).rejects.toBeInstanceOf(VaultPasswordPendingError);
+  st.failSavesFrom = Infinity;
+  clearPendingLoginPassword();              // память вкладки пуста, storage — нет
+  useEncryptionStore.getState().lockVault();
+}
+
+beforeEach(async () => {
+  st.meta = null; st.saves = 0; st.failSavesFrom = Infinity; st.failReads = false;
+  sessionStorage.clear(); localStorage.clear();
+  clearPendingLoginPassword();
+  updateUserPassword.mockReset().mockResolvedValue(undefined);
+  useEncryptionStore.getState().profileLoaded[U] = true;
+  ({ recoveryCode: CODE } = await initializeEncryption(U, OLD));
+  useEncryptionStore.getState().lockVault();
+});
+
+describe('Н-2: недошедшая смена пароля сейфа досылается после перезагрузки', () => {
+  it('досылка переводит сейф на новый пароль, код восстановления цел, флаг и запись сняты', async () => {
+    const recoveryBefore = st.meta!.recoveryWrappedDataKey;
+    await failedChangeThenReload();
+    expect(localStorage.getItem(REC)).not.toContain(NEW);   // пароля на устройстве нет
+    expect(await flushVaultPasswordPending(U)).toBe(true);
+    await expect(unlockVault(U, OLD)).rejects.toBeInstanceOf(WrongPasswordError);
+    await expect(unlockVault(U, NEW)).resolves.toBeUndefined();
+    expect(st.meta!.recoveryWrappedDataKey).toBe(recoveryBefore);
+    expect(localStorage.getItem(REC)).toBeNull();
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+  }, 60_000);
+
+  it('сбой чтения меты — запись остаётся, следующая попытка досылает', async () => {
+    await failedChangeThenReload();
+    st.failReads = true;
+    expect(await flushVaultPasswordPending(U)).toBe(false);
+    expect(localStorage.getItem(REC)).not.toBeNull();
+    st.failReads = false;
+    expect(await flushVaultPasswordPending(U)).toBe(true);
+    await expect(unlockVault(U, NEW)).resolves.toBeUndefined();
+  }, 60_000);
+
+  it('мету уже переписали (восстановление кодом в другой вкладке) — досылка её не затирает', async () => {
+    await failedChangeThenReload();
+    const other = 'synthetic-other-pass';
+    localStorage.setItem('keep', localStorage.getItem(REC)!);
+    await recoverVaultWithCode(U, CODE, other);  // снимает запись в этой вкладке —
+    localStorage.setItem(REC, localStorage.getItem('keep')!);  // эмулируем чужую вкладку
+    useEncryptionStore.getState().lockVault();
+    expect(await flushVaultPasswordPending(U)).toBe(false);
+    expect(localStorage.getItem(REC)).toBeNull();
+    await expect(unlockVault(U, other)).resolves.toBeUndefined();
+  }, 60_000);
+});
+
+describe('Н-3: флаг «сейф на прежнем пароле» после сведения паролей', () => {
+  it('смена пароля прошла целиком — флаг и старая запись сняты', async () => {
+    sessionStorage.setItem(FLAG, '1');
+    localStorage.setItem(REC, '{}');
+    await changePassword(U, OLD, NEW);
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+    expect(localStorage.getItem(REC)).toBeNull();
+  }, 60_000);
+
+  it('восстановление кодом сменило и сейф, и вход — флаг снят', async () => {
+    sessionStorage.setItem(FLAG, '1');
+    await recoverVaultWithCode(U, CODE, NEW);
+    expect(updateUserPassword).toHaveBeenCalledWith(NEW);
+    expect(sessionStorage.getItem(FLAG)).toBeNull();
+  }, 60_000);
+});
