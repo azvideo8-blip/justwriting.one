@@ -45,9 +45,8 @@ interface MobileWriteScreenProps {
   renderAiPanel?: (open: boolean, onClose: () => void) => React.ReactNode;
   /** MR-6: «Писать» открывает редактор — экран-заглушка больше не нужен. */
   status?: string;
-  streakDays?: number;
-  /** Аудит 06.12 П-1: журнал не прочитался — чип серии не показывается (число было бы неверным). */
-  streakKnown?: boolean;
+  /** `null` — журнал не прочитался (аудит 06.12 П-1): чипа серии нет, число было бы неверным. */
+  streakDays?: number | null;
   /** RA1-6: серия держится на заморозке — сказать об этом, а не молчать. */
   streakFreezeUsed?: boolean;
   /** Режим, с которым стартует сессия по первой букве (может остаться от прошлой). */
@@ -73,7 +72,7 @@ interface MobileWriteScreenProps {
 
 export function MobileWriteScreen({
   onPlay, onStop, saveStatus, saveErrorKind, keystrokeTrackerRef, renderAiPanel,
-  status: statusProp, streakDays = 0, streakKnown = true, streakFreezeUsed = false, sessionType = 'free', onOpenSetup, hasDraft, draftInEditor, restoreDraft, discardDraft, removeDraft,
+  status: statusProp, streakDays = 0, streakFreezeUsed = false, sessionType = 'free', onOpenSetup, hasDraft, draftInEditor, restoreDraft, discardDraft, removeDraft,
   userId, isGuest, onContinueNote, onOpenMemory,
 }: MobileWriteScreenProps) {
   const { t, tp, language } = useLanguage();
@@ -232,7 +231,7 @@ export function MobileWriteScreen({
   const saveMoment = useSaveMomentStore(s => s.moment);
   const reducedMotion = useReducedMotion();
   // SA-10: серия не считается с нуля при каждом заходе на вкладку — только растёт; reduced motion — без счёта.
-  const streakShown = useCountUp(streakDays, reducedMotion ? 0 : 300, streakDays);
+  const streakShown = useCountUp(streakDays ?? 0, reducedMotion ? 0 : 300, streakDays ?? 0);
   useEffect(() => {
     if (!saveMoment) return;
     const ms = saveMoment.warningText !== null ? SAVE_WARNING_MS : SAVE_MOMENT_MS;
@@ -241,12 +240,12 @@ export function MobileWriteScreen({
   }, [saveMoment]);
   // Окно завершения получает серу после сохранения (`streakForModal`), экран
   // письма — до: разница и есть «серия выросла этой записью».
-  const streakGrew = saveMoment !== null && saveMoment.streakDays !== null
+  const streakGrew = saveMoment !== null && saveMoment.streakDays !== null && streakDays !== null
     && saveMoment.streakDays > streakDays;
   const saveMomentLine = saveMoment === null ? '' : saveMoment.warningText ?? [
     `${t('save_moment_saved')} · ${tp('archive_word_count', saveMoment.words)}`,
     streakGrew
-      ? `${t('save_moment_streak')} ${saveMoment.streakDays ?? streakDays} ${tp('home_streak_days', saveMoment.streakDays ?? streakDays)}`
+      ? `${t('save_moment_streak')} ${saveMoment.streakDays ?? 0} ${tp('home_streak_days', saveMoment.streakDays ?? 0)}`
       : '',
   ].filter(Boolean).join(' · ');
 
@@ -317,7 +316,7 @@ export function MobileWriteScreen({
               </span>
             ) : isIdleState ? (
               /* RA1-6; владелец 27.10: при нуле чип сам не рисуется. */
-              <StreakChip days={streakKnown ? streakDays : 0} displayDays={streakShown} />
+              <StreakChip days={streakDays ?? 0} displayDays={streakShown} />
             ) : (
             /* U-2, U-17: время — Inter tabular-nums без плашки и свечения, как на десктопе;
                точка остаётся только сигналом паузы. */

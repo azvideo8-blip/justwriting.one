@@ -6,6 +6,7 @@ import type { Session } from '../../../../types';
 
 describe('streakForFinish', () => {
   it('журнал не прочитан — без «+1»', () => expect(streakForFinish(4, [], true, false)).toBe(4));
+  it('WD-1: дни письма неизвестны — числа нет', () => expect(streakForFinish(4, null, true, true)).toBeNull());
   it('КОНТРОЛЬ: журнал прочитан, сегодня сессии нет — «+1»', () => expect(streakForFinish(4, [], true, true)).toBe(5));
-  it('КОНТРОЛЬ: сессия сегодня уже есть — без «+1»', () => expect(streakForFinish(4, [{ sessions: [{ id: 'n', sessionStartTime: Date.now() } as Session] }], true, true)).toBe(4));
+  it('КОНТРОЛЬ: сессия сегодня уже есть — без «+1»', () => expect(streakForFinish(4, [{ id: 'n', sessionStartTime: Date.now() } as Session], true, true)).toBe(4));
 });

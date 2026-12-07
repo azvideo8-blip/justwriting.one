@@ -51,7 +51,8 @@ async function seedThreeDayNote() {
 async function lifeLogGroups() {
   const log = renderHook(() => useLifeLog(UID, true), { wrapper });
   await waitFor(() => expect(log.result.current.loading).toBe(false));
-  return log.result.current.sessionGroups;
+  // WD-1: группы — журнал, счёт дней — `writingDays`.
+  return Object.assign(log.result.current.sessionGroups, { writingDays: log.result.current.writingDays });
 }
 
 describe('Дни письма: один источник дня (дейлик 05.12)', () => {
@@ -64,8 +65,8 @@ describe('Дни письма: один источник дня (дейлик 05
     expect(profileStreak).toBe(3);
 
     const groups = await lifeLogGroups();
-    const home = renderHook(() => useStreak(groups, UID)).result.current;
-    expect(home.days, 'число серии на главном экране').toBe(profileStreak);
+    const home = renderHook(() => useStreak(groups.writingDays, UID)).result.current;
+    expect(home?.days, 'число серии на главном экране').toBe(profileStreak);
   });
 
   it('Н-1: окно «Завершить» красит все три дня, а не только день последней правки', async () => {

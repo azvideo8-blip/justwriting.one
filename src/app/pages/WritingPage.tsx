@@ -70,7 +70,6 @@ const WritingPageUI = React.memo(function WritingPageUI() {
     actions,
     lifeLogGroups,
     streakDays,
-    streakKnown,
     streakFreezeUsed,
     streakForModal,
     isFinishModalOpen,
@@ -115,7 +114,6 @@ const WritingPageUI = React.memo(function WritingPageUI() {
           onContinueNote={(doc) => void actions.handleContinueDocument(doc)}
           onOpenMemory={(s) => void actions.handleContinueSessionOrDoc(s)}
           streakDays={streakDays}
-          streakKnown={streakKnown}
           streakFreezeUsed={streakFreezeUsed}
           sessionType={session.sessionType}
           onOpenSetup={() => setSetupMode('selection')}

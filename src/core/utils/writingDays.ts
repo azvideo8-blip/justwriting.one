@@ -11,6 +11,7 @@ import { getSessionDate } from './utils';
  */
 export function getSittingTimes(session: Session): Date[] {
   const out: Date[] = [];
+  if (session.trashedAt) return out; // корзина — не письмо (как getSessionDates)
   for (const sitting of session.sittings ?? []) {
     const ts = sitting.savedAt || sitting.sessionStartedAt;
     const d = ts ? new Date(ts) : null;
@@ -31,6 +32,7 @@ function byDay(
   const out: Record<string, number> = {};
   const add = (d: Date, n: number) => { const k = key(d); out[k] = (out[k] || 0) + n; };
   for (const s of sessions) {
+    if (s.trashedAt) continue; // корзина — не письмо (как getSessionDates)
     if (s.sittings && s.sittings.length > 0) {
       for (const sitting of s.sittings) {
         const ts = sitting.savedAt || sitting.sessionStartedAt;

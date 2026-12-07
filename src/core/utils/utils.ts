@@ -37,6 +37,8 @@ export function getSessionDate(session: Session): Date | null {
  *  либо дату единственной сессии. Гарантирует, что стрик и активность
  *  не теряют дни при редактировании старых заметок. */
 export function getSessionDates(session: Session): Date[] {
+  // WD-1 (владелец 07.12): заметка в корзине — не день письма ни на одном экране.
+  if (session.trashedAt) return [];
   if (session.sittings && session.sittings.length > 0) {
     const dates: Date[] = [];
     for (const sitting of session.sittings) {

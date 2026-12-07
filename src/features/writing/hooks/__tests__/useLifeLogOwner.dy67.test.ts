@@ -10,22 +10,14 @@ import { emitDomainEvent } from '../../../../core/events/domainEvents';
 // Правка та же, что у BR-13/BR-15: снимок живёт вместе с владельцем, поздний
 // ответ сверяется с настоящим, а наружу идёт только снимок своего владельца.
 
-const mocks = vi.hoisted(() => ({
-  getUserDocuments: vi.fn(),
-  getDocumentsByOwner: vi.fn(),
-}));
-
-vi.mock('../../../../core/services/DocumentService', () => ({
-  DocumentService: { getUserDocuments: mocks.getUserDocuments },
-}));
-vi.mock('../../../../core/services/LocalDocumentService', () => ({
-  LocalDocumentService: { getDocumentsByOwner: mocks.getDocumentsByOwner },
-}));
-vi.mock('../../../../core/services/LocalVersionService', () => ({
-  LocalVersionService: { getVersions: vi.fn().mockResolvedValue([]) },
-}));
-vi.mock('../../../../core/services/VersionService', () => ({
-  VersionService: { getVersions: vi.fn().mockResolvedValue([]) },
+// WD-1: журнал читает загрузчик — мок отвечает по владельцу (getDocumentsByOwner(uid)).
+const mocks = vi.hoisted(() => ({ getDocumentsByOwner: vi.fn() }));
+vi.mock('../../../../core/services/UnifiedSessionLoader', () => ({
+  loadAllSessions: async (uid: string) => {
+    const docs = await mocks.getDocumentsByOwner(uid);
+    if (!docs) throw new Error('read failed');
+    return { sessions: docs, cloudLoadFailed: false, daysUnknown: false };
+  },
 }));
 vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: (k: string) => k, language: 'ru', setLanguage: () => {}, tp: (k: string) => k }),
@@ -34,15 +26,13 @@ vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }
 
 function doc(id: string, owner: string) {
   const at = Date.now() - 3 * 86_400_000;
-  return {
-    id, uuid: `uuid-${id}`, guestId: owner, title: `Запись ${id}`, currentVersion: 1, totalWords: 10,
-    totalDuration: 60, sessionsCount: 1, firstSessionAt: at, lastSessionAt: at, tags: [], linkedCloudId: `c-${id}`,
-  };
+  return { id, userId: owner, title: `Запись ${id}`, content: '', createdAt: new Date(at), sessionStartTime: at, duration: 60, wordCount: 10, charCount: 0, wpm: 0, _isLocal: true };
 }
+
+const shownIds = (r: { current: ReturnType<typeof useLifeLog> }) => r.current.sessionGroups.flatMap(g => g.sessions).map(s => s.id);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getUserDocuments.mockResolvedValue([]);
   mocks.getDocumentsByOwner.mockResolvedValue([]);
 });
 
@@ -54,11 +44,13 @@ describe('DY6-7: useLifeLog ключует снимок владельцем', (
 
     let uid = 'A';
     const { result, rerender } = renderHook(() => useLifeLog(uid, false));
+    // Чтение A уже идёт (два одновременных import() мока vitest отдаёт по-разному).
+    await waitFor(() => expect(mocks.getDocumentsByOwner).toHaveBeenCalledWith('A'));
     uid = 'B';
     rerender();
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.unifiedDocuments.map(d => d.localId)).toEqual(['b1']);
+    expect(shownIds(result)).toEqual(['b1']);
 
     // Прежний владелец доответил ПОСЛЕ смены: его снимок помечен «A» и наружу
     // не выйдет, а сам ход отбрасывается по сверке с настоящим владельцем.
@@ -66,7 +58,7 @@ describe('DY6-7: useLifeLog ключует снимок владельцем', (
       releaseA([doc('a9', 'A')]);
       await new Promise(r => setTimeout(r, 30));
     });
-    const ids = result.current.unifiedDocuments.map(d => d.localId);
+    const ids = shownIds(result);
     expect(ids, 'чужой ответ затёр экран B').toEqual(['b1']);
     expect(result.current.loading, 'чужой ход снял флаг загрузки').toBe(false);
   });
@@ -77,14 +69,14 @@ describe('DY6-7: useLifeLog ключует снимок владельцем', (
     mocks.getDocumentsByOwner.mockImplementation((uid: string) => (uid === 'A' ? Promise.resolve([doc('a1', 'A')]) : pendingEmpty));
 
     const { result, rerender } = renderHook(({ u }: { u: string }) => useLifeLog(u, false), { initialProps: { u: 'A' } });
-    await waitFor(() => expect(result.current.unifiedDocuments.map(d => d.localId)).toEqual(['a1']));
+    await waitFor(() => expect(shownIds(result)).toEqual(['a1']));
 
     rerender({ u: '' });
-    expect(result.current.unifiedDocuments, 'прежний список виден пустому владельцу').toEqual([]);
+    expect(result.current.sessionGroups.flatMap(g => g.sessions), 'прежний список виден пустому владельцу').toEqual([]);
     expect(result.current.sessionGroups, 'прежние группы видны пустому владельцу').toEqual([]);
 
     await act(async () => { releaseEmpty([]); });
-    expect(result.current.unifiedDocuments).toEqual([]);
+    expect(result.current.sessionGroups.flatMap(g => g.sessions)).toEqual([]);
     await waitFor(() => expect(result.current.loading).toBe(false));
   });
 
@@ -92,7 +84,7 @@ describe('DY6-7: useLifeLog ключует снимок владельцем', (
     mocks.getDocumentsByOwner.mockResolvedValue([doc('a1', 'A')]);
     const { result } = renderHook(() => useLifeLog('A', false));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.unifiedDocuments.map(d => d.localId)).toEqual(['a1']);
+    expect(shownIds(result)).toEqual(['a1']);
     expect(result.current.sessionGroups).toHaveLength(1);
   });
 
@@ -103,11 +95,11 @@ describe('DY6-7: useLifeLog ключует снимок владельцем', (
   it('сбой чтения после смены владельца: не вечная «загрузка», а «неизвестно»', async () => {
     mocks.getDocumentsByOwner.mockImplementation((uid: string) => (uid === 'A' ? Promise.resolve([doc('a1', 'A')]) : Promise.resolve(null)));
     const { result, rerender } = renderHook(({ u }: { u: string }) => useLifeLog(u, false), { initialProps: { u: 'A' } });
-    await waitFor(() => expect(result.current.unifiedDocuments.map(d => d.localId)).toEqual(['a1']));
+    await waitFor(() => expect(shownIds(result)).toEqual(['a1']));
 
     rerender({ u: 'B' });
     await waitFor(() => expect(result.current.loading, 'вечная «загрузка» после сбоя').toBe(false));
-    expect(result.current.unifiedDocuments).toEqual([]);
+    expect(result.current.sessionGroups.flatMap(g => g.sessions)).toEqual([]);
     expect(result.current.cloudUnknown, 'сбой показан как «записей нет»').toBe(true);
   });
 });
@@ -118,10 +110,10 @@ describe('useLifeLog перечитывается на удаление заме
   it('note.deleted — новое чтение, удалённой в списке нет', async () => {
     mocks.getDocumentsByOwner.mockResolvedValue([doc('a1', 'A'), doc('a2', 'A')]);
     const { result } = renderHook(() => useLifeLog('A', false));
-    await waitFor(() => expect(result.current.unifiedDocuments).toHaveLength(2));
+    await waitFor(() => expect(result.current.sessionGroups.flatMap(g => g.sessions)).toHaveLength(2));
 
     mocks.getDocumentsByOwner.mockResolvedValue([doc('a1', 'A')]);
     act(() => emitDomainEvent({ type: 'note.deleted', documentId: 'a2' }));
-    await waitFor(() => expect(result.current.unifiedDocuments.map(d => d.localId)).toEqual(['a1']));
+    await waitFor(() => expect(shownIds(result)).toEqual(['a1']));
   });
 });

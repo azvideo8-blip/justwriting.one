@@ -1,12 +1,13 @@
 // Дейлик 05.12, Н-3: «Сегодня N слов · M мин» и серия в журнале не называют
 // ноль итогом, пока журнал читается или облако не ответило — «—», как у
-// `streakForFinish` (journalKnown, 03.12). Мутация: печатать summary без
-// `summaryKnown` — красный.
+// `streakForFinish` (journalKnown, 03.12). WD-1: «неизвестно» — `null` в самих числах.
+// Мутация: `summary?.totalWords ?? 0` в панели — красный.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { LifeLogPanel } from '../LifeLogPanel';
 
 const lifeLog = vi.hoisted(() => ({ loading: false, cloudUnknown: false }));
+const unknown = () => lifeLog.loading || lifeLog.cloudUnknown;
 
 vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: (k: string) => k, tp: (k: string) => k, language: 'ru' }),
@@ -18,16 +19,17 @@ vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }
 vi.mock('../../hooks/useLifeLog', () => ({
   useLifeLog: () => ({
     sessionGroups: [],
-    summary: { totalWords: 0, totalMinutes: 0 },
+    // WD-1: журнал отдаёт `null` вместо чисел, пока ответ неполный (первое чтение, облако).
+    summary: unknown() ? null : { totalWords: 0, totalMinutes: 0 },
+    writingDays: unknown() ? null : [],
     loading: lifeLog.loading,
     cloudUnknown: lifeLog.cloudUnknown,
     refresh: vi.fn(async () => {}),
-    unifiedDocuments: [],
   }),
 }));
 
 function summaryCells() {
-  render(<LifeLogPanel userId="u1" onContinueSession={vi.fn()} onClose={vi.fn()} activeTab="log" onTabChange={vi.fn()} pinned={false} onTogglePin={vi.fn()} streakDays={0} />);
+  render(<LifeLogPanel userId="u1" onContinueSession={vi.fn()} onClose={vi.fn()} activeTab="log" onTabChange={vi.fn()} pinned={false} onTogglePin={vi.fn()} streakDays={unknown() ? null : 0} />);
   return [screen.getByText('lifelog_words'), screen.getByText('lifelog_time'), screen.getByText('home_streak_days')]
     .map(label => label.previousElementSibling!.textContent);
 }

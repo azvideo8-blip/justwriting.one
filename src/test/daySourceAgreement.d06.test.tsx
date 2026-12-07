@@ -59,13 +59,14 @@ async function seedNote(i: number, spec: NoteSpec) {
 async function readAll(signedIn = false) {
   const log = renderHook(() => useLifeLog(UID, !signedIn), { wrapper });
   await waitFor(() => expect(log.result.current.loading).toBe(false));
-  const { sessionGroups, summary, cloudUnknown, daysUnknown } = log.result.current;
-  const mainSessions = sessionGroups.flatMap(g => g.sessions);
-  const streak = renderHook(() => useStreak(sessionGroups, UID)).result.current.days;
+  const { sessionGroups, writingDays, summary, cloudUnknown, daysUnknown } = log.result.current;
+  // WD-1: счёт главного — `writingDays` (`null` — журнал не прочитан целиком).
+  const mainSessions = writingDays ?? [];
+  const streak = renderHook(() => useStreak(writingDays, UID)).result.current?.days ?? null;
   const user = signedIn ? ({ uid: UID } as AppUser) : null;
   const profile = (await loadAllSessions(UID, user)).sessions as Session[];
   log.unmount();
-  return { sessionGroups, summary, cloudUnknown, daysUnknown, mainSessions, streak, profile };
+  return { sessionGroups, writingDays, summary, cloudUnknown, daysUnknown, mainSessions, streak, profile };
 }
 
 function assertAgreement(r: Awaited<ReturnType<typeof readAll>>, label: string) {
@@ -76,14 +77,14 @@ function assertAgreement(r: Awaited<ReturnType<typeof readAll>>, label: string) 
     .toEqual(pastOrToday(getActiveDayKeys(r.profile)));
   // «Сегодня N слов» = столбик «сегодня» панели = день тепловой карты профиля.
   const bar = wordsByDay(r.mainSessions, d => d.toDateString())[today] ?? 0;
-  expect(r.summary.totalWords, `${label}: «Сегодня» = столбик`).toBe(bar);
+  expect(r.summary?.totalWords, `${label}: «Сегодня» = столбик`).toBe(bar);
   expect(bar, `${label}: столбик = профиль`).toBe(wordsByDay(r.profile, d => d.toDateString())[today] ?? 0);
   // Серия главного = серия профиля.
   expect(r.streak, `${label}: серия главного = профиля`).toBe(calculateStreak(r.profile, new Set(), UID));
   // «+1» окна «Завершить»: только если сегодня ещё не день письма.
   const wroteToday = getActiveDayKeys(r.profile).has(today);
-  expect(streakForFinish(r.streak, r.sessionGroups, true, true), `${label}: «+1» «Завершить»`)
-    .toBe(wroteToday ? r.streak : r.streak + 1);
+  expect(streakForFinish(r.streak, r.writingDays, true, true), `${label}: «+1» «Завершить»`)
+    .toBe(wroteToday ? r.streak : r.streak! + 1);
 }
 
 /** Детерминированный ГПСЧ (mulberry32): без новой зависимости, зерно в сообщении. */
@@ -157,10 +158,13 @@ describe('ворота поведения: дни письма сходятся 
 
   it('подходы не прочитались — журнал «неизвестно», а не серия по дню заметки', async () => {
     await seedNote(0, { daysAgo: [2, 1, 0] });
-    vi.spyOn(LocalVersionService, 'getAllDocumentSittings').mockRejectedValueOnce(new Error('MARKER_D06 idb'));
+    // WD-1: журнал читает загрузчик профиля — при сбое общего чтения он берёт подходы
+    // по одной заметке; «неизвестно» — когда не ответило и то, и другое.
+    vi.spyOn(LocalVersionService, 'getAllDocumentSittings').mockRejectedValue(new Error('MARKER_D06 idb'));
+    vi.spyOn(LocalVersionService, 'getDocumentSittings').mockRejectedValue(new Error('MARKER_D06 idb'));
     const r = await readAll();
     expect(r.daysUnknown).toBe(true);
     expect(r.cloudUnknown, 'локальный сбой облако не обвиняет').toBe(false);
-    expect(streakForFinish(r.streak, r.sessionGroups, true, !r.daysUnknown), 'без «+1» при неизвестном журнале').toBe(r.streak);
+    expect(streakForFinish(r.streak, r.writingDays, true, true), 'без «+1» при неизвестном журнале').toBe(r.streak);
   });
 });

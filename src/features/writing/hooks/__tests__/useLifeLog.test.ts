@@ -1,92 +1,75 @@
+// WD-1: журнал читает `loadAllSessions` (склейку, облако и подходы держат тесты загрузчика и
+// ворота d06/wd1). Здесь — как хук переводит ответ загрузчика: «нет ответа» ≠ «пусто».
+// Мутации: (1) `known: true` всегда — красные «облако»/«подходы»; (2) в catch пустой
+// список без «неизвестно» — красный «загрузчик бросил»; (3) на перечитку `known: false` —
+// красный «перечитка».
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { useLifeLog } from '../useLifeLog';
+import { emitDomainEvent } from '../../../../core/events/domainEvents';
+import type { Session } from '../../../../types';
 
-const mocks = vi.hoisted(() => ({
-  getUserDocuments: vi.fn(),
-  getDocumentsByOwner: vi.fn(),
-}));
-
-vi.mock('../../../../core/services/DocumentService', () => ({
-  DocumentService: { getUserDocuments: mocks.getUserDocuments },
-}));
-
-vi.mock('../../../../core/services/LocalDocumentService', () => ({
-  LocalDocumentService: { getDocumentsByOwner: mocks.getDocumentsByOwner },
-}));
-
-const getAllDocumentSittings = vi.hoisted(() => vi.fn(async () => new Map()));
-vi.mock('../../../../core/services/LocalVersionService', () => ({ LocalVersionService: { getAllDocumentSittings } }));
-
+const loadAllSessions = vi.hoisted(() => vi.fn());
+vi.mock('../../../../core/services/UnifiedSessionLoader', () => ({ loadAllSessions }));
 const stableT = (key: string) => key;
 vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: stableT, language: 'ru', setLanguage: () => {}, tp: (key: string) => key }),
 }));
-
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
-// R-2: ошибка списка, какой её бросает DocumentService (модуль здесь замокан — класса нет).
-function partialList(docs: unknown[], ids: string[]) {
-  const e = new Error(`UNREADABLE_CLOUD_LIST: ${ids.length}`);
-  e.name = 'UnreadableCloudListError';
-  return Object.assign(e, { docs, ids, uuids: ids });
+const row = (id: string): Session => ({ id, userId: 'user_1', content: '', createdAt: new Date(), sessionStartTime: Date.now(), duration: 60, wordCount: 3, charCount: 0, wpm: 0, _isLocal: true } as Session);
+const answer = (sessions: Session[], o: { cloudLoadFailed?: boolean; daysUnknown?: boolean } = {}) =>
+  ({ sessions, cloudLoadFailed: o.cloudLoadFailed ?? false, daysUnknown: o.daysUnknown ?? false });
+
+async function mounted() {
+  const hook = renderHook(() => useLifeLog('user_1', false));
+  await waitFor(() => expect(hook.result.current.loading).toBe(false));
+  return hook.result;
 }
 
-// A cloud read that failed and a cloud that is genuinely empty produce the same
-// empty list. Telling them apart is the whole point: the Life Log built from
-// local notes alone shows days the owner did write as days they did not.
 describe('useLifeLog — unknown is not empty', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.getDocumentsByOwner.mockResolvedValue([]);
+  beforeEach(() => { loadAllSessions.mockReset(); });
+
+  it('облако не ответило — заметки видны, дни письма неизвестны', async () => {
+    loadAllSessions.mockResolvedValue(answer([row('cloud_ok')], { cloudLoadFailed: true }));
+    const r = await mounted();
+    expect(r.current.cloudUnknown).toBe(true);
+    expect(r.current.sessionGroups.flatMap(g => g.sessions).map(s => s.id)).toEqual(['cloud_ok']);
+    expect(r.current.writingDays).toBeNull();
+    expect(r.current.summary).toBeNull();
   });
 
-  it('reports the cloud as unknown when the read fails', async () => {
-    mocks.getUserDocuments.mockRejectedValue(new Error('unavailable'));
-
-    const { result } = renderHook(() => useLifeLog('user_1', false));
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.cloudUnknown).toBe(true);
+  it('облако пусто по-настоящему — нули это нули', async () => {
+    loadAllSessions.mockResolvedValue(answer([]));
+    const r = await mounted();
+    expect(r.current.cloudUnknown).toBe(false);
+    expect(r.current.writingDays).toEqual([]);
+    expect(r.current.summary).toEqual({ totalWords: 0, totalMinutes: 0 });
   });
 
-  // R-2: один битый ряд — облако «неизвестно», но прочитанная заметка в журнале.
-  // Мутация «не брать e.docs» → красный.
-  it('partial cloud list: unknown, yet readable notes are shown', async () => {
-    const cloudDoc = { id: 'cloud_ok', userId: 'user_1', title: 'ok', currentVersion: 1, totalWords: 1, totalDuration: 0, sessionsCount: 1, firstSessionAt: new Date('2026-10-01T10:00:00Z'), lastSessionAt: new Date('2026-10-01T10:00:00Z'), tags: [] };
-    mocks.getUserDocuments.mockRejectedValue(partialList([cloudDoc], ['cloud_bad']));
-
-    const { result } = renderHook(() => useLifeLog('user_1', false));
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.cloudUnknown).toBe(true);
-    expect(JSON.stringify(result.current.unifiedDocuments)).toContain('cloud_ok');
+  it('подходы не прочитались — заметка видна, дни неизвестны, облако не обвиняется', async () => {
+    loadAllSessions.mockResolvedValue(answer([row('l1')], { daysUnknown: true }));
+    const r = await mounted();
+    expect(r.current.sessionGroups.flatMap(g => g.sessions)).toHaveLength(1);
+    expect(r.current.writingDays).toBeNull();
+    expect(r.current.daysUnknown).toBe(true);
+    expect(r.current.cloudUnknown).toBe(false);
   });
 
-  it('does not report unknown when the cloud is genuinely empty', async () => {
-    mocks.getUserDocuments.mockResolvedValue([]);
-
-    const { result } = renderHook(() => useLifeLog('user_1', false));
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.cloudUnknown).toBe(false);
-    expect(result.current.unifiedDocuments).toEqual([]);
+  it('загрузчик бросил — «неизвестно», а не «записей нет»', async () => {
+    loadAllSessions.mockRejectedValue(new Error('idb'));
+    const r = await mounted();
+    expect(r.current.writingDays).toBeNull();
+    expect(r.current.cloudUnknown).toBe(true);
+    expect(r.current.daysUnknown).toBe(true);
   });
 
-  // Аудит 06.12 Н-3: подходы не прочитались — запись видна, дни письма «неизвестно»
-  // (серия и «Сегодня» без подходов неполные), а облако не обвиняется — чтение
-  // локальное (ревью 0.11.42). Мутации: снять sittingsFailed — красный; вернуть
-  // didFail у подходов — красный.
-  it('sittings could not be read — the note is still shown, days are unknown, the cloud is not blamed', async () => {
-    mocks.getUserDocuments.mockResolvedValue([]);
-    mocks.getDocumentsByOwner.mockResolvedValue([{ id: 'l1', guestId: 'user_1', title: 'ok', currentVersion: 1, totalWords: 1, totalDuration: 0, sessionsCount: 1, firstSessionAt: Date.now(), lastSessionAt: Date.now(), tags: [] }]);
-    getAllDocumentSittings.mockRejectedValueOnce(new Error('idb down'));
-
-    const { result } = renderHook(() => useLifeLog('user_1', false));
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.unifiedDocuments).toHaveLength(1);
-    expect(result.current.daysUnknown).toBe(true);
-    expect(result.current.cloudUnknown).toBe(false);
+  it('перечитка после сохранения — прежние числа держатся до ответа', async () => {
+    loadAllSessions.mockResolvedValueOnce(answer([row('a')]));
+    const r = await mounted();
+    loadAllSessions.mockReturnValueOnce(new Promise(() => {}));
+    act(() => emitDomainEvent({ type: 'note.saved', userId: 'user_1' }));
+    await waitFor(() => expect(r.current.loading).toBe(true));
+    expect(r.current.writingDays?.map(s => s.id)).toEqual(['a']);
   });
 });

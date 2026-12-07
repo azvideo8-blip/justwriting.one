@@ -59,10 +59,10 @@ async function raceWith(target: 'sittings' | 'docs') {
   // Пока загрузка при открытии висит — сохранение новой заметки и весть о нём.
   await seedNote('NEW', new Date());
   act(() => emitDomainEvent({ type: 'note.saved', userId: UID }));
-  await waitFor(() => expect(log.result.current.unifiedDocuments.map(d => d.title).sort()).toEqual(['NEW', 'OLD']));
+  await waitFor(() => expect(log.result.current.sessionGroups.flatMap(g => g.sessions).map(s => s.title).sort()).toEqual(['NEW', 'OLD']));
   // Поздний ответ первой загрузки.
   await act(async () => { g.open(); await new Promise(r => setTimeout(r, 50)); });
-  const titles = log.result.current.unifiedDocuments.map(d => d.title).sort();
+  const titles = log.result.current.sessionGroups.flatMap(g => g.sessions).map(s => s.title).sort();
   log.unmount();
   return titles;
 }

@@ -49,8 +49,9 @@ async function buildLocalRow(
   userId: string,
   sittingsMap: Map<string, import('../../types').SessionSitting[]> | undefined,
   pendingDocIds: ReadonlySet<string>,
-  withContent: boolean,
+  opts: { withContent: boolean; onDaysUnknown?: () => void },
 ): Promise<LoadedSession> {
+  const { withContent } = opts;
   let content = '';
   let _contentError = false;
   let _contentNotLoaded = false;
@@ -71,6 +72,9 @@ async function buildLocalRow(
         sessionWordsAdded = latestMeta?.wordsAdded;
       }
     } catch {
+      // WD-1: подходы не прочитались ни разом, ни по одной — дни письма неизвестны,
+      // а не «день заметки» (журнал главного так и говорил; профиль молча считал).
+      opts.onDaysUnknown?.();
       sittings = undefined;
       sessionWordsAdded = (await LocalVersionService.getLatestVersionMeta(doc.id, userId).catch(() => null))?.wordsAdded;
     }
@@ -120,6 +124,7 @@ async function buildLocalRow(
     _firstSessionAt: doc.firstSessionAt,
     excludedFromAI: doc.excludedFromAI ?? false,
     trashedAt: doc.trashedAt,
+    mood: doc.mood,
     ...( _contentError ? { _contentError: true } : {}),
     ...(_contentNotLoaded ? { _contentNotLoaded: true } : {}),
   };
@@ -145,7 +150,8 @@ async function readPendingDocIds(userId: string): Promise<Set<string>> {
  */
 export async function loadSessionsByIds(
   userId: string,
-  user: AppUser | null,
+  // Только uid: журнал главного зовёт загрузчик без объекта пользователя.
+  user: Pick<AppUser, 'uid'> | null,
   ids: readonly string[],
 ): Promise<{ rows: LoadedSession[]; matched: Set<string> }> {
   const want = new Set(ids);
@@ -165,7 +171,7 @@ export async function loadSessionsByIds(
       if (seen.has(doc.id) || !keys.some(k => want.has(k))) continue;
       seen.add(doc.id);
       for (const k of keys) matched.add(k);
-      rows.push(await buildLocalRow(doc, userId, undefined, pendingDocIds, true));
+      rows.push(await buildLocalRow(doc, userId, undefined, pendingDocIds, { withContent: true }));
     }
   }
   return { rows, matched };
@@ -173,7 +179,8 @@ export async function loadSessionsByIds(
 
 export async function loadAllSessions(
   userId: string,
-  user: AppUser | null,
+  // Только uid: журнал главного зовёт загрузчик без объекта пользователя.
+  user: Pick<AppUser, 'uid'> | null,
   opts?: { withContent?: boolean },
 ): Promise<LoadResult> {
   // AUD-24: тексты нужны архиву и экспорту, а статистике — счётчики, которые
@@ -221,7 +228,7 @@ export async function loadAllSessions(
     for (const doc of localDocs) {
       if (seenIds.has(doc.id)) continue;
       seenIds.add(doc.id);
-      allSessions.push(await buildLocalRow(doc, userId, sittingsMap, pendingDocIds, withContent));
+      allSessions.push(await buildLocalRow(doc, userId, sittingsMap, pendingDocIds, { withContent, onDaysUnknown: () => { daysUnknown = true; } }));
     }
 
     if (user && uid === user.uid) {
@@ -266,6 +273,7 @@ export async function loadAllSessions(
             _firstSessionAt: toDate(cloudDoc.firstSessionAt)?.getTime(),
             _contentNotLoaded: true,
             excludedFromAI: cloudDoc.excludedFromAI ?? false,
+            mood: cloudDoc.mood,
             trashedAt: cloudDoc.trashedAt ? (toDate(cloudDoc.trashedAt)?.getTime() ?? undefined) : undefined,
             ...(cloudDoc._locked ? { _locked: true } : {}),
             ...(cloudDoc._decryptionError ? { _decryptionError: true } : {}),

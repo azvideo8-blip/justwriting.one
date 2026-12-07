@@ -182,7 +182,8 @@ interface WritingFinishModalProps {
   onSave: (data: SaveData) => Promise<string | null | { docId: string | null; cloudSynced: boolean; isTooLarge?: boolean }>;
   onCancel: () => void;
   onSkipSave?: () => void;
-  streakDays?: number | undefined;
+  /** `null` — серия неизвестна: окно её не показывает (WD-1). */
+  streakDays?: number | null | undefined;
   sessionGroups?: { date: Date; sessions: unknown[] }[] | undefined;
   savedDocumentId?: string | null | undefined;
   /** UX-1: «Сохранить и разобрать»; ai не импортируем (граница слоёв) — подключает app. */

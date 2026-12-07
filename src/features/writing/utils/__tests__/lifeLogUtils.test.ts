@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   localDocToLifeLog,
-  mergeUnifiedDocuments,
   groupSessionsByDate,
   computeDailySummary,
 } from '../lifeLogUtils';
-import { LifeLogDocument } from '../../types/lifeLog';
 import { LocalDocument } from '../../../../core/storage/localDb';
-import { Document } from '../../../../types';
+import type { Session } from '../../../../types';
 // Timestamp import removed — we now use Date instead of Timestamp
 
 function makeLocalDoc(overrides: Partial<LocalDocument> = {}): LocalDocument {
@@ -24,23 +22,6 @@ function makeLocalDoc(overrides: Partial<LocalDocument> = {}): LocalDocument {
     tags: [],
     labelId: undefined,
     linkedCloudId: undefined,
-    ...overrides,
-  };
-}
-
-function makeCloudDoc(overrides: Partial<Document> = {}): Document {
-  return {
-    id: 'cloud1',
-    userId: 'user1',
-    title: 'Cloud Doc',
-    totalWords: 200,
-    totalDuration: 1200,
-    currentVersion: 2,
-    sessionsCount: 2,
-    firstSessionAt: new Date(Date.now() - 7200000),
-    lastSessionAt: new Date(Date.now() - 3600000),
-    tags: [],
-    labelId: undefined,
     ...overrides,
   };
 }
@@ -72,74 +53,14 @@ describe('localDocToLifeLog', () => {
   });
 });
 
-describe('mergeUnifiedDocuments', () => {
-  it('local-only doc → storage: { local: true, cloud: false }', () => {
-    const result = mergeUnifiedDocuments([makeLocalDoc()], []);
-    expect(result).toHaveLength(1);
-    expect(result[0]?.storage).toEqual({ local: true, cloud: false });
-  });
-
-  it('local doc linked to cloud → storage: { local: true, cloud: true }', () => {
-    const result = mergeUnifiedDocuments(
-      [makeLocalDoc({ linkedCloudId: 'cloud1' })],
-      [makeCloudDoc({ id: 'cloud1' })]
-    );
-    expect(result).toHaveLength(1);
-    expect(result[0]?.storage).toEqual({ local: true, cloud: true });
-  });
-
-  it('cloud-only doc (no local match) → storage: { local: false, cloud: true }', () => {
-    const result = mergeUnifiedDocuments([], [makeCloudDoc()]);
-    expect(result).toHaveLength(1);
-    expect(result[0]?.storage).toEqual({ local: false, cloud: true });
-  });
-
-  it('same doc in local and cloud (via linkedCloudId) → one entry, not two', () => {
-    const result = mergeUnifiedDocuments(
-      [makeLocalDoc({ linkedCloudId: 'cloud1' })],
-      [makeCloudDoc({ id: 'cloud1' })]
-    );
-    expect(result).toHaveLength(1);
-  });
-
-  it('result sorted by lastSessionAt desc', () => {
-    const early = makeLocalDoc({ id: 'early', lastSessionAt: 1000 });
-    const late = makeLocalDoc({ id: 'late', lastSessionAt: 2000 });
-    const result = mergeUnifiedDocuments([early, late], []);
-    expect(result[0]?.localId).toBe('late');
-    expect(result[1]?.localId).toBe('early');
-  });
-
-  it('empty localDocs + empty cloudDocs → []', () => {
-    expect(mergeUnifiedDocuments([], [])).toEqual([]);
-  });
-
-  it('empty localDocs + cloudDocs → only cloud entries', () => {
-    const result = mergeUnifiedDocuments([], [makeCloudDoc()]);
-    expect(result).toHaveLength(1);
-    expect(result[0]?.cloudId).toBe('cloud1');
-  });
-});
-
 describe('groupSessionsByDate', () => {
   const t = (key: string) => key;
   const language = 'en';
 
-  function makeLifeLogDoc(overrides: Partial<LifeLogDocument> = {}): LifeLogDocument {
-    const now = Date.now();
-    return {
-      localId: 's1',
-      title: 'Doc',
-      totalWords: 100,
-      totalDuration: 60,
-      currentVersion: 1,
-      sessionsCount: 1,
-      firstSessionAt: now,
-      lastSessionAt: now,
-      tags: [],
-      storage: { local: true, cloud: false },
-      ...overrides,
-    };
+  // WD-1: журнал строится из строк загрузчика (Session), не из LifeLogDocument.
+  function makeLifeLogDoc(o: { localId?: string; lastSessionAt?: number } = {}): Session {
+    const at = o.lastSessionAt ?? Date.now();
+    return { id: o.localId ?? 's1', userId: 'u', content: '', createdAt: new Date(at), sessionStartTime: at, duration: 60, wordCount: 100, charCount: 0, wpm: 0, title: 'Doc' } as Session;
   }
 
   it('session today → group label = t("lifelog_group_today")', () => {
@@ -203,8 +124,8 @@ describe('computeDailySummary', () => {
   it('only today docs count toward totalWords and totalMinutes', () => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const docs: LifeLogDocument[] = [
-      { title: 'Today', totalWords: 200, totalDuration: 120, currentVersion: 1, sessionsCount: 1, firstSessionAt: now.getTime(), lastSessionAt: now.getTime(), tags: [], storage: { local: true, cloud: false } },
+    const docs: Session[] = [
+      { id: 'Today', userId: 'u', content: '', createdAt: new Date(now.getTime()), sessionStartTime: now.getTime(), title: 'Today', wordCount: 200, duration: 120, charCount: 0, wpm: 0 } as Session,
     ];
     const result = computeDailySummary(docs, startOfToday);
     expect(result.totalWords).toBe(200);
@@ -215,8 +136,8 @@ describe('computeDailySummary', () => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yesterdayTs = startOfToday.getTime() - 86400000;
-    const docs: LifeLogDocument[] = [
-      { title: 'Yesterday', totalWords: 500, totalDuration: 3600, currentVersion: 1, sessionsCount: 1, firstSessionAt: yesterdayTs, lastSessionAt: yesterdayTs, tags: [], storage: { local: true, cloud: false } },
+    const docs: Session[] = [
+      { id: 'Yesterday', userId: 'u', content: '', createdAt: new Date(yesterdayTs), sessionStartTime: yesterdayTs, title: 'Yesterday', wordCount: 500, duration: 3600, charCount: 0, wpm: 0 } as Session,
     ];
     const result = computeDailySummary(docs, startOfToday);
     expect(result.totalWords).toBe(0);
@@ -226,8 +147,8 @@ describe('computeDailySummary', () => {
   it('totalMinutes = round(totalDuration / 60)', () => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const docs: LifeLogDocument[] = [
-      { title: 'Doc', totalWords: 0, totalDuration: 90, currentVersion: 1, sessionsCount: 1, firstSessionAt: now.getTime(), lastSessionAt: now.getTime(), tags: [], storage: { local: true, cloud: false } },
+    const docs: Session[] = [
+      { id: 'Doc', userId: 'u', content: '', createdAt: new Date(now.getTime()), sessionStartTime: now.getTime(), title: 'Doc', wordCount: 0, duration: 90, charCount: 0, wpm: 0 } as Session,
     ];
     const result = computeDailySummary(docs, startOfToday);
     expect(result.totalMinutes).toBe(2);
@@ -244,22 +165,15 @@ describe('computeDailySummary', () => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yesterdayTs = startOfToday.getTime() - 86400000;
-    const docs: LifeLogDocument[] = [
+    const docs: Session[] = [
       {
-        title: 'Long Novel',
-        totalWords: 5020,
-        totalDuration: 7380,
-        currentVersion: 2,
-        sessionsCount: 2,
-        firstSessionAt: yesterdayTs,
-        lastSessionAt: now.getTime(),
-        tags: [],
-        storage: { local: true, cloud: false },
+        id: 'd', userId: 'u', content: '', title: 'Long Novel', createdAt: new Date(yesterdayTs), sessionStartTime: yesterdayTs,
+        wordCount: 5020, duration: 7380, charCount: 0, wpm: 0,
         sittings: [
           { id: 'v1', documentId: 'd', version: 1, savedAt: yesterdayTs, wordsAdded: 5000, duration: 7200 },
           { id: 'v2', documentId: 'd', version: 2, savedAt: now.getTime(), wordsAdded: 20, duration: 180 },
         ],
-      },
+      } as Session,
     ];
     const result = computeDailySummary(docs, startOfToday);
     expect(result.totalWords).toBe(20);

@@ -74,12 +74,10 @@ describe('BR-11 (а): прощённый день «позавчера» сох�
 
 describe('BR-11 (б): главный экран про незамороженное не врёт и сам не пишет', () => {
   it('мост «позавчера» ещё не записан — строки «Серия сохранена» нет', () => {
-    const groups = [{ date: TWO_DAYS_AGO, sessions: [sessionOn(TWO_DAYS_AGO)] }];
+    const { result } = renderHook(() => useStreak([sessionOn(TWO_DAYS_AGO)], UID));
 
-    const { result } = renderHook(() => useStreak(groups, UID));
-
-    expect(result.current.days, 'серия не посчитана с мостом').toBe(2);
-    expect(result.current.freezeUsed, 'строка показала незаписанную заморозку').toBe(false);
+    expect(result.current?.days, 'серия не посчитана с мостом').toBe(2);
+    expect(result.current?.freezeUsed, 'строка показала незаписанную заморозку').toBe(false);
     // И главный ничего не морозит: запись делает профиль, где есть слияние с
     // облаком. Без него второй Device потерял бы свой прощённый день.
     expect(getFrozenDates(UID).size, 'главный экран записал заморозку').toBe(0);
@@ -89,10 +87,10 @@ describe('BR-11 (б): главный экран про незамороженн�
     const sessions = [sessionOn(TWO_DAYS_AGO)];
     consumeStreakFreezes(sessions, UID);
 
-    const { result } = renderHook(() => useStreak([{ date: TWO_DAYS_AGO, sessions }], UID));
+    const { result } = renderHook(() => useStreak(sessions, UID));
 
-    expect(result.current.days).toBe(2);
-    expect(result.current.freezeUsed, 'записанное прощение не показано').toBe(true);
+    expect(result.current?.days).toBe(2);
+    expect(result.current?.freezeUsed, 'записанное прощение не показано').toBe(true);
   });
 
   it('calculateStreakInfo называет дни, закрытые мостом', () => {
@@ -110,9 +108,9 @@ describe('Ревью 26.10: строка «Серия сохранена» — �
     consumeStreakFreezes(sessions, UID);
     expect(getFrozenDates(UID).has(dayKey(subDays(TODAY, 10))), 'мост не записан — тест пуст').toBe(true);
 
-    const { result } = renderHook(() => useStreak([{ date: TODAY, sessions }], UID));
+    const { result } = renderHook(() => useStreak(sessions, UID));
 
-    expect(result.current.days, 'серия не прошла через мост').toBe(21);
-    expect(result.current.freezeUsed, 'старый мост держит строку всю серию').toBe(false);
+    expect(result.current?.days, 'серия не прошла через мост').toBe(21);
+    expect(result.current?.freezeUsed, 'старый мост держит строку всю серию').toBe(false);
   });
 });
