@@ -63,6 +63,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     ownEditsRef.current += 1;
     setSessions(next);
   }, []);
+  // Дейлик 07.12 (Н-1): снимок кладёт только последнее начатое тихое чтение — опоздавшее
+  // старое (медленное облако) затирало бы свежий список: пришедшая заметка и тег
+  // пропадали с экрана. ponytail: подсветку «что пришло» опоздавшего чтения не переносим.
+  const quietGenRef = useRef(0);
   const isVaultUnlocked = useEncryptionStore(s => s.isVaultUnlocked);
   const prevVaultUnlockedRef = useRef(isVaultUnlocked);
   const { showToast } = useToast();
@@ -143,6 +147,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       const before = latestRef.current;
       if (!alive || !mountedRef.current || before.read.status !== 'done') return;
       const edits = ownEditsRef.current;
+      const gen = ++quietGenRef.current;
       const wasPartial = before.read.cloudFailed;
       const retry = (delay: number) => {
         if (retriesLeft <= 0) return;
@@ -151,6 +156,8 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       try {
         const result = await loadAllSessions(userId, user, { withContent: true });
         if (!alive || !mountedRef.current) return;
+        // Начато чтение новее — оно и положит список (и само повторит при сбое).
+        if (gen !== quietGenRef.current) return;
         if (result.cloudLoadFailed) { retry(QUIET_CLOUD_RETRY_MS); return; }
         if (ownEditsRef.current !== edits) { retry(0); return; }
         const latest = latestRef.current;
