@@ -22,9 +22,26 @@ async function signInWithEmail(email: string, password: string): Promise<{ user:
   const { STORAGE_KEYS } = await import('../../../shared/constants/storageKeys');
   // Дейлик 07.12-2 Н-2 (ревью): недосланная смена пароля сейфа — сначала дослать, иначе
   // вход новым паролем не откроет сейф и окно подскажет «прежний пароль», которого уже нет.
+  // Дейлик 08.12 Н-1: досылать, только если обёртка открывается паролем этого входа. Иначе
+  // вход ушёл дальше (сброс по почте после недошедшей смены) — досылка перевела бы сейф на
+  // брошенный пароль; запись снимается, сейф остаётся на прежнем, D-28 ниже сведёт его.
   try {
-    if (localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(currentUid))) {
-      await (await import('../../../core/services/vaultPendingFlush')).flushVaultPasswordPending(currentUid);
+    const raw = localStorage.getItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(currentUid));
+    if (raw) {
+      const next = (JSON.parse(raw) as { next?: { salt?: string; wrappedDataKey?: string; iterations?: number } }).next;
+      let matches = false;
+      if (next?.salt && next.wrappedDataKey && next.iterations) {
+        try {
+          await unwrapDataKeyWithPassword(next.wrappedDataKey, password, fromBase64(next.salt), undefined, undefined, next.iterations);
+          matches = true;
+        } catch { /* намеренно: не тот пароль — значит, досылать нечего */ }
+      }
+      if (matches) {
+        await (await import('../../../core/services/vaultPendingFlush')).flushVaultPasswordPending(currentUid);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(currentUid));
+        reportError(new Error('pending rewrap does not match login password'), { action: 'signIn_vaultPendingRewrap_stale', userId: currentUid }, 'warning');
+      }
     }
   } catch (e) { reportError(e, { action: 'signIn_vaultPendingRewrap', userId: currentUid }, 'warning'); }
   const { DataProvider } = await import('../../../core/data');
