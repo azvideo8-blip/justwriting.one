@@ -92,9 +92,9 @@ describe('MC-1: экран письма в idle', () => {
 
   // Аудит 06.12 П-1: облако или подходы не прочитались — серия неполная (облачные
   // заметки без локальной копии не посчитаны); число без оговорки не показываем.
-  // Мутация: снять `streakKnown` с чипа — красный.
+  // WD-1: неизвестная серия — `streakDays: null`. Мутация: `days={streakDays ?? 3}` — красный.
   it('журнал не прочитан — чипа серии нет', () => {
-    renderScreen({ streakDays: 3, streakKnown: false });
+    renderScreen({ streakDays: null });
     expect(screen.queryByTestId('streak-chip')).toBeNull();
   });
 

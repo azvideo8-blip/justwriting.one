@@ -68,7 +68,6 @@ export function DesktopWritingLayout() {
     actions,
     session,
     streakDays,
-    streakKnown,
     streakFreezeUsed,
     handlePlayRef,
     keystrokeTrackerRef,
@@ -215,7 +214,7 @@ export function DesktopWritingLayout() {
               style={{ width: editorWidth < 100 ? `${editorWidth}%` : '100%' }}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <StreakChip days={streakKnown ? streakDays : 0} className="border-0 bg-transparent px-0 py-0 text-[13px] font-medium text-text-main/70" />
+                <StreakChip days={streakDays ?? 0} className="border-0 bg-transparent px-0 py-0 text-[13px] font-medium text-text-main/70" />
                 {streakFreezeUsed && (
                   <span className="text-xs text-text-main/60" data-testid="streak-freeze-note">
                     {t('home_streak_frozen')}

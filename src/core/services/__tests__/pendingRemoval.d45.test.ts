@@ -245,8 +245,8 @@ describe('удаление ждёт облака', () => {
     expect(await listed()).toEqual([OTHER]);
     const { result } = renderHook(() => useLifeLog(U, false), { wrapper: LanguageProvider });
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.unifiedDocuments.map(d => d.cloudId)).toEqual([OTHER]);
-    expect(result.current.documents.map(d => d.id)).toEqual([OTHER]);
+    expect(result.current.sessionGroups.flatMap(g => g.sessions).map(s => (s as { _linkedCloudId?: string })._linkedCloudId ?? s.id)).toEqual([OTHER]);
+    expect(result.current.writingDays?.map(s => (s as { _linkedCloudId?: string })._linkedCloudId ?? s.id)).toEqual([OTHER]);
   });
 
   it('задача в карантине заметку не прячет и скачать не мешает', async () => {

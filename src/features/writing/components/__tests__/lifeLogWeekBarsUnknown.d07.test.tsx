@@ -1,11 +1,12 @@
 // Дейлик 07.12, подозрение 2: при сбое чтения подходов/версий (`daysUnknown`) итог
 // «Сегодня» — «—», а столбик «сегодня» рисовал объём всей заметки. Мутация: брать
-// `byDay` без `daysKnown` — красный.
+// `byDay` без `daysKnown` — красный. WD-1: мутация — столбики из `sessionGroups`.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { LifeLogPanel } from '../LifeLogPanel';
 
 const lifeLog = vi.hoisted(() => ({ daysUnknown: false, loading: false }));
+const note = vi.hoisted(() => ({ id: 'n1', title: 'Синтетика', content: 'x', wordCount: 5000, duration: 60, sessionStartTime: Date.now(), createdAt: Date.now() }));
 
 vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: (k: string) => k, tp: (k: string) => k, language: 'ru' }),
@@ -16,13 +17,14 @@ vi.mock('../../../../app/useAuthStatus', () => ({ useAuthStatus: () => ({ isGues
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('../../hooks/useLifeLog', () => ({
   useLifeLog: () => ({
-    sessionGroups: [{ label: 'g', date: new Date(), sessions: [{ id: 'n1', title: 'Синтетика', content: 'x', wordCount: 5000, duration: 60, sessionStartTime: Date.now(), createdAt: Date.now() }] }],
-    summary: { totalWords: 5000, totalMinutes: 1 },
+    sessionGroups: [{ label: 'g', date: new Date(), sessions: [note] }],
+    // WD-1: столбики — из `writingDays`; неизвестно — `null`, перечитка (loading) его не трогает.
+    writingDays: lifeLog.daysUnknown ? null : [note],
+    summary: lifeLog.daysUnknown ? null : { totalWords: 5000, totalMinutes: 1 },
     loading: lifeLog.loading,
     cloudUnknown: false,
     daysUnknown: lifeLog.daysUnknown,
     refresh: vi.fn(async () => {}),
-    unifiedDocuments: [],
   }),
 }));
 
@@ -45,7 +47,7 @@ describe('столбики «7 дней» — только по прочитан
   });
 
   // Ревью 0.11.44: перечитывание после сохранения (loading) не роняет столбики.
-  // Мутация: столбики по `summaryKnown` (с `loading`) — красный.
+  // Мутация: в useLifeLog `known: false` на время перечитки — красный (hook-тест).
   it('журнал перечитывается — прежние столбики на месте', () => {
     lifeLog.loading = true;
     expect(todayBarHeight()).toBe('28px');

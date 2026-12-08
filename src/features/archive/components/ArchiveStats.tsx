@@ -8,7 +8,8 @@ import { SECTION_LABEL } from '../../../shared/components/ModalShell';
 
 interface ArchiveStatsProps {
   sessions: ArchiveSession[];
-  streakDays: number;
+  /** `null` — дни письма не прочитаны целиком (WD-1): плитки серии нет. */
+  streakDays: number | null;
   title: string;
   onReset?: (() => void) | undefined;
   /** MQ-8: телефон — без карточек и моно-капса, нулевые показатели скрыты. */
@@ -28,7 +29,7 @@ export function ArchiveStats({ sessions, streakDays, title, onReset, flat = fals
     { label: tp('archive_stat_mins', totalMins), value: totalMins, isStreak: false },
     // DC-A5: нулевой стрик — не показатель. Плитка про нуль появлялась на
     // пустом архиве и во время загрузки и читалась как «0 дней».
-    ...(streakDays > 0
+    ...(streakDays !== null && streakDays > 0
       ? [{ label: tp('archive_stat_streak', streakDays), value: streakDays, isStreak: true }]
       : []),
   ];

@@ -37,6 +37,8 @@ export function getSessionDate(session: Session): Date | null {
  *  либо дату единственной сессии. Гарантирует, что стрик и активность
  *  не теряют дни при редактировании старых заметок. */
 export function getSessionDates(session: Session): Date[] {
+  // WD-1 (владелец 07.12): заметка в корзине — не день письма ни на одном экране.
+  if (session.trashedAt) return [];
   if (session.sittings && session.sittings.length > 0) {
     const dates: Date[] = [];
     for (const sitting of session.sittings) {
@@ -57,6 +59,23 @@ export function getSessionDates(session: Session): Date[] {
   }
   const single = getSessionDate(session);
   return single ? [single] : [];
+}
+
+/**
+ * Дни, которые есть только у заметок в корзине (`yyyy-MM-dd`). Серия их не считает,
+ * но и заморозку на них не тратит и мостом не закрывает: заметку вернут из корзины —
+ * день вернётся, а заморозка месяца осталась бы потраченной (дейлик 08.12 Н-3, владелец).
+ */
+function trashOnlyDays(sessions: Session[], active: Set<string>): Set<string> {
+  const out = new Set<string>();
+  for (const s of sessions) {
+    if (!s.trashedAt) continue;
+    for (const d of getSessionDates({ ...s, trashedAt: undefined })) {
+      const key = format(d, 'yyyy-MM-dd');
+      if (!active.has(key)) out.add(key);
+    }
+  }
+  return out;
 }
 
 /** Дни письма всех заметок, ключ — `toDateString()`: один источник с числом серии. */
@@ -95,6 +114,7 @@ export function calculateStreakInfo(sessions: Session[], frozen?: Set<string>, u
     .sort((a, b) => b.localeCompare(a));
 
   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+  const trashDays = trashOnlyDays(sessions, new Set(uniqueDates));
   const frozenDates = frozen ? new Set(frozen) : getFrozenDates(userId);
   const frozenMonths = new Set<string>();
   for (const d of frozenDates) frozenMonths.add(d.substring(0, 7));
@@ -111,7 +131,7 @@ export function calculateStreakInfo(sessions: Session[], frozen?: Set<string>, u
     // ещё свободна. Цикл ниже посчитает вчерашний день как мост — так же, как
     // считает дырку внутри серии.
     const missedMonth = yesterday.substring(0, 7);
-    if (!frozenDates.has(yesterday) && frozenMonths.has(missedMonth)) {
+    if (!frozenDates.has(yesterday) && (frozenMonths.has(missedMonth) || trashDays.has(yesterday))) {
       return { days: 0, freezeUsed: false, freezeDays: [] };
     }
     if (!frozenDates.has(yesterday)) {
@@ -139,7 +159,7 @@ export function calculateStreakInfo(sessions: Session[], frozen?: Set<string>, u
         const missedDay = format(checkDate, 'yyyy-MM-dd');
         const missedMonth = missedDay.substring(0, 7);
         const alreadyFrozen = frozenDates.has(missedDay);
-        if (alreadyFrozen || !frozenMonths.has(missedMonth)) {
+        if (alreadyFrozen || (!frozenMonths.has(missedMonth) && !trashDays.has(missedDay))) {
           if (!alreadyFrozen) {
             frozenDates.add(missedDay);
             frozenMonths.add(missedMonth);
@@ -172,6 +192,7 @@ export function consumeStreakFreezes(sessions: Session[], userId?: string | null
 
   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
   const twoDaysAgo = format(subDays(new Date(), 2), 'yyyy-MM-dd');
+  const trashDays = trashOnlyDays(sessions, new Set(uniqueDates));
 
   const frozenDates = getFrozenDates(userId);
   const frozenMonths = new Set<string>();
@@ -189,8 +210,8 @@ export function consumeStreakFreezes(sessions: Session[], userId?: string | null
     // Раньше функция выхода не доходила до этого случая, прощение оставалось
     // несчитанным, а месяц можно было морозить повторно.
     const missedMonth = yesterday.substring(0, 7);
-    if (!frozenDates.has(yesterday) && frozenMonths.has(missedMonth)) {
-      // Права на мост нет: серия нулевая, сохранять нечего.
+    if (!frozenDates.has(yesterday) && (frozenMonths.has(missedMonth) || trashDays.has(yesterday))) {
+      // Права на мост нет (или вчерашний день — в корзине): серия нулевая, сохранять нечего.
       return frozenDates;
     }
     if (!frozenDates.has(yesterday)) {
@@ -214,7 +235,7 @@ export function consumeStreakFreezes(sessions: Session[], userId?: string | null
         const missedDay = format(checkDate, 'yyyy-MM-dd');
         const missedMonth = missedDay.substring(0, 7);
         const alreadyFrozen = frozenDates.has(missedDay);
-        if (alreadyFrozen || !frozenMonths.has(missedMonth)) {
+        if (alreadyFrozen || (!frozenMonths.has(missedMonth) && !trashDays.has(missedDay))) {
           if (!alreadyFrozen) {
             frozenDates.add(missedDay);
             frozenMonths.add(missedMonth);

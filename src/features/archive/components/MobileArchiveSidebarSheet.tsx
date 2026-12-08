@@ -16,7 +16,7 @@ interface MobileArchiveSidebarSheetProps {
   isOpen: boolean;
   onClose: () => void;
   filteredByFilters: ArchiveSession[];
-  streakDays: number;
+  streakDays: number | null;
   statsTitle: string;
   onReset?: (() => void) | undefined;
   sessions: ArchiveSession[];

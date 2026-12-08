@@ -41,9 +41,148 @@ interface LoadResult {
   daysUnknown: boolean;
 }
 
+type LocalDoc = Awaited<ReturnType<typeof LocalDocumentService.getDocumentsByOwner>>[number];
+
+/** Строка архива из локального документа — одна для полного чтения и для обновления строк. */
+async function buildLocalRow(
+  doc: LocalDoc,
+  userId: string,
+  sittingsMap: Map<string, import('../../types').SessionSitting[]> | undefined,
+  pendingDocIds: ReadonlySet<string>,
+  opts: { withContent: boolean; onDaysUnknown?: () => void },
+): Promise<LoadedSession> {
+  const { withContent } = opts;
+  let content = '';
+  let _contentError = false;
+  let _contentNotLoaded = false;
+  let sessionWordsAdded: number | undefined;
+  let sittings: import('../../types').SessionSitting[] | undefined;
+  const docSittings = sittingsMap?.get(doc.id);
+  if (docSittings && docSittings.length > 0) {
+    sittings = docSittings;
+    sessionWordsAdded = docSittings[docSittings.length - 1]?.wordsAdded;
+  } else if (!sittingsMap) {
+    try {
+      const fallbackDocSittings = await LocalVersionService.getDocumentSittings(doc.id, userId);
+      if (fallbackDocSittings.length > 0) {
+        sittings = fallbackDocSittings;
+        sessionWordsAdded = fallbackDocSittings[fallbackDocSittings.length - 1]?.wordsAdded;
+      } else {
+        const latestMeta = await LocalVersionService.getLatestVersionMeta(doc.id, userId);
+        sessionWordsAdded = latestMeta?.wordsAdded;
+      }
+    } catch {
+      // WD-1: подходы не прочитались ни разом, ни по одной — дни письма неизвестны,
+      // а не «день заметки» (журнал главного так и говорил; профиль молча считал).
+      opts.onDaysUnknown?.();
+      sittings = undefined;
+      sessionWordsAdded = (await LocalVersionService.getLatestVersionMeta(doc.id, userId).catch(() => null))?.wordsAdded;
+    }
+  }
+  try {
+    if (withContent) {
+      content = await LocalVersionService.getLatestContent(doc.id, userId);
+    } else {
+      // «Не читали» — не «не смогли прочитать»: _contentError означает
+      // потерю (AUD-5), поэтому при пропуске ставим только флаг
+      // незагруженности, а потребители текста догружают его сами.
+      _contentNotLoaded = true;
+    }
+  } catch (contentErr) { reportError(contentErr, { action: 'loadAllSessions_localContent', documentId: doc.id }); _contentError = true; }
+  const createdAt = toDate(doc.lastSessionAt) ?? new Date();
+  const isEncrypted = Boolean(getEncryptionEnabled(doc.guestId));
+  const isTooLarge = Boolean(
+    doc.isTooLargeForSync ||
+    (withContent && content && isVersionContentTooLarge(content, isEncrypted))
+  );
+  return {
+    id: doc.id,
+    userId: doc.guestId,
+    content,
+    duration: doc.totalDuration,
+    wordCount: doc.totalWords,
+    sessionWordsAdded,
+    sittings,
+    charCount: 0,
+    wpm: 0,
+    title: doc.title,
+    tags: doc.tags,
+    labelId: doc.labelId ?? undefined,
+    createdAt,
+    sessionStartTime: doc.lastSessionAt,
+    _isLocal: true,
+    _linkedCloudId: doc.linkedCloudId || undefined,
+    _hasCloudCopy: !!doc.linkedCloudId,
+    _hasPendingSync: isTooLarge ? false : pendingDocIds.has(doc.id),
+    _isTooLargeForSync: isTooLarge ? true : undefined,
+    // D-5: по «только на устройстве» иконка облака обязана предлагать
+    // загрузку, а не молча отказывать.
+    _localOnly: doc.localOnly === true && !doc.unlinkedByTombstone ? true : undefined,
+    _totalWords: doc.totalWords,
+    _totalDuration: doc.totalDuration,
+    _sessionsCount: doc.sessionsCount,
+    _firstSessionAt: doc.firstSessionAt,
+    excludedFromAI: doc.excludedFromAI ?? false,
+    trashedAt: doc.trashedAt,
+    mood: doc.mood,
+    ...( _contentError ? { _contentError: true } : {}),
+    ...(_contentNotLoaded ? { _contentNotLoaded: true } : {}),
+  };
+}
+
+async function readPendingDocIds(userId: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  // DY10-9: «Заметки» висели на чтении локальной базы без ошибки.
+  const db = await watchLocalDbStall('loadAllSessions_openDb', getLocalDb(userId));
+  const queue = await watchLocalDbStall('loadAllSessions_syncQueue', db.getAll('syncQueue'));
+  for (const item of queue) {
+    if (item.documentId && !item.id.startsWith('lock_cloud_')) ids.add(item.documentId);
+  }
+  return ids;
+}
+
+/**
+ * Тихое обновление открытого архива: строки только названных заметок и только из
+ * локальной базы — забор кладёт применённые заметки туда раньше, чем о них говорит.
+ * Ищет по местному id, uuid и облачному id. `matched` — все ключи найденных
+ * документов: облачная строка с таким ключом уступает локальной копии.
+ * Сбой чтения базы — исключение: «нет ответа» ≠ «заметки нет».
+ */
+export async function loadSessionsByIds(
+  userId: string,
+  // Только uid: журнал главного зовёт загрузчик без объекта пользователя.
+  user: Pick<AppUser, 'uid'> | null,
+  ids: readonly string[],
+): Promise<{ rows: LoadedSession[]; matched: Set<string>; daysUnknown: boolean }> {
+  const want = new Set(ids);
+  // Ревью 0.11.45: подходы строки не прочитались — как у полного чтения, «дни неизвестны».
+  let daysUnknown = false;
+  let pendingDocIds = new Set<string>();
+  try {
+    pendingDocIds = await readPendingDocIds(userId);
+  } catch (err) {
+    reportError(err, { action: 'loadSessionsByIds_syncQueue' });
+  }
+  const rows: LoadedSession[] = [];
+  const matched = new Set<string>();
+  const seen = new Set<string>();
+  for (const uid of user ? [...new Set([user.uid, userId])] : [userId]) {
+    const docs = await watchLocalDbStall('loadSessionsByIds_documents', LocalDocumentService.getDocumentsByOwner(uid));
+    for (const doc of docs) {
+      const keys = [doc.id, doc.uuid, doc.linkedCloudId].filter((k): k is string => Boolean(k));
+      if (seen.has(doc.id) || !keys.some(k => want.has(k))) continue;
+      seen.add(doc.id);
+      for (const k of keys) matched.add(k);
+      rows.push(await buildLocalRow(doc, userId, undefined, pendingDocIds, { withContent: true, onDaysUnknown: () => { daysUnknown = true; } }));
+    }
+  }
+  return { rows, matched, daysUnknown };
+}
+
 export async function loadAllSessions(
   userId: string,
-  user: AppUser | null,
+  // Только uid: журнал главного зовёт загрузчик без объекта пользователя.
+  user: Pick<AppUser, 'uid'> | null,
   opts?: { withContent?: boolean },
 ): Promise<LoadResult> {
   // AUD-24: тексты нужны архиву и экспорту, а статистике — счётчики, которые
@@ -58,20 +197,15 @@ export async function loadAllSessions(
   const pendingDocIds = new Set<string>();
   let removalIds = new Set<string>();
   try {
-    // DY10-9: «Заметки» висели на чтении локальной базы без ошибки.
-    const db = await watchLocalDbStall('loadAllSessions_openDb', getLocalDb(userId));
-    const queue = await watchLocalDbStall('loadAllSessions_syncQueue', db.getAll('syncQueue'));
-    for (const item of queue) {
-      if (item.documentId && !item.id.startsWith('lock_cloud_')) {
-        pendingDocIds.add(item.documentId);
-      }
-    }
+    for (const id of await readPendingDocIds(userId)) pendingDocIds.add(id);
     if (user) removalIds = await pendingRemovalIds(user.uid);
   } catch (err) {
     reportError(err, { action: 'loadAllSessions_syncQueue' });
   }
 
-  const idsToQuery = user ? [user.uid, userId] : [userId];
+  // Дейлик 08.12 Н-4: вошедший обычно читает под своим uid — без Set облако и все подходы
+  // читались дважды за вызов.
+  const idsToQuery = user ? [...new Set([user.uid, userId])] : [userId];
 
   for (const uid of idsToQuery) {
     const localDocs = await watchLocalDbStall('loadAllSessions_documents', LocalDocumentService.getDocumentsByOwner(uid));
@@ -98,78 +232,7 @@ export async function loadAllSessions(
     for (const doc of localDocs) {
       if (seenIds.has(doc.id)) continue;
       seenIds.add(doc.id);
-      let content = '';
-      let _contentError = false;
-      let _contentNotLoaded = false;
-      let sessionWordsAdded: number | undefined;
-      let sittings: import('../../types').SessionSitting[] | undefined;
-      const docSittings = sittingsMap?.get(doc.id);
-      if (docSittings && docSittings.length > 0) {
-        sittings = docSittings;
-        sessionWordsAdded = docSittings[docSittings.length - 1]?.wordsAdded;
-      } else if (!sittingsMap) {
-        try {
-          const fallbackDocSittings = await LocalVersionService.getDocumentSittings(doc.id, userId);
-          if (fallbackDocSittings.length > 0) {
-            sittings = fallbackDocSittings;
-            sessionWordsAdded = fallbackDocSittings[fallbackDocSittings.length - 1]?.wordsAdded;
-          } else {
-            const latestMeta = await LocalVersionService.getLatestVersionMeta(doc.id, userId);
-            sessionWordsAdded = latestMeta?.wordsAdded;
-          }
-        } catch {
-          sittings = undefined;
-          sessionWordsAdded = (await LocalVersionService.getLatestVersionMeta(doc.id, userId).catch(() => null))?.wordsAdded;
-        }
-      }
-      try {
-        if (withContent) {
-          content = await LocalVersionService.getLatestContent(doc.id, userId);
-        } else {
-          // «Не читали» — не «не смогли прочитать»: _contentError означает
-          // потерю (AUD-5), поэтому при пропуске ставим только флаг
-          // незагруженности, а потребители текста догружают его сами.
-          _contentNotLoaded = true;
-        }
-      } catch (contentErr) { reportError(contentErr, { action: 'loadAllSessions_localContent', documentId: doc.id }); _contentError = true; }
-      const createdAt = toDate(doc.lastSessionAt) ?? new Date();
-      const isEncrypted = Boolean(getEncryptionEnabled(doc.guestId));
-      const isTooLarge = Boolean(
-        doc.isTooLargeForSync ||
-        (withContent && content && isVersionContentTooLarge(content, isEncrypted))
-      );
-      allSessions.push({
-        id: doc.id,
-        userId: doc.guestId,
-        content,
-        duration: doc.totalDuration,
-        wordCount: doc.totalWords,
-        sessionWordsAdded,
-        sittings,
-        charCount: 0,
-        wpm: 0,
-        title: doc.title,
-        tags: doc.tags,
-        labelId: doc.labelId ?? undefined,
-        createdAt,
-        sessionStartTime: doc.lastSessionAt,
-        _isLocal: true,
-        _linkedCloudId: doc.linkedCloudId || undefined,
-        _hasCloudCopy: !!doc.linkedCloudId,
-        _hasPendingSync: isTooLarge ? false : pendingDocIds.has(doc.id),
-        _isTooLargeForSync: isTooLarge ? true : undefined,
-        // D-5: по «только на устройстве» иконка облака обязана предлагать
-        // загрузку, а не молча отказывать.
-        _localOnly: doc.localOnly === true && !doc.unlinkedByTombstone ? true : undefined,
-        _totalWords: doc.totalWords,
-        _totalDuration: doc.totalDuration,
-        _sessionsCount: doc.sessionsCount,
-        _firstSessionAt: doc.firstSessionAt,
-        excludedFromAI: doc.excludedFromAI ?? false,
-        trashedAt: doc.trashedAt,
-        ...( _contentError ? { _contentError: true } : {}),
-        ...(_contentNotLoaded ? { _contentNotLoaded: true } : {}),
-      });
+      allSessions.push(await buildLocalRow(doc, userId, sittingsMap, pendingDocIds, { withContent, onDaysUnknown: () => { daysUnknown = true; } }));
     }
 
     if (user && uid === user.uid) {
@@ -214,6 +277,7 @@ export async function loadAllSessions(
             _firstSessionAt: toDate(cloudDoc.firstSessionAt)?.getTime(),
             _contentNotLoaded: true,
             excludedFromAI: cloudDoc.excludedFromAI ?? false,
+            mood: cloudDoc.mood,
             trashedAt: cloudDoc.trashedAt ? (toDate(cloudDoc.trashedAt)?.getTime() ?? undefined) : undefined,
             ...(cloudDoc._locked ? { _locked: true } : {}),
             ...(cloudDoc._decryptionError ? { _decryptionError: true } : {}),

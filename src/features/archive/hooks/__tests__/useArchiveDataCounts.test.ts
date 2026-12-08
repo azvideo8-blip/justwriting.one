@@ -25,6 +25,8 @@ describe('useArchiveData counts', () => {
       activeSessions: mockSessions as ArchiveSession[],
       trashedSessions: [],
       listState: { status: 'data', data: mockSessions as ArchiveSession[] },
+      daysUnknown: false,
+      streakOf: () => 0,
       previewSession: null,
       setPreviewSession: vi.fn(),
       fetchSessions: vi.fn(),

@@ -28,9 +28,8 @@ describe('дейлик 07.12: сбой чтения облачных верси�
     vi.spyOn(VersionService, 'getVersions').mockRejectedValue(new Error('MARKER_D07 network'));
     const { result } = renderHook(() => useLifeLog(UID, false), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
-    const { summary, cloudUnknown, daysUnknown } = result.current;
-    const shownAsKnown = !cloudUnknown && !daysUnknown; // LifeLogPanel.tsx:142 summaryKnown
     // Сегодня дописано неизвестно сколько; объём всей заметки — не «сегодня».
-    expect({ shownAsKnown, todayWords: summary.totalWords }).not.toEqual({ shownAsKnown: true, todayWords: 5000 });
+    // WD-1: неизвестное — `summary: null` (панель пишет «—»).
+    expect(result.current.summary?.totalWords, 'объём всей заметки выдан за «Сегодня»').not.toBe(5000);
   });
 });

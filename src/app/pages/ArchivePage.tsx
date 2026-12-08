@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { Trash2 } from 'lucide-react';
 import type { AppUser } from '../../core/auth/types';
 import { UserProfile } from '../../types';
-import { calculateStreak, cn } from '../../core/utils/utils';
+import { cn } from '../../core/utils/utils';
 import { useLocalStorage } from '../../shared/hooks/useLocalStorage';
 import { z } from 'zod';
 import { AdaptiveContainer } from '../../shared/components/Layout/AdaptiveContainer';
@@ -104,7 +104,7 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
   const [analysedFailed, setAnalysedFailed] = useState(false);
 
   const {
-    listState, fetchSessions, sessions, trashedSessions,
+    listState, fetchSessions, sessions, trashedSessions, daysUnknown, streakOf,
     handleTrashSession, handleRestoreSession, handlePermanentDeleteSession, handleEmptyTrash,
     handleTagsChange, handleTitleChange, handleDateChange, handleLabelChange,
     previewSession, setPreviewSession, openPreview,
@@ -264,7 +264,8 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
     }
   };
 
-  const filteredStreakDays = useMemo(() => calculateStreak(filteredByFilters), [filteredByFilters]);
+  // WD-1: неполный ответ (облако или подходы) — серии нет, а не неполное число.
+  const filteredStreakDays = useMemo(() => streakOf(filteredByFilters), [streakOf, filteredByFilters]);
 
   const [viewMode, setViewMode] = useLocalStorage<'list' | 'grid'>(
     'archive_viewMode',
@@ -488,6 +489,9 @@ export function ArchivePage({ user, profile }: ArchiveViewProps) {
             )}
             {listState.status === 'partial' && (
               <LoadNotice variant="row" className="mt-4" text={t('archive_cloud_load_error')} onRetry={listState.retry} />
+            )}
+            {daysUnknown && (
+              <LoadNotice variant="row" className="mt-4" text={t('archive_days_load_error')} onRetry={() => void fetchSessions()} />
             )}
             {activeTab === 'notes' && !searchQuery && <OnThisDayCard sessions={filteredByFilters} userId={userId} onOpen={s => openNote(s, false)} />}
             </div>

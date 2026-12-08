@@ -23,6 +23,8 @@ const MUST_BE_LAZY = [
   'core/services/LocalDocumentService.ts',
   'core/services/DocumentService.ts',
   'core/services/StorageService.ts',
+  // WD-1: журнал главного читает загрузчик профиля и архива — только через import().
+  'core/services/UnifiedSessionLoader.ts',
   'core/services/ConflictResolver.ts',
   'core/services/EncryptionService.ts',
   'core/services/dialogueSegments.ts',

@@ -19,7 +19,6 @@ import { Input } from '../../../shared/components/Input';
 
 interface SessionItemProps {
   session: Session;
-  doc?: LifeLogDocument | undefined;
   isActive: boolean;
   onClick: () => void;
   onDelete?: ((session: Session) => void) | undefined;
@@ -31,7 +30,7 @@ interface SessionItemProps {
   searchQuery?: string | undefined;
 }
 
-const SessionItem = React.memo(function SessionItem({ session, doc: _doc, isActive, onClick, onDelete, t, tp, language, userId: _userId, onStorageChange: _onStorageChange, searchQuery }: SessionItemProps) {
+const SessionItem = React.memo(function SessionItem({ session, isActive, onClick, onDelete, t, tp, language, userId: _userId, onStorageChange: _onStorageChange, searchQuery }: SessionItemProps) {
   const date = parseCloudDate(session.createdAt);
   const timeStr = date
     ? date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
@@ -110,7 +109,8 @@ interface LifeLogPanelProps {
   onTogglePin?: (() => void) | undefined;
   inGrid?: boolean | undefined;
   onRefreshDocuments?: (() => void) | undefined;
-  streakDays?: number | undefined;
+  /** `null` — серия неизвестна (журнал не прочитан целиком). */
+  streakDays?: number | null | undefined;
   renderAiContent?: () => React.ReactNode;
   renderSettingsContent?: () => React.ReactNode;
 }
@@ -136,11 +136,10 @@ export function LifeLogPanel({
   const { showToast } = useToast();
   const { execute } = useServiceAction();
   const { isGuest } = useAuthStatus();
-  const { sessionGroups, summary, loading, cloudUnknown, daysUnknown, refresh, unifiedDocuments } = useLifeLog(userId, isGuest);
-  // Н-3 (дейлик 05.12): журнал не дочитан или облако не ответило — «сегодня 0 слов»
-  // было бы выдумкой; итог дня и серия показываются только по прочитанному целиком.
-  const summaryKnown = !loading && !cloudUnknown && !daysUnknown;
-  const daysKnown = !cloudUnknown && !daysUnknown;
+  const { sessionGroups, writingDays, summary, loading, cloudUnknown, refresh } = useLifeLog(userId, isGuest);
+  // Н-3 (дейлик 05.12), WD-1: журнал не дочитан или облако не ответило — «сегодня 0
+  // слов» было бы выдумкой; итог дня, столбики и серия — только по прочитанному целиком
+  // (`summary`/`writingDays` тогда `null`).
 
   const requestDelete = async (target: Session) => {
     const ok = await confirm({
@@ -175,7 +174,7 @@ export function LifeLogPanel({
     today.setHours(0, 0, 0, 0);
     // Н-1 (дейлик 05.12): слова дня — по подходам (дельта дня), а не объём
     // заметки целиком в день её последней правки.
-    const byDay = wordsByDay(sessionGroups.flatMap(g => g.sessions), d => d.toDateString());
+    const byDay = writingDays ? wordsByDay(writingDays, d => d.toDateString()) : null;
     const days: { label: string; words: number; isToday: boolean }[] = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
@@ -183,23 +182,14 @@ export function LifeLogPanel({
       // Дейлик 07.12, подозрение 2: журнал не прочитался — столбики плоские, как «—» в итоге
       // (иначе «сегодня» рисовал объём всей заметки при сбое чтения версий). Пока журнал
       // перечитывается после сохранения — прежние столбики (ревью 0.11.44: мигали).
-      const words = daysKnown ? byDay[d.toDateString()] || 0 : 0;
+      const words = byDay ? byDay[d.toDateString()] || 0 : 0;
       const label = i === 0
         ? t('lifelog_today').slice(0, 2)
         : d.toLocaleDateString(language, { weekday: 'short' }).replace('.', '').slice(0, 2);
       days.push({ label, words, isToday: i === 0 });
     }
     return days;
-  }, [sessionGroups, language, t, daysKnown]);
-
-  const docMap = useMemo(() => {
-    const map = new Map<string, LifeLogDocument>();
-    for (const doc of unifiedDocuments) {
-      const key = doc.localId || doc.cloudId || '';
-      if (key) map.set(key, doc);
-    }
-    return map;
-  }, [unifiedDocuments]);
+  }, [writingDays, language, t]);
 
   const filteredGroups = useMemo(() => {
     if (!searchQuery.trim()) return sessionGroups;
@@ -296,12 +286,12 @@ export function LifeLogPanel({
             <div className="text-label-sm text-text-subtle mb-2">{t('lifelog_today')}</div>
             <div className="flex gap-4 mb-3">
               <div>
-                <div className="text-lg font-bold text-text-main">{summaryKnown ? summary.totalWords.toLocaleString() : '—'}</div>
+                <div className="text-lg font-bold text-text-main">{summary ? summary.totalWords.toLocaleString() : '—'}</div>
                 <div className="text-label-sm text-text-subtle">{t('lifelog_words')}</div>
               </div>
               <div>
                 <div className="text-lg font-bold text-text-main">
-                  {!summaryKnown ? '—' : summary.totalMinutes >= 60
+                  {!summary ? '—' : summary.totalMinutes >= 60
                     ? `${Math.floor(summary.totalMinutes / 60)}${t('unit_hour')} ${summary.totalMinutes % 60}${t('unit_min')}`
                     : `${summary.totalMinutes}${t('unit_min')}`}
                 </div>
@@ -310,7 +300,7 @@ export function LifeLogPanel({
               {streakDays !== undefined && (
                 <div>
                   <div className="text-lg font-bold text-[var(--flow-pulse-color)]">
-                    {summaryKnown ? streakDays : '—'}
+                    {streakDays ?? '—'}
                   </div>
                   <div className="text-label-sm text-text-subtle">{t('home_streak_days')}</div>
                 </div>
@@ -368,9 +358,8 @@ export function LifeLogPanel({
                         <SessionItem
                           key={session.id}
                           session={session}
-                          doc={docMap.get(session.id)}
                           isActive={false}
-                          onClick={() => onContinueSession(docMap.get(session.id) || session)}
+                          onClick={() => onContinueSession(session)}
                           onDelete={(s) => void requestDelete(s)}
                           t={t}
                           tp={tp}

@@ -124,6 +124,9 @@ export interface Session extends SessionCore {
   sessionWordsAdded?: number | undefined;
   /** DEEP-2: хронология всех подходов (сессий/версий) к заметке для статистики (heatmap, стрик, ритм). */
   sittings?: SessionSitting[] | undefined;
+  /** Заметка в корзине: в днях письма (серия, «Сегодня», столбики, календарь) не считается
+   *  (владелец 07.12). Правило — в `getSessionDates`/`getSittingTimes`/`wordsByDay`. */
+  trashedAt?: number | undefined;
   _isLocal?: boolean | undefined;
   _isLegacy?: boolean | undefined;
   _hasCloudCopy?: boolean | undefined;
@@ -209,7 +212,6 @@ export interface ArchiveSession extends Session {
   _locked?: boolean | undefined;
   _decryptionError?: boolean | undefined;
   _contentError?: boolean | undefined;
-  trashedAt?: number | undefined;
   // Cloud-only note whose text the list view did not fetch. Not the same as an
   // empty note — load it before showing or exporting.
   _contentNotLoaded?: boolean | undefined;

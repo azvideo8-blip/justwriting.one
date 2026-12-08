@@ -10,9 +10,11 @@ export interface StreakView {
   freezeUsed: boolean;
 }
 
-export function useStreak(sessionGroups: { date: Date; sessions: Session[] }[], userId?: string | null): StreakView {
-  const sessions = useMemo(() => sessionGroups.flatMap(g => g.sessions), [sessionGroups]);
+/** `writingDays === null` — дни письма неизвестны: серии нет (WD-1). */
+export function useStreak(writingDays: Session[] | null, userId?: string | null): StreakView | null {
   return useMemo(() => {
+    if (writingDays === null) return null;
+    const sessions = writingDays;
     const info = calculateStreakInfo(sessions);
     // BR-11 (б) + самопроверка 25.10: строка «Серия сохранена…» обязана
     // говорить про заморозку, которая ЗАПИСАНА. Записывать её отсюда
@@ -29,5 +31,5 @@ export function useStreak(sessionGroups: { date: Date; sessions: Session[] }[], 
     const freezeUsed = info.days > 0 && info.freezeDays.some(d => d >= recentFrom)
       && info.freezeDays.every(d => saved.has(d));
     return { days: info.days, freezeUsed };
-  }, [sessions, userId]);
+  }, [writingDays, userId]);
 }

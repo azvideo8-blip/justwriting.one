@@ -16,7 +16,8 @@ interface FinishModalStatsProps {
   totalPauseSeconds: number;
   avgWpm: number;
   wpmHistory: { timestamp: number; wpm: number }[];
-  streakDays: number;
+  /** `null` — серия неизвестна: ни числа, ни «серии нет» (WD-1). */
+  streakDays: number | null;
   sessionGroups: { date: Date; sessions: unknown[] }[];
   readingMinutes: number;
   t: (k: string, params?: Record<string, string | number>) => string;
@@ -52,7 +53,7 @@ export function FinishModalStats({
   const activeDays = React.useMemo(() => getActiveDayKeys(sessionGroups.flatMap(g => g.sessions as Session[])), [sessionGroups]);
   // Ревью 0.9.40: на десктопе крупная цифра серии остаётся, как до MC-3; склоняется
   // только слово под ней («день / дня / дней подряд»), из той же строки без числа.
-  const streakWord = tp('finish_streak_days', streakDays).replace(/^\s*\d+\s*/, '');
+  const streakWord = tp('finish_streak_days', streakDays ?? 0).replace(/^\s*\d+\s*/, '');
   const borderStyle = {
     borderImage: 'linear-gradient(to bottom, transparent, var(--color-border-subtle), transparent) 1',
     borderLeft: '1px solid',
@@ -73,7 +74,7 @@ export function FinishModalStats({
 
         {statsExpanded && (
           <div className="p-4 space-y-4">
-            {streakDays > 0 ? (
+            {streakDays === null ? null : streakDays > 0 ? (
               <div className="text-center">
                 <div className="text-3xl font-mono font-bold text-brand-primary tabular-nums">{streakDays}</div>
                 <div className="text-label font-bold uppercase tracking-widest text-text-main/60 mt-0.5">{streakWord}</div>
@@ -140,7 +141,7 @@ export function FinishModalStats({
 
   return (
     <>
-      {streakDays > 0 ? (
+      {streakDays === null ? null : streakDays > 0 ? (
         <div className="text-center">
           <div className="text-2xl font-mono font-bold text-brand-primary tabular-nums">{streakDays}</div>
           <div className="text-label-sm font-bold uppercase tracking-widest text-text-main/60 mt-1">{streakWord}</div>

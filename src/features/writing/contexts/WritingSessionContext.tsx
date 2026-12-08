@@ -49,14 +49,14 @@ export interface WritingSessionContextValue {
     savingRef: React.MutableRefObject<boolean>;
   };
   lifeLogGroups: SessionGroup[];
-  lifeLogSummary: DailySummary;
+  /** `null` — журнал не прочитан целиком: «—», а не «0 слов». */
+  lifeLogSummary: DailySummary | null;
   refreshLifeLog: () => Promise<void>;
-  streakDays: number;
-  /** Аудит 06.12 П-1: журнал прочитан целиком (облако и подходы) — серии можно верить. */
-  streakKnown: boolean;
+  /** `null` — серия неизвестна (облако, подходы или версии не прочитались; аудит 06.12 П-1). */
+  streakDays: number | null;
   /** RA1-6: серия держится на заморозке — на главном это сказано словами. */
   streakFreezeUsed: boolean;
-  streakForModal: number;
+  streakForModal: number | null;
   isFinishModalOpen: boolean;
   setIsFinishModalOpen: (v: boolean) => void;
   isShortcutsModalOpen: boolean;
@@ -80,12 +80,14 @@ const WritingSessionContext = createContext<WritingSessionContextValue | null>(n
  * Аудит 03.12 обл. 7 (подозрение 3): журнал не прочитался или ещё грузится — «сессии
  * сегодня нет» не доказано, «+1» не обещаем (класс «сбой чтения = пусто»).
  */
-export function streakForFinish(streakDays: number, groups: ReadonlyArray<{ sessions: Session[] }>, hasContent: boolean, journalKnown: boolean): number {
-  if (!journalKnown || !hasContent) return streakDays;
+export function streakForFinish(streakDays: number | null, writingDays: Session[] | null, hasContent: boolean, settled: boolean): number | null {
+  // WD-1: журнал не прочитан целиком — серии нет (окно «Завершить» её не показывает).
+  if (streakDays === null || writingDays === null) return null;
+  if (!settled || !hasContent) return streakDays;
   // Аудит 06.12 Н-1: «сегодня уже писал» — по дням письма (`getActiveDayKeys`, тот же
   // источник, что у серии), а не по датам групп журнала (день последней правки):
   // перенесённая на вчера сегодняшняя заметка давала «+1» к уже посчитанному дню.
-  const active = getActiveDayKeys(groups.flatMap(g => g.sessions));
+  const active = getActiveDayKeys(writingDays);
   return active.has(new Date().toDateString()) ? streakDays : streakDays + 1;
 }
 
@@ -206,21 +208,19 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     }
   }, [sessionToContinue, actions, navigate, location.pathname]);
 
-  const { sessionGroups: lifeLogGroups, summary: lifeLogSummary, refresh: refreshLifeLog, cloudUnknown: lifeLogCloudUnknown, daysUnknown: lifeLogDaysUnknown, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
-  // Серия и «+1» неполны и при сбое облака, и при сбое подходов (Н-3).
-  const lifeLogUnknown = lifeLogCloudUnknown || lifeLogDaysUnknown;
-  const streakView = useStreak(lifeLogGroups, userId);
-  const streakDays = streakView.days;
-  // Дейлик 07.12, подозрение 7: серия неизвестна — и «сохранена заморозкой» не говорим
-  // (одна точка для десктопа и телефона).
-  const streakFreezeUsed = !lifeLogUnknown && streakView.freezeUsed;
+  const { sessionGroups: lifeLogGroups, writingDays, summary: lifeLogSummary, refresh: refreshLifeLog, loading: lifeLogLoading } = useLifeLog(userId, isGuest);
+  // Серия, заморозка и «+1» — из `writingDays`: `null` при сбое облака, подходов или
+  // версий (Н-3, дейлик 07.12 подозрение 7) — неизвестное не выходит числом.
+  const streakView = useStreak(writingDays, userId);
+  const streakDays = streakView?.days ?? null;
+  const streakFreezeUsed = streakView?.freezeUsed ?? false;
 
   const streakForModal = React.useMemo(() => {
     if (!isFinishModalOpen) return streakDays;
     // DA-16: «+1» — только если сессию есть что сохранять.
     const hasContent = useContentStore.getState().content.trim().length > 0;
-    return streakForFinish(streakDays, lifeLogGroups, hasContent, !lifeLogUnknown && !lifeLogLoading);
-  }, [streakDays, lifeLogGroups, isFinishModalOpen, lifeLogUnknown, lifeLogLoading]);
+    return streakForFinish(streakDays, writingDays, hasContent, !lifeLogLoading);
+  }, [streakDays, writingDays, isFinishModalOpen, lifeLogLoading]);
 
   const onFinishClick = React.useCallback(() => {
     actions.handleFinish(keystrokeTrackerRef);
@@ -261,7 +261,6 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     lifeLogSummary,
     refreshLifeLog,
     streakDays,
-    streakKnown: !lifeLogUnknown,
     streakFreezeUsed,
     streakForModal,
     isFinishModalOpen,
@@ -288,7 +287,6 @@ export const WritingSessionProvider = React.memo(function WritingSessionProvider
     lifeLogSummary,
     refreshLifeLog,
     streakDays,
-    lifeLogUnknown,
     streakFreezeUsed,
     streakForModal,
     isFinishModalOpen,

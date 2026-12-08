@@ -24,6 +24,21 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.45',
+    date: '2026-12-08',
+    announce: false,
+    items: [
+      added('В архиве на компьютере в меню «⋯» заметки появился пункт «Сохранить как…» — заметку можно сохранить в файл (TXT, Markdown, PDF, DOCX), не открывая её.', 'On desktop, the note “⋯” menu in the archive now has “Save as…” — save a note to a file (TXT, Markdown, PDF, DOCX) without opening it.'),
+      fix('Заметки в корзине больше не считаются днями письма: ни в серии, ни в «Сегодня», ни в календаре архива; заметка, убранная в корзину, не тратит заморозку серии.', 'Notes in the trash no longer count as writing days — not in the streak, “Today” or the archive calendar; moving a note to the trash no longer uses up a streak freeze.'),
+      fix('Главный экран, профиль и архив считают дни письма одинаково; если дни письма не удалось прочитать, вместо числа стоит «—», а архив говорит об этом отдельной строкой.', 'The main screen, profile and archive now count writing days the same way; if writing days could not be read, a “—” is shown instead of a number, and the archive says so in its own notice.'),
+      fix('Заморозка серии не тратится, если облако не ответило и дни письма прочитаны не полностью.', 'A streak freeze is no longer used up when the cloud did not respond and writing days were only partly read.'),
+      fix('Архив, открытый в другой вкладке, при возврате в неё показывает правки из соседней вкладки — правка тегов там больше не снимает тег, поставленный в первой.', 'An archive open in another tab now shows edits made in a neighbouring tab when you return to it — editing tags there no longer removes a tag added in the first tab.'),
+      fix('«Сохранить как…» не сохраняет пустой файл, если текст заметки из облака ещё не загрузился.', '“Save as…” no longer saves an empty file when the note’s text has not arrived from the cloud yet.'),
+      fix('Если смена пароля прошла не до конца, а потом пароль сбросили по почте, сейф остаётся на прежнем пароле и предлагает перейти на новый, а не переходит на забытый.', 'If a password change did not finish and the password was then reset by email, the vault stays on the previous password and offers to switch to the new one, instead of switching to the forgotten one.'),
+      better('Архив и главный экран обновляются быстрее: пришедшие с другого устройства заметки обновляют только свои строки, а облако не читается дважды.', 'The archive and main screen update faster: notes arriving from another device refresh only their own rows, and the cloud is no longer read twice.'),
+    ],
+  },
+  {
     version: '0.11.44',
     date: '2026-12-07',
     announce: false,

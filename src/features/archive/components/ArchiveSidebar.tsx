@@ -8,7 +8,7 @@ import { Button } from '../../../shared/components/Button';
 
 interface ArchiveSidebarProps {
   filteredByFilters: ArchiveSession[];
-  streakDays: number;
+  streakDays: number | null;
   statsTitle: string;
   onReset?: (() => void) | undefined;
   sessions: ArchiveSession[];

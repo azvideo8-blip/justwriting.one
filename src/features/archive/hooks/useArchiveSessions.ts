@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type { AppUser } from '../../../core/auth/types';
-import { loadAllSessions, loadSessionContent } from '../../../core/services/UnifiedSessionLoader';
+import { loadAllSessions, loadSessionContent, loadSessionsByIds } from '../../../core/services/UnifiedSessionLoader';
+import { toDate } from '../../../core/utils/dateUtils';
+import { calculateStreak } from '../../../core/utils/utils';
 import { ArchiveSession } from '../types';
 import {
   updateArchiveField,
@@ -23,25 +25,30 @@ import { loadState, type LoadState } from '../../../shared/loadState';
 
 // Не секунда: обычный поход в облако на медленной сети занимает 1–2 с, а замок держат дольше.
 const BUSY_NOTICE_MS = 3_000;
-// Н-2: тихое перечитывание после забора — до двух повторов; облаку — пауза.
-const QUIET_RETRIES = 2;
-const QUIET_CLOUD_RETRY_MS = 5_000;
-/** Возврат во вкладку после отсутствия дольше этого — тихое перечитывание (дейлик 07.12). */
-const QUIET_ON_RETURN_AFTER_MS = 30_000;
 
-/** П-7: свежий снимок отдаёт облачной заметке «текст не читан» — уже догруженный
- *  текст той же (не менявшейся) заметки переносится, иначе строка до новой догрузки
- *  показывает «Заметка из облака». */
-function keepLoadedText(fresh: ArchiveSession[], prev: ArchiveSession[]): ArchiveSession[] {
-  const loaded = new Map(prev
-    .filter(s => s._contentNotLoaded === false && !s._contentError && !s._locked && !s._decryptionError)
-    .map(s => [s.id, s]));
-  return fresh.map(f => {
-    const p = f._contentNotLoaded ? loaded.get(f.id) : undefined;
-    return p && p.wordCount === f.wordCount && p.sessionStartTime === f.sessionStartTime
-      ? { ...f, content: p.content, _contentNotLoaded: false }
-      : f;
+const byNewest = (a: ArchiveSession, b: ArchiveSession) =>
+  (toDate(b.createdAt)?.getTime() ?? 0) - (toDate(a.createdAt)?.getTime() ?? 0);
+
+/**
+ * Свежие строки названных заметок поверх списка. Локальная строка, которую назвали и
+ * которой в базе больше нет (чтение удалось), уходит — так же поступило бы полное
+ * чтение; данные не трогаются. Облачная строка (локальной копии нет) остаётся, пока
+ * копия не появилась: отсутствие в локальной базе не значит, что заметки нет.
+ */
+function mergeRows(
+  prev: ArchiveSession[],
+  requested: readonly string[],
+  rows: readonly ArchiveSession[],
+  matched: ReadonlySet<string>,
+): ArchiveSession[] {
+  const req = new Set(requested);
+  const fresh = new Set(rows.map(r => r.id));
+  const kept = prev.filter(s => {
+    if (fresh.has(s.id)) return false;
+    if (s._isLocal) return !(req.has(s.id) || (s._linkedCloudId !== undefined && req.has(s._linkedCloudId)));
+    return !matched.has(s.id);
   });
+  return [...kept, ...rows].sort(byNewest);
 }
 
 export function useArchiveSessions(user: AppUser | null, userId: string, t: (key: string) => string) {
@@ -54,31 +61,32 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   // справедливо считает чтением ref.
   const [readKey, setReadKey] = useState(0);
   const retryRead = useCallback(() => setReadKey(k => k + 1), []);
-  const [read, setRead] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'done'; cloudFailed: boolean }>({ status: 'loading' });
+  type ReadState = { status: 'loading' } | { status: 'error' } | { status: 'done'; cloudFailed: boolean; daysUnknown: boolean };
+  const [read, setReadState] = useState<ReadState>({ status: 'loading' });
+  // Итог чтения для очереди ниже: она идёт между рендерами, состояние ей не видно.
+  const readDoneRef = useRef(false);
+  const setRead = useCallback((v: ReadState) => {
+    readDoneRef.current = v.status === 'done';
+    setReadState(v);
+  }, []);
   const [previewSession, setPreviewSession] = useState<ArchiveSession | null>(null);
   const mountedRef = useRef(true);
-  // Н-2: свои действия со списком (правка, корзина, удаление, полное чтение) — счётчик.
-  // Тихое перечитывание не кладёт снимок поверх своего действия; догрузка текста сюда
-  // не входит.
-  const ownEditsRef = useRef(0);
-  const editSessions: typeof setSessions = useCallback(next => {
-    ownEditsRef.current += 1;
-    setSessions(next);
+  // Полное чтение и обновления строк идут по одному: позже начатое и кладёт позже —
+  // опоздавший снимок не затирает свежий (дейлик 07.12 Н-1), своя правка не
+  // откатывается (Н-2 06.12). ponytail: одна очередь на хук; ждут друг друга
+  // миллисекунды локальной базы, полное чтение — один раз при открытии.
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueue = useCallback((job: () => Promise<void>): Promise<void> => {
+    const next = queueRef.current.then(job, job);
+    queueRef.current = next.catch(() => { /* намеренно: сбой задачи сообщает она сама */ });
+    return next;
   }, []);
-  // Дейлик 07.12 (Н-1): опоздавшее старое тихое чтение (медленное облако) затирало бы
-  // свежий список — пришедшая заметка и тег пропадали с экрана. Снимок не кладётся, только
-  // если уже положен снимок чтения, начатого позже. Досмотр 07.12: прежде отбрасывали по
-  // «начато чтение новее» — а оно могло упасть или не иметь повторов, и свежий ответ
-  // старого терялся до перезахода.
-  const quietGenRef = useRef(0);
-  const quietCommittedGenRef = useRef(0);
   const isVaultUnlocked = useEncryptionStore(s => s.isVaultUnlocked);
   const prevVaultUnlockedRef = useRef(isVaultUnlocked);
   const { showToast } = useToast();
 
   // Безымянные облачные заметки (не больше 10) — догрузить текст для превью и
-  // выведенного заголовка. Зовут и полное, и тихое чтение (MV-6a): без этого тихое
-  // перечитывание после забора возвращало им «только в облаке».
+  // выведенного заголовка.
   const hydrateUntitledCloud = useCallback((list: ArchiveSession[]) => {
     if (!user) return;
     const untitledCloudNotes = list.filter(s =>
@@ -102,24 +110,27 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     })();
   }, [user]);
 
-  const fetchSessions = useCallback(async () => {
-    setRead(prev => (prev.status === 'loading' ? prev : { status: 'loading' }));
+  const fetchSessions = useCallback(() => {
+    // «Читаем» — сразу; обновления строк до конца полного чтения не нужны: оно прочитает
+    // базу после них.
+    setRead({ status: 'loading' });
+    return enqueue(async () => {
+      try {
+        const result = await loadAllSessions(userId, user, { withContent: true });
+        if (!mountedRef.current) return;
+        const { remainingSessions } = await pruneExpiredTrash(result.sessions as ArchiveSession[], userId);
+        if (!mountedRef.current) return;
+        setSessions(remainingSessions);
+        setRead({ status: 'done', cloudFailed: result.cloudLoadFailed, daysUnknown: result.daysUnknown });
 
-    try {
-      const result = await loadAllSessions(userId, user, { withContent: true });
-      if (!mountedRef.current) return;
-      const { remainingSessions } = await pruneExpiredTrash(result.sessions as ArchiveSession[], userId);
-      if (!mountedRef.current) return;
-      editSessions(remainingSessions);
-      setRead({ status: 'done', cloudFailed: result.cloudLoadFailed });
-
-      hydrateUntitledCloud(remainingSessions);
-    } catch (err) {
-      if (!mountedRef.current) return;
-      logger.error('archive', 'Archive load error', { error: String(err) });
-      setRead({ status: 'error' });
-    }
-  }, [userId, user, hydrateUntitledCloud, editSessions]);
+        hydrateUntitledCloud(remainingSessions);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        logger.error('archive', 'Archive load error', { error: String(err) });
+        setRead({ status: 'error' });
+      }
+    });
+  }, [userId, user, hydrateUntitledCloud, enqueue, setRead]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -131,73 +142,68 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     void fetchSessions();
   }, [fetchSessions, readKey]);
 
-  // MV-6a: последний закоммиченный список и итог чтения — для тихого перечитывания.
-  const latestRef = useRef({ sessions, read, previewSession });
-  useEffect(() => { latestRef.current = { sessions, read, previewSession }; });
+  // Список и превью для подсветки пришедшего — замыканию очереди состояние не видно.
+  const latestRef = useRef({ sessions, previewSession });
+  useEffect(() => { latestRef.current = { sessions, previewSession }; });
 
-  // MV-6a: забор применил заметки с другого устройства — список перечитывается
-  // тихо: без «читаем» и без скелета. Сбой чтения — прежний список на месте: сбой ≠
-  // «пусто». Облако не ответило — частичный снимок не кладётся (пропали бы облачные
-  // заметки), чтение повторяется позже. Своё действие за время чтения — снимок не
-  // кладётся поверх (откатил бы правку), чтение повторяется. Н-2 (аудит 06.12): раньше
-  // оба случая молча бросали снимок, а следующий забор этих uuid уже не называет —
-  // пришедшая заметка не появлялась до перезахода. Догрузка текста — не своё
-  // действие: она шла почти всегда и съедала снимок.
+  // Строки, которые не перечитались (сбой чтения базы), — едут со следующим
+  // обновлением: забор их больше не назовёт.
+  const unreadIdsRef = useRef(new Set<string>());
+
+  /**
+   * Перечитать строки названных заметок из локальной базы (облако не читается: забор
+   * и свои действия кладут изменения туда раньше). `pulled` — пришли с другого
+   * устройства: подсветить.
+   */
+  const refreshRows = useCallback((ids: readonly string[], pulled: boolean) => enqueue(async () => {
+    if (!mountedRef.current) return;
+    const want = [...new Set([...ids, ...unreadIdsRef.current])];
+    // Полного чтения ещё нет или оно упало — его повтор прочитает базу целиком.
+    if (!readDoneRef.current) { for (const id of want) unreadIdsRef.current.add(id); return; }
+    let found: Awaited<ReturnType<typeof loadSessionsByIds>>;
+    try {
+      found = await loadSessionsByIds(userId, user, want);
+    } catch (err) {
+      logger.warn('archive', 'Archive rows refresh failed', { error: String(err) });
+      for (const id of want) unreadIdsRef.current.add(id);
+      return;
+    }
+    if (!mountedRef.current) return;
+    for (const id of want) unreadIdsRef.current.delete(id);
+    const rows = found.rows as ArchiveSession[];
+    const before = latestRef.current;
+    setSessions(prev => mergeRows(prev, want, rows, found.matched));
+    // Ревью 0.11.45: подходы строки не прочитались — дни письма неизвестны (плашка, без серии),
+    // а не «день заметки» молча.
+    if (found.daysUnknown) setReadState(prev => (prev.status === 'done' ? { ...prev, daysUnknown: true } : prev));
+    // MV-6b: что именно пришло — коротко подсвечивается.
+    if (pulled) markPulled(pickPulledRows([...ids], before.sessions, rows, [before.previewSession?.id, getActiveEditorDocumentId()]));
+  }), [userId, user, enqueue]);
+
+  // MV-6a: забор применил заметки с другого устройства (в этой вкладке или в
+  // соседней — канал в domainEvents) — их строки перечитываются тихо: без «читаем» и
+  // без скелета. Забор без id (старый путь: флаг выключен или сервер без `rev`) —
+  // полное чтение.
+  useEffect(() => onDomainEvent(e => {
+    if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
+    if (e.ids) void refreshRows(e.ids, true);
+    else void fetchSessions();
+  }), [userId, refreshRows, fetchSessions]);
+
+  // Дейлик 08.12 Н-2: свои правки соседней вкладки (теги, название, корзина) лежат в общей
+  // базе, но событием сюда не приходят — без перечитывания правка тегов здесь писала бы
+  // старый массив поверх. Возврат во вкладку перечитывает строки списка из локальной базы
+  // (облако не читается). ponytail: весь список на каждый возврат; новые заметки соседней
+  // вкладки — со следующим полным чтением. Обе вкладки видны разом (два окна) — не ловит.
   useEffect(() => {
-    // Ревью 0.11.42: повтор живёт не дольше подписки — со сменой user/userId старое
-    // замыкание не читает и не кладёт список.
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const quietReload = async (ids: string[] | undefined, retriesLeft: number): Promise<void> => {
-      const before = latestRef.current;
-      if (!alive || !mountedRef.current || before.read.status !== 'done') return;
-      const edits = ownEditsRef.current;
-      const gen = ++quietGenRef.current;
-      const wasPartial = before.read.cloudFailed;
-      const retry = (delay: number) => {
-        if (retriesLeft <= 0) return;
-        timer = setTimeout(() => { void quietReload(ids, retriesLeft - 1); }, delay);
-      };
-      try {
-        const result = await loadAllSessions(userId, user, { withContent: true });
-        if (!alive || !mountedRef.current) return;
-        // Уже положен снимок чтения, начатого позже, — этот старее его.
-        if (gen < quietCommittedGenRef.current) return;
-        if (result.cloudLoadFailed) { retry(QUIET_CLOUD_RETRY_MS); return; }
-        if (ownEditsRef.current !== edits) { retry(0); return; }
-        const latest = latestRef.current;
-        const fresh = keepLoadedText(result.sessions as ArchiveSession[], latest.sessions);
-        quietCommittedGenRef.current = gen;
-        setSessions(fresh);
-        if (wasPartial) setRead({ status: 'done', cloudFailed: false });
-        hydrateUntitledCloud(fresh);
-        // MV-6b: что именно пришло — коротко подсвечивается.
-        markPulled(pickPulledRows(ids, latest.sessions, fresh, [latest.previewSession?.id, getActiveEditorDocumentId()]));
-      } catch (err) {
-        logger.warn('archive', 'Quiet archive reload failed', { error: String(err) });
-        // Досмотр 07.12: сбой чтения (IndexedDB) — тоже повтор, иначе пришедшее ждёт перезахода.
-        retry(QUIET_CLOUD_RETRY_MS);
-      }
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ids = latestRef.current.sessions.map(s => s.id);
+      if (ids.length > 0) void refreshRows(ids, false);
     };
-    const off = onDomainEvent(e => {
-      if (e.type !== 'sync.notesPulled' || e.userId !== userId) return;
-      void quietReload(e.ids, QUIET_RETRIES);
-    });
-    // Дейлик 07.12, подозрения 1 и 4: событие забора живёт во вкладке, где забор
-    // применил заметки, — архив в другой вкладке о нём не узнаёт; и после сбоя облака
-    // дольше повторов пришедшее ждало перезахода. Возврат во вкладку после отсутствия
-    // перечитывает тихо (без подсветки: какие пришли — неизвестно). ponytail: время
-    // отсутствия по часам прибора — только чтобы не читать архив на каждое переключение.
-    let hiddenAt: number | null = null;
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
-      hiddenAt = null;
-      if (away >= QUIET_ON_RETURN_AFTER_MS) void quietReload(undefined, QUIET_RETRIES);
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => { alive = false; clearTimeout(timer); off(); document.removeEventListener('visibilitychange', onVisibility); };
-  }, [userId, user, hydrateUntitledCloud]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshRows]);
 
   useEffect(() => {
     if (isVaultUnlocked && !prevVaultUnlockedRef.current) {
@@ -220,7 +226,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
   }, [user]);
 
   const updateSession = (id: string, patch: Partial<ArchiveSession>) => {
-    editSessions(prev => prev.map(s => s.id === id ? { ...s, ...patch } : s));
+    setSessions(prev => prev.map(s => s.id === id ? { ...s, ...patch } : s));
     setPreviewSession(prev => prev && prev.id === id ? { ...prev, ...patch } : prev);
   };
 
@@ -242,9 +248,11 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       const res = await withBusyNotice(trashArchiveSession(s, userId));
       // MV-7: строка уходит, соседи съезжаются; превью закрывается тем же коммитом.
       withListTransition(() => {
-        editSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: now } : x));
+        setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: now } : x));
         if (previewSession?.id === s.id) setPreviewSession(null);
       });
+      // Строка — как в базе: забор, прочитавший её до нашей записи, не вернёт старое.
+      void refreshRows([s.id], false);
       if (res.cloudSynced) {
         showToast(t('archive_trash_moved'), 'success');
       } else {
@@ -263,9 +271,10 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       // предупреждение, а не «восстановлено» (как у корзины выше).
       const res = await withBusyNotice(restoreArchiveSession(s, userId));
       withListTransition(() => {
-        editSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: undefined } : x));
+        setSessions(prev => prev.map(x => x.id === s.id ? { ...x, trashedAt: undefined } : x));
         if (previewSession?.id === s.id) setPreviewSession(null);
       });
+      void refreshRows([s.id], false);
       if (res.cloudSynced) showToast(t('archive_trash_restored'), 'success');
       else showToast(t('archive_trash_restored_local_only'), 'warning');
       void rebuildWordCloud(userId).catch(() => { /* non-critical */ });
@@ -280,7 +289,8 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       const res = await withBusyNotice(deleteArchiveSession(s, userId));
       if (res.reason === 'restored') {
         // Дейлик 29.11 (Н-1): заметку тем временем восстановили — она жива, уходит из корзины.
-        withListTransition(() => editSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x))));
+        withListTransition(() => setSessions(prev => prev.map(x => (x.id === s.id ? { ...x, trashedAt: undefined } : x))));
+        void refreshRows([s.id], false);
         showToast(t('archive_delete_restored_meanwhile'), 'info');
         return;
       }
@@ -297,7 +307,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         return;
       }
       withListTransition(() => {
-        editSessions(prev => prev.filter(x => x.id !== s.id));
+        setSessions(prev => prev.filter(x => x.id !== s.id));
         if (previewSession?.id === s.id) setPreviewSession(null);
       });
       if (res.cloudSynced && res.derivativesOk !== false) {
@@ -320,7 +330,8 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       const gone = new Set(deletedIds);
       const restored = new Set(restoredIds);
       // DA-6: восстановленная тем временем заметка уходит из корзины на экране, а не из архива.
-      editSessions(prev => prev.filter(x => !gone.has(x.id)).map(x => (restored.has(x.id) ? { ...x, trashedAt: undefined } : x)));
+      setSessions(prev => prev.filter(x => !gone.has(x.id)).map(x => (restored.has(x.id) ? { ...x, trashedAt: undefined } : x)));
+      if (restoredIds.length > 0) void refreshRows(restoredIds, false);
       // N-50: «корзина очищена» — только если действительно очищена.
       if (failCount > 0) showToast(t('archive_trash_partial').replace('{count}', String(failCount)), 'error');
       else if (cloudPending > 0) showToast(t('delete_local_only_queued'), 'warning');
@@ -351,6 +362,9 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         patch.labelId = value;
       }
       updateSession(session.id, patch);
+      // Строка — как в базе: тихое обновление, прочитавшее её до нашей записи, не
+      // вернёт прежние теги (их следующая правка записала бы целиком).
+      void refreshRows([session.id], false);
       reportMutationResult({ showToast, t }, result, { successText: null });
     } catch (e) {
       logger.error('archive', `Failed to update ${field}`, { error: String(e) });
@@ -381,11 +395,18 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     return loadState.settled(sessions, list => list.length === 0, read.cloudFailed ? { retry } : null);
   }, [read, sessions, retryRead]);
 
+  // WD-1: подходы не прочитались ни разом, ни по одной — список полный, а дни письма
+  // нет (своя плашка: облако тут ни при чём). Серия — только по полному ответу,
+  // как на главном и в профиле.
+  const daysUnknown = read.status === 'done' && read.daysUnknown;
+  const daysKnown = read.status === 'done' && !read.cloudFailed && !read.daysUnknown;
+  const streakOf = useCallback((list: ArchiveSession[]) => (daysKnown ? calculateStreak(list) : null), [daysKnown]);
+
   const activeSessions = sessions.filter(s => !s.trashedAt);
   const trashedSessions = sessions.filter(s => !!s.trashedAt);
 
   return {
-    sessions, activeSessions, trashedSessions, listState, fetchSessions,
+    sessions, activeSessions, trashedSessions, listState, fetchSessions, daysUnknown, streakOf,
     handleDeleteSession, handleTrashSession, handleRestoreSession, handlePermanentDeleteSession, handleEmptyTrash,
     handleTagsChange, handleTitleChange, handleDateChange, handleLabelChange,
     previewSession, setPreviewSession, openPreview,
