@@ -187,6 +187,21 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     else void fetchSessions();
   }), [userId, refreshRows, fetchSessions]);
 
+  // Дейлик 08.12 Н-2: свои правки соседней вкладки (теги, название, корзина) лежат в общей
+  // базе, но событием сюда не приходят — без перечитывания правка тегов здесь писала бы
+  // старый массив поверх. Возврат во вкладку перечитывает строки списка из локальной базы
+  // (облако не читается). ponytail: весь список на каждый возврат; новые заметки соседней
+  // вкладки — со следующим полным чтением. Обе вкладки видны разом (два окна) — не ловит.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ids = latestRef.current.sessions.map(s => s.id);
+      if (ids.length > 0) void refreshRows(ids, false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshRows]);
+
   useEffect(() => {
     if (isVaultUnlocked && !prevVaultUnlockedRef.current) {
       void fetchSessions();
