@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.45 — 2026-12-08
+
+- **[RU]** В архиве на компьютере в меню «⋯» заметки появился пункт «Сохранить как…» — заметку можно сохранить в файл (TXT, Markdown, PDF, DOCX), не открывая её.
+- **[EN]** On desktop, the note “⋯” menu in the archive now has “Save as…” — save a note to a file (TXT, Markdown, PDF, DOCX) without opening it.
+- **[RU]** Заметки в корзине больше не считаются днями письма: ни в серии, ни в «Сегодня», ни в календаре архива; заметка, убранная в корзину, не тратит заморозку серии.
+- **[EN]** Notes in the trash no longer count as writing days — not in the streak, “Today” or the archive calendar; moving a note to the trash no longer uses up a streak freeze.
+- **[RU]** Главный экран, профиль и архив считают дни письма одинаково; если дни письма не удалось прочитать, вместо числа стоит «—», а архив говорит об этом отдельной строкой.
+- **[EN]** The main screen, profile and archive now count writing days the same way; if writing days could not be read, a “—” is shown instead of a number, and the archive says so in its own notice.
+- **[RU]** Заморозка серии не тратится, если облако не ответило и дни письма прочитаны не полностью.
+- **[EN]** A streak freeze is no longer used up when the cloud did not respond and writing days were only partly read.
+- **[RU]** Архив, открытый в другой вкладке, при возврате в неё показывает правки из соседней вкладки — правка тегов там больше не снимает тег, поставленный в первой.
+- **[EN]** An archive open in another tab now shows edits made in a neighbouring tab when you return to it — editing tags there no longer removes a tag added in the first tab.
+- **[RU]** «Сохранить как…» не сохраняет пустой файл, если текст заметки из облака ещё не загрузился.
+- **[EN]** “Save as…” no longer saves an empty file when the note’s text has not arrived from the cloud yet.
+- **[RU]** Если смена пароля прошла не до конца, а потом пароль сбросили по почте, сейф остаётся на прежнем пароле и предлагает перейти на новый, а не переходит на забытый.
+- **[EN]** If a password change did not finish and the password was then reset by email, the vault stays on the previous password and offers to switch to the new one, instead of switching to the forgotten one.
+- **[RU]** Архив и главный экран обновляются быстрее: пришедшие с другого устройства заметки обновляют только свои строки, а облако не читается дважды.
+- **[EN]** The archive and main screen update faster: notes arriving from another device refresh only their own rows, and the cloud is no longer read twice.
+
 ## 0.11.44 — 2026-12-07
 
 - **[RU]** В журнале «Сегодня» столбики за 7 дней не рисуют неверных чисел, если журнал не удалось прочитать, а надпись «серия сохранена заморозкой» не появляется, когда серия неизвестна.
