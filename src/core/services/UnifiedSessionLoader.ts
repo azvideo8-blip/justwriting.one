@@ -164,7 +164,7 @@ export async function loadSessionsByIds(
   const rows: LoadedSession[] = [];
   const matched = new Set<string>();
   const seen = new Set<string>();
-  for (const uid of user ? [user.uid, userId] : [userId]) {
+  for (const uid of user ? [...new Set([user.uid, userId])] : [userId]) {
     const docs = await watchLocalDbStall('loadSessionsByIds_documents', LocalDocumentService.getDocumentsByOwner(uid));
     for (const doc of docs) {
       const keys = [doc.id, doc.uuid, doc.linkedCloudId].filter((k): k is string => Boolean(k));
@@ -201,7 +201,9 @@ export async function loadAllSessions(
     reportError(err, { action: 'loadAllSessions_syncQueue' });
   }
 
-  const idsToQuery = user ? [user.uid, userId] : [userId];
+  // Дейлик 08.12 Н-4: вошедший обычно читает под своим uid — без Set облако и все подходы
+  // читались дважды за вызов.
+  const idsToQuery = user ? [...new Set([user.uid, userId])] : [userId];
 
   for (const uid of idsToQuery) {
     const localDocs = await watchLocalDbStall('loadAllSessions_documents', LocalDocumentService.getDocumentsByOwner(uid));
