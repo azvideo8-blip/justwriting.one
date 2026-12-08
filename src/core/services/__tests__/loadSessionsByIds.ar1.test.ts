@@ -39,6 +39,16 @@ describe('AR-1: loadSessionsByIds', () => {
     for (const r of rows) expect(r).toEqual(full.find(f => f.id === r.id));
   });
 
+  // Ревью 0.11.45: подходы строки не прочитались — «дни неизвестны», как у полного чтения.
+  // Мутация: не передавать onDaysUnknown в buildLocalRow — красный.
+  it('подходы не прочитались — daysUnknown, а не молча «день заметки»', async () => {
+    const a = await seed('A');
+    vi.spyOn(LocalVersionService, 'getDocumentSittings').mockRejectedValueOnce(new Error('idb sittings'));
+    const { rows, daysUnknown } = await loadSessionsByIds(UID, null, [a.id]);
+    expect(rows).toHaveLength(1);
+    expect(daysUnknown).toBe(true);
+  });
+
   it('сбой чтения базы — исключение, а не пустой ответ', async () => {
     await seed('A');
     vi.spyOn(LocalDocumentService, 'getDocumentsByOwner').mockRejectedValueOnce(new Error('idb down'));

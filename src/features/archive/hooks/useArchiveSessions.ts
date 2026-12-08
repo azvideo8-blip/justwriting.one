@@ -173,6 +173,9 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     const rows = found.rows as ArchiveSession[];
     const before = latestRef.current;
     setSessions(prev => mergeRows(prev, want, rows, found.matched));
+    // Ревью 0.11.45: подходы строки не прочитались — дни письма неизвестны (плашка, без серии),
+    // а не «день заметки» молча.
+    if (found.daysUnknown) setReadState(prev => (prev.status === 'done' ? { ...prev, daysUnknown: true } : prev));
     // MV-6b: что именно пришло — коротко подсвечивается.
     if (pulled) markPulled(pickPulledRows([...ids], before.sessions, rows, [before.previewSession?.id, getActiveEditorDocumentId()]));
   }), [userId, user, enqueue]);

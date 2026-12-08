@@ -3,7 +3,8 @@
 // Мутации: (1) daysUnknown не класть в состояние — красный «своя плашка»;
 // (2) streakOf без daysKnown — красные «серии нет». Плитку при null держит тип (tsc).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
+import { emitDomainEvent } from '../../../../core/events/domainEvents';
 import { useArchiveSessions } from '../useArchiveSessions';
 import type { ArchiveSession } from '../../types';
 
@@ -13,7 +14,8 @@ vi.mock('../../../../core/crypto/useEncryptionStore', () => ({
 }));
 vi.mock('../useArchiveWordCloud', () => ({ rebuildWordCloud: vi.fn().mockResolvedValue(undefined) }));
 const loadAllSessions = vi.hoisted(() => vi.fn());
-vi.mock('../../../../core/services/UnifiedSessionLoader', () => ({ loadAllSessions, loadSessionContent: vi.fn(), loadSessionsByIds: vi.fn() }));
+const loadSessionsByIds = vi.hoisted(() => vi.fn());
+vi.mock('../../../../core/services/UnifiedSessionLoader', () => ({ loadAllSessions, loadSessionContent: vi.fn(), loadSessionsByIds }));
 vi.mock('../../services/archiveCrud', async (orig) => ({
   ...(await orig<typeof import('../../services/archiveCrud')>()),
   pruneExpiredTrash: vi.fn(async (sessions: ArchiveSession[]) => ({ prunedCount: 0, remainingSessions: sessions })),
@@ -55,4 +57,16 @@ describe('WD-1: архив, когда дни письма неизвестны'
     expect(r.streakOf([note])).toBe(1);
   });
 
+  // Ревью 0.11.45: обновление строк (забор, возврат во вкладку) — подходы не прочитались:
+  // плашка и без серии, как при полном чтении. Мутация: не класть found.daysUnknown — красный.
+  it('обновление строк не прочитало подходы — плашка, серии нет', async () => {
+    loadAllSessions.mockResolvedValueOnce({ sessions: [note], cloudLoadFailed: false, daysUnknown: false });
+    loadSessionsByIds.mockResolvedValueOnce({ rows: [note], matched: new Set([note.id]), daysUnknown: true });
+    const { result } = renderHook(() => useArchiveSessions(null, 'u_wd1', k => k));
+    await waitFor(() => expect(result.current.listState.status).toBe('data'));
+    expect(result.current.daysUnknown).toBe(false);
+    act(() => emitDomainEvent({ type: 'sync.notesPulled', userId: 'u_wd1', ids: [note.id] }));
+    await waitFor(() => expect(result.current.daysUnknown).toBe(true));
+    expect(result.current.streakOf([note])).toBeNull();
+  });
 });

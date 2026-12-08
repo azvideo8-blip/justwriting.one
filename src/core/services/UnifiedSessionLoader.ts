@@ -153,8 +153,10 @@ export async function loadSessionsByIds(
   // Только uid: журнал главного зовёт загрузчик без объекта пользователя.
   user: Pick<AppUser, 'uid'> | null,
   ids: readonly string[],
-): Promise<{ rows: LoadedSession[]; matched: Set<string> }> {
+): Promise<{ rows: LoadedSession[]; matched: Set<string>; daysUnknown: boolean }> {
   const want = new Set(ids);
+  // Ревью 0.11.45: подходы строки не прочитались — как у полного чтения, «дни неизвестны».
+  let daysUnknown = false;
   let pendingDocIds = new Set<string>();
   try {
     pendingDocIds = await readPendingDocIds(userId);
@@ -171,10 +173,10 @@ export async function loadSessionsByIds(
       if (seen.has(doc.id) || !keys.some(k => want.has(k))) continue;
       seen.add(doc.id);
       for (const k of keys) matched.add(k);
-      rows.push(await buildLocalRow(doc, userId, undefined, pendingDocIds, { withContent: true }));
+      rows.push(await buildLocalRow(doc, userId, undefined, pendingDocIds, { withContent: true, onDaysUnknown: () => { daysUnknown = true; } }));
     }
   }
-  return { rows, matched };
+  return { rows, matched, daysUnknown };
 }
 
 export async function loadAllSessions(
