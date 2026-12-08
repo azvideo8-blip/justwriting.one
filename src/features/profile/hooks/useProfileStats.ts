@@ -4,7 +4,7 @@ import { Session } from '../../../types';
 import { loadAllSessions } from '../../../core/services/UnifiedSessionLoader';
 import { calculateStreak, consumeStreakFreezes, getActiveDayKeys } from '../../../core/utils/utils';
 import { getSittingTimes } from '../../../core/utils/writingDays';
-import { syncStreakFreezesWithCloud } from '../../../core/utils/streakFreeze';
+import { getFrozenDates, syncStreakFreezesWithCloud } from '../../../core/utils/streakFreeze';
 import { reportError } from '../../../shared/errors/reportError';
 import { loadState, type LoadState } from '../../../shared/loadState';
 
@@ -146,7 +146,10 @@ export function useProfileStats(userId: string, user: AppUser | null) {
         if (cancelled) return;
         const loaded = result.sessions as StatsSession[];
         const docStats = computeDocStats(loaded);
-        const frozen = consumeStreakFreezes(result.sessions, userId);
+        // D-2: облако или подходы не прочитались — пропуск может быть мнимым; заморозку
+        // не тратим (дейлик 08.12 Н-3), берём уже записанные.
+        const partial = result.cloudLoadFailed || result.daysUnknown;
+        const frozen = partial ? getFrozenDates(userId) : consumeStreakFreezes(result.sessions, userId);
         const streakVal = calculateStreak(result.sessions, frozen, userId);
         const kpi = computeKPIStats(result.sessions, docStats);
         const data: ProfileStatsData = {
@@ -157,7 +160,6 @@ export function useProfileStats(userId: string, user: AppUser | null) {
         };
         // D-2: облако не прочиталось — статистика только по устройству, в кэш не кладём.
         // Дейлик 07.12: то же, если не прочитались версии сегодняшней облачной заметки.
-        const partial = result.cloudLoadFailed || result.daysUnknown;
         if (!partial) profileStatsCache.set(userId, { data, timestamp: Date.now() });
         setState(loadState.settled(data, hasNoSessions, partial ? { retry: refresh } : null));
       } catch (err) {
