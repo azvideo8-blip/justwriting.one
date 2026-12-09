@@ -3,6 +3,7 @@ import { loadDocumentSnapshot, loadAnalysedIds } from './docSnapshot';
 import { LocalVersionService } from '../../../../core/services/LocalVersionService';
 import type { RetrievedNote } from './types';
 import { isExcludedFromAI } from '../isExcludedFromAI';
+import { contiguousText } from '../../services/chatContext/topicChronicle';
 
 /** Reciprocal Rank Fusion: combine two ranked lists into one.
  *  TICKET-045: supports keywordWeight to boost exact-term matches. */
@@ -98,11 +99,10 @@ export async function loadNotes(
       const chunkTexts = emb?.chunkTexts;
       if (chunkTexts && chunkTexts.length > 1) {
         noteChunkIndex = chunkIdx;
-        const parts: string[] = [];
-        if (chunkIdx > 0 && chunkTexts[chunkIdx - 1]) parts.push(chunkTexts[chunkIdx - 1]!);
-        if (chunkTexts[chunkIdx]) parts.push(chunkTexts[chunkIdx]!);
-        if (chunkIdx < chunkTexts.length - 1 && chunkTexts[chunkIdx + 1]) parts.push(chunkTexts[chunkIdx + 1]!);
-        content = parts.join('\n\n');
+        // Дейлик 09.12-3 (Н-3): соседние куски нарезаны с перекрытием — сшиваются, как в хронике
+        // (0.11.47), иначе стык шёл дважды. Пустые куски пропускаются, как раньше.
+        const near = [chunkIdx - 1, chunkIdx, chunkIdx + 1].filter(i => i >= 0 && i < chunkTexts.length && Boolean(chunkTexts[i]));
+        content = contiguousText(chunkTexts, near);
       }
     }
     if (!content) {

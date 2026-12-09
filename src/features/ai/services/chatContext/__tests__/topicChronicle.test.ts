@@ -277,6 +277,23 @@ describe('вторая версия подачи (v2)', () => {
     expect(on.block.slice(0, on.block.indexOf('[Хроника по вопросу'))).not.toContain('Середина про погоду.');
   });
 
+  // Дейлик 09.12-3: ветка v2 (отрывок ленты из непоказанных кусков) тоже сшивает стык.
+  // Мутация: `source = rest.map(i => c.n.chunks[i]).join('\n')` — красный.
+  it('отрывок ленты из непоказанных кусков сшит по перекрытию', () => {
+    const seam = 'решу до весны, когда станет ясно, ';
+    const n4: ChronicleNote = {
+      id: 'M', at: day('2026-02-10'), title: 'Сшивка',
+      chunks: ['Утро про переезд и маму.', 'Днём думала про переезд.', `Вечер. Про переезд сказала: «${seam}`, `${seam}а пока коплю.» Конец.`],
+      vectors: [vec(0.8), vec(0.7), vec(0.1), vec(0.1)],
+    };
+    const on = buildTopicChronicle({ ...base, notes: [n4, short], v2: true })!;
+    expect(on.block).toContain(`Про переезд сказала: «${seam}а пока коплю.»`);
+  });
+
+  it('длина дословного отрывка — 480 знаков (стенд 09.12)', () => {
+    expect(CHRONICLE_V2.excerptMax).toBe(480);
+  });
+
   it('соседние куски идут без знака пропуска; заметка из одного куска не меняется', () => {
     const adjacent: ChronicleNote = { ...long, vectors: [vec(0.1), vec(0.7), vec(0.8), vec(0.2)] };
     const on = buildTopicChronicle({ ...base, notes: [adjacent, short], v2: true })!;
