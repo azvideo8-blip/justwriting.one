@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.48 — 2026-12-09
+
+- **[RU]** ИИ не добавляет «по смыслу» к твоим словам, приведённым в другом падеже, и к своим собственным словам из прошлого ответа.
+- **[EN]** The AI no longer adds “in other words” to your own words quoted in a different grammatical form, or to its own words from an earlier reply.
+- **[RU]** Формулировка, которую ИИ предлагает в кавычках, остаётся в кавычках, а выдуманная цитата из записи, поданная через «например», больше не доходит до ответа.
+- **[EN]** A wording the AI suggests in quotation marks keeps its quotation marks, and a made-up quote from an entry introduced with “for example” no longer reaches the answer.
+- **[RU]** Отрывки записей, которые ИИ находит по смыслу, идут без повтора на стыке частей.
+- **[EN]** Entry excerpts the AI finds by meaning no longer repeat text where two parts join.
+- **[RU]** Строка о сне и усталости ставится только по самой записи, а не по записям других дней.
+- **[EN]** The line about sleep and tiredness now depends only on the entry itself, not on entries from other days.
+- **[RU]** Кнопка «Go through my day» в английском интерфейсе смотрит записи за сегодня.
+- **[EN]** The “Go through my day” button in the English interface now looks at today’s entries.
+- **[RU]** Рассказ о прошлом («раньше разговоры давались легче») больше не запускает поиск по записям.
+- **[EN]** Talking about your past (“conversations used to be easier”) no longer starts a search through your entries.
+- **[RU]** Если ИИ отказал из-за слишком длинного запроса, это больше не называется отказом по оплате.
+- **[EN]** When the AI refuses a request for being too long, this is no longer reported as a billing refusal.
+
 ## 0.11.47 — 2026-12-09
 
 - **[RU]** Когда спрашиваешь ИИ, что ты писал раньше, он чаще находит и приводит нужное место: отрывок из длинной заметки теперь идёт связным куском, без обрывов на стыках.

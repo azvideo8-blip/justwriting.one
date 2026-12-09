@@ -346,7 +346,10 @@ export function parseTemporalQuery(text: string): TemporalQuery {
     };
   }
 
-  if (new RegExp(`${boundary}(сегодняш|сегодня)`, 'i').test(lowerText) && asksAboutNotes) {
+  // Дейлик 09.12-3 (Н-5): английская подпись кнопки («Go through my day») — тоже окно сегодня;
+  // остальной английский текст парсер не разбирает, как и раньше.
+  const dayStarterEn = lowerText.trim() === 'go through my day';
+  if ((new RegExp(`${boundary}(сегодняш|сегодня)`, 'i').test(lowerText) && asksAboutNotes) || dayStarterEn) {
     const today = new Date();
     return {
       type: 'dateRange',

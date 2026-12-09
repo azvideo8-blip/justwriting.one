@@ -51,5 +51,8 @@ describe('A45: день только из корзины — серия одна
     const archive = calculateStreak(all.filter(s => !s.trashedAt));   // useArchiveData.ts:23 activeSessions
     const best = calculateBestStreak(all as Session[]);               // StreakRibbon.tsx:51
     expect({ home, profile, archive, best }).toEqual({ home, profile: home, archive: home, best: home });
+    // Дейлик 09.12-2 (Nit): само число — день из корзины закрыт заморозкой, серия 4.
+    // Мутация: мост не ставится ни на одном экране — красный (раньше тест сверял только равенство).
+    expect(home).toBe(4);
   });
 });

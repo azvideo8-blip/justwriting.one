@@ -88,11 +88,13 @@ export function logChatShape(input: ChatShapeInput): void {
 // Одна строка на ход: причина, длительность и выданные токены, с 0.9.37 — плюс
 // аудит ответа против материалов (MD-2). Перечисление, булевы и числа, текста нет
 // по построению (см. serverLogsPrivacy.audit42).
-export type ChatEndReason = 'stop' | 'length' | 'provider_error' | 'deadline' | 'client_abort';
+export type ChatEndReason = 'stop' | 'length' | 'provider_error' | 'deadline' | 'client_abort' | 'server_restart';
 
 export interface ChatEndSignals {
   /** Клиент ушёл (res 'close') — важнее всех остальных сигналов. */
   clientClosed: boolean;
+  /** К39-2: поток закрыл сам сервер на SIGTERM (выкатка) — важнее ухода клиента. */
+  serverRestart?: boolean | undefined;
   providerError: boolean;
   timedOut: boolean;
   /** finish_reason от поставщика, если он приходил ('stop' | 'length' | …). */
@@ -119,6 +121,7 @@ export function answerHitLimit(s: Pick<ChatEndSignals, 'providerFinish' | 'outTo
 
 /** Порядок проверок = приоритет причин: уход клиента видно даже при «stop». */
 export function chatEndReason(s: ChatEndSignals): ChatEndReason {
+  if (s.serverRestart) return 'server_restart';
   if (s.clientClosed) return 'client_abort';
   if (s.providerError) return 'provider_error';
   if (s.timedOut) return 'deadline';

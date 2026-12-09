@@ -9,6 +9,7 @@ import { resolveAiChatModel, resolveChatModel } from '../src/shared/ai/requestCo
 import { logChatShape, chatEndRecorder, answerHitLimit, type ChatEndSignals } from '../src/shared/ai/chatShape.js';
 import { auditAnswer, type TurnAudit } from '../src/shared/ai/answerAudit.js';
 import { taPartNamed } from '../src/shared/ai/taRule.js';
+import { countAddressMismatch } from '../src/shared/ai/addressForm.js';
 import { SUMMARY_TURN_LINE, summaryChecked } from '../src/shared/ai/summaryTurn.js';
 import { quoteMaterialsText } from '../src/shared/ai/quoteGuard.js';
 import { safeErrorShape, isQuotaRefusal } from '../src/shared/ai/errorShape.js';
@@ -102,6 +103,8 @@ export const STREAM_BROKEN_NOTE = '\n\n— Ответ оборвался: пос
  */
 export const STREAM_RESTART_NOTE = '\n\n— Ответ оборвался: сервер перезапускался. Попробуйте ещё раз.';
 const liveStreams = new Map<ServerResponse, () => void>();
+// Ревью 0.11.47: закрытый на SIGTERM ход в [chat-end] — server_restart, а не client_abort.
+const restartedStreams = new WeakSet<ServerResponse>();
 function trackLiveStream(res: ServerResponse, abort: () => void): void {
   liveStreams.set(res, abort);
   res.once('close', () => liveStreams.delete(res));
@@ -110,6 +113,7 @@ function trackLiveStream(res: ServerResponse, abort: () => void): void {
 export function endLiveStreams(): number {
   let n = 0;
   for (const [res, abort] of liveStreams) {
+    restartedStreams.add(res);
     if (!res.destroyed && !res.writableEnded) { res.write(STREAM_RESTART_NOTE); res.end(); n++; }
     abort();
   }
@@ -314,12 +318,13 @@ async function streamOpenRouterReasoning(
   }
 
   if (!upstream.ok || !upstream.body) {
-    clearTimeout(timeoutId);
     // W-4: тело ошибки не читается вовсе — провайдеры кладут в него эхо запроса,
     // то есть текст заметки.
     console.error('[api/chat] reasoning upstream returned error:', safeErrorShape(undefined, upstream.status));
     // Н-5: тело 4xx читается только ради слова «квота» и тут же забывается (W-4: не в журнал).
+    // Дейлик 09.12-2 (Н-3): под тем же сроком 120 с — заголовки без тела не держат запрос.
     const responseBody = upstream.status >= 400 && upstream.status < 500 ? await upstream.text().catch(() => '') : '';
+    clearTimeout(timeoutId);
     await settlement.settle('failed');
     endEarly();
     sendError(res, 502, upstreamFailureCode({ statusCode: upstream.status, responseBody }), 'AI provider returned an error.');
@@ -480,6 +485,7 @@ async function streamOpenRouterReasoning(
   // штатный конец выглядел бы как уход клиента.
   endChat({
     clientClosed,
+    serverRestart: restartedStreams.has(res),
     providerError: streamFailed,
     timedOut,
     providerFinish,
@@ -639,8 +645,10 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
     );
     // К39-1: у ТА — названа ли часть (держится ли язык голосов по ходу разговора).
     const ta = personaId === 'ta' ? { ta_part: taPartNamed(answer) } : null;
-    if (!summaryShown && !ta) return audit;
-    return { ...(audit ?? {}), ...(ta ?? {}), ...(summaryShown ? { summary: summaryChecked(answer) ? 'ok' as const : 'miss' as const } : {}) };
+    // Разбор 09.12: ответ на другой форме обращения, чем решено кодом. Только число.
+    const addr = audit && personaId !== 'editor' && basePromptParams.addressForm ? { address_mismatch: countAddressMismatch(answer, basePromptParams.addressForm) } : null;
+    if (!summaryShown && !ta && !addr) return audit;
+    return { ...(audit ?? {}), ...(ta ?? {}), ...(addr ?? {}), ...(summaryShown ? { summary: summaryChecked(answer) ? 'ok' as const : 'miss' as const } : {}) };
   };
   const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? '';
   const replyLang: ReplyLanguage = !isInternalCall && needsEnglishNudge(questionPart(lastUserText)) ? 'en' : 'ru';
@@ -740,6 +748,7 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
   // поэтому вызывать его можно в каждой точке выхода.
   const endSignals = (): ChatEndSignals => ({
     clientClosed,
+    serverRestart: restartedStreams.has(res),
     providerError: streamErrorOccurred !== null,
     timedOut,
     providerFinish,

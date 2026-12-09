@@ -1,6 +1,5 @@
 import { Session } from '../../types';
-import { loadSessionContent } from './UnifiedSessionLoader';
-import { LocalVersionService } from './LocalVersionService';
+import { loadSessionContent, readLocalContent } from './UnifiedSessionLoader';
 import { reportError } from '../../shared/errors/reportError';
 
 export type SessionWithContentFlags = Session & {
@@ -66,11 +65,10 @@ export async function getSessionContent(
   // Unfetched local note: fetch from local versions
   if (session._isLocal) {
     try {
-      const content = await LocalVersionService.getLatestContent(session.id, userId);
-      if (content === null && (session.wordCount || 0) > 0) {
-        return { ok: false, reason: 'error' };
-      }
-      return { ok: true, content: content || '' };
+      // Проверка `content === null` здесь была мёртвой: getLatestContent отдаёт ''.
+      const content = await readLocalContent(session.id, userId, session.wordCount);
+      if (content === null) return { ok: false, reason: 'error' };
+      return { ok: true, content };
     } catch (e) {
       reportError(e, { action: 'getSessionContent_local', id: session.id });
       return { ok: false, reason: 'error' };

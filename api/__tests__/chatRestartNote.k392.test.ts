@@ -97,7 +97,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+let ends: string[] = [];
 async function cutMidAnswer(extra: Record<string, unknown>): Promise<FakeRes> {
+  ends = [];
+  vi.spyOn(console, 'info').mockImplementation((...a: unknown[]) => { const l = a.map(String).join(' '); if (l.includes('[chat-end]')) ends.push(l); });
   const res = new FakeRes();
   const done = handleChat(
     new FakeReq({ personaId: 'ta', messages: [{ role: 'user', content: 'Что тут откликается?' }], ...extra }) as unknown as IncomingMessage,
@@ -114,11 +117,19 @@ describe('К39-2: остановка сервера посреди ответа'
     const res = await cutMidAnswer({});
     expect(res.ended).toBe(true);
     expect(res.body.endsWith(STREAM_RESTART_NOTE)).toBe(true);
+    // Ревью 0.11.47: в журнале — перезапуск, не уход клиента. Мутация: не класть res в
+    // restartedStreams (или не передавать serverRestart в ветке) — красный.
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toContain('"finish":"server_restart"');
   });
 
   it('ветка рассуждений: ответ закрыт строкой обрыва', async () => {
     const res = await cutMidAnswer({ reasoning: true });
     expect(res.ended).toBe(true);
     expect(res.body.endsWith(STREAM_RESTART_NOTE)).toBe(true);
+    // Ревью 0.11.47: в журнале — перезапуск, не уход клиента. Мутация: не класть res в
+    // restartedStreams (или не передавать serverRestart в ветке) — красный.
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toContain('"finish":"server_restart"');
   });
 });

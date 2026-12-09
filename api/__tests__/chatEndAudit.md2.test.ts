@@ -229,3 +229,25 @@ describe('К39-1: ta_part в [chat-end]', () => {
     expect(endLine()).not.toHaveProperty('ta_part');
   });
 });
+
+// Разбор 09.12: ответ сбился на «вы», хотя форма решена «ты». Мутация: не добавлять
+// address_mismatch — красный.
+describe('address_mismatch в [chat-end]', () => {
+  it('человек на «ты», ответ на «вы» — счёт; цитата и редактор не считаются', async () => {
+    sseContent = 'Что вы чувствуете, когда ваш день начинается так? Ты писал «вы всё решили» [#local_v102].';
+    mockStreamText(sseContent);
+    await handleChat(
+      new FakeReq({ personaId: 'coach', messages: [{ role: 'user', content: 'Скажи, что ты думаешь?' }], documentContent: ATTACHED_DOC }) as unknown as IncomingMessage,
+      new FakeRes() as unknown as ServerResponse,
+    );
+    expect(endLine()).toMatchObject({ address_mismatch: 2 });
+    infos = [];
+    sseContent = 'Что ты чувствуешь? [#local_v102]';
+    mockStreamText(sseContent);
+    await handleChat(
+      new FakeReq({ personaId: 'coach', messages: [{ role: 'user', content: 'Скажи, что ты думаешь?' }], documentContent: ATTACHED_DOC }) as unknown as IncomingMessage,
+      new FakeRes() as unknown as ServerResponse,
+    );
+    expect(endLine()).toMatchObject({ address_mismatch: 0 });
+  });
+});

@@ -24,6 +24,41 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.48',
+    date: '2026-12-09',
+    announce: false,
+    items: [
+      fix(
+        'ИИ не добавляет «по смыслу» к твоим словам, приведённым в другом падеже, и к своим собственным словам из прошлого ответа.',
+        'The AI no longer adds “in other words” to your own words quoted in a different grammatical form, or to its own words from an earlier reply.',
+      ),
+      fix(
+        'Формулировка, которую ИИ предлагает в кавычках, остаётся в кавычках, а выдуманная цитата из записи, поданная через «например», больше не доходит до ответа.',
+        'A wording the AI suggests in quotation marks keeps its quotation marks, and a made-up quote from an entry introduced with “for example” no longer reaches the answer.',
+      ),
+      fix(
+        'Отрывки записей, которые ИИ находит по смыслу, идут без повтора на стыке частей.',
+        'Entry excerpts the AI finds by meaning no longer repeat text where two parts join.',
+      ),
+      fix(
+        'Строка о сне и усталости ставится только по самой записи, а не по записям других дней.',
+        'The line about sleep and tiredness now depends only on the entry itself, not on entries from other days.',
+      ),
+      fix(
+        'Кнопка «Go through my day» в английском интерфейсе смотрит записи за сегодня.',
+        'The “Go through my day” button in the English interface now looks at today’s entries.',
+      ),
+      fix(
+        'Рассказ о прошлом («раньше разговоры давались легче») больше не запускает поиск по записям.',
+        'Talking about your past (“conversations used to be easier”) no longer starts a search through your entries.',
+      ),
+      fix(
+        'Если ИИ отказал из-за слишком длинного запроса, это больше не называется отказом по оплате.',
+        'When the AI refuses a request for being too long, this is no longer reported as a billing refusal.',
+      ),
+    ],
+  },
+  {
     version: '0.11.47',
     date: '2026-12-09',
     items: [

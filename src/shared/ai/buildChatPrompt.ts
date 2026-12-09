@@ -319,7 +319,9 @@ export function buildChatSystemPrompt(params: ChatPromptParams): string {
   const directHypothesis = Boolean(documentContent?.includes(HYPOTHESIS_DIRECT_MARK));
   if (documentContent && (!strictNote || directHypothesis) && crisis !== true && HYPOTHESIS_PERSONAS.includes(personaId) && documentContent.includes(HYPOTHESIS_TURN_MARK)) {
     base += `\n\n---\n${hypothesisRuleFor(directHypothesis ? HYPOTHESIS_RULE_DIRECT : HYPOTHESIS_RULE, personaId)}`;
-    if (directHypothesis && hasDayBodyState(documentContent)) base += `\n${HYPOTHESIS_BODY_LINE}`;
+    // Дейлик 09.12-3 (Н-4): после метки хода — опоры других дней; «тело и день» — только по
+    // тексту до неё, иначе «не выспалась» из мартовской опоры красило бодрый день.
+    if (directHypothesis && hasDayBodyState(documentContent.split(HYPOTHESIS_TURN_MARK)[0]!)) base += `\n${HYPOTHESIS_BODY_LINE}`;
   } else if (documentContent && strictNote && crisis !== true && HYPOTHESIS_PERSONAS.includes(personaId) && documentContent.includes(HYPOTHESIS_LIGHT_MARK)) {
     // К29-2: просьба прямая, опор из других дней нет — версии по самой записи, не отказ.
     base += `\n\n---\n${hypothesisRuleFor(HYPOTHESIS_RULE_LIGHT, personaId)}`;

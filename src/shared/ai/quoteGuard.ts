@@ -312,6 +312,26 @@ function bestInOrder(q: string[], hay: string[], span: number): number {
 // просто снимаются.
 const FUNCTION_WORD_BEFORE_RE = /(?:^|[^а-яё])(?:и|а|но|или|не|ни|с|со|в|во|на|о|об|про|к|ко|от|до|из|за|по|у|для|без|между|чем|как)\s*$/i;
 
+// Класс 37.1 (разбор 09.12, повтор 29.3 / 31.5): «ты пишешь про «тихую тревогу»» при
+// «тихая тревога» в записи — слова человека в другом падеже, а страж ставил «, по смыслу:
+// тихую тревогу» посреди фразы. Короткая цитата (до трёх слов) считается дословной, если
+// её слова идут в материалах подряд с той же основой (окончание — до двух букв).
+// ponytail: основа = слово без двух последних букв; чередования («сон/сна») не ловит.
+const SHORT_INFLECTED_MAX = 3;
+function stemOf(w: string): string {
+  return w.length >= 5 ? w.slice(0, w.length - 2) : w;
+}
+function inflectedIn(qWords: readonly string[], phrases: readonly Phrase[]): boolean {
+  const stems = qWords.map(stemOf);
+  return phrases.some(p => p.words.some((_, i) => stems.every((st, k) => {
+    const w = p.words[i + k];
+    return w !== undefined && (st.length === w.length ? w === st : w.startsWith(st) && w.length - st.length <= 3);
+  })));
+}
+// Класс 37.1: модель цитирует себя («я спросил: «…»», «как я предлагал, «…»») — это не
+// слова человека, «по смыслу» здесь ломает фразу. Кавычки остаются.
+const SELF_SPEECH_RE = /(?:^|[^а-яё])я\s+(?:[а-яё]+\s+){0,2}(?:сказал|спросил|предложил|предлагал|писал|написал|говорил|назвал|спрашивал|ответил)[а-яё]*[^.!?«»“”"\n]{0,20}$/;
+
 export function unquoteAbsent(
   text: string,
   materials: string | null | undefined,
@@ -344,6 +364,10 @@ export function unquoteAbsent(
     if (miss > 0 && cached(mm, `~${nq}`, () => bestInPhrases(qWords, mm.phrases, n + miss)) >= n - miss
       && !cached(mm, `^${nq}`, () => Number(personShifted(qWords, mm.phrases, n - miss)))
       && !cached(mm, `p${nq}`, () => Number(pronounSwapped(qWords, mm.phrases, n - miss)))) continue;
+    if (n <= SHORT_INFLECTED_MAX && cached(mm, `s${nq}`, () => Number(inflectedIn(qWords, mm.phrases)))) continue;
+    if (SELF_SPEECH_RE.test(window)) continue;
+    // Дейлик 09.12-3 (Н-2): предложенная формулировка (К36-1) — не чужие слова; кавычки остаются.
+    if (proposedQuote(text, { at, text: m[0], inner })) continue;
     let before = text.slice(last, at);
     let body = inner;
     const after = text.slice(at + m[0].length, at + m[0].length + 40).toLowerCase();
@@ -355,7 +379,11 @@ export function unquoteAbsent(
     // толкование модели от первого лица теряет кавычки без пометки — иначе оно
     // читается пересказом слов человека.
     const personal = opts?.markPersonal !== false && PERSONAL_RE.test(inner.toLowerCase())
-      && cached(mm, `p${nq}`, () => bestInPhrases(qWords, mm.phrases, Math.ceil(n * 1.5) + 2)) * 5 > n * 3;
+      && cached(mm, `b${nq}`, () => bestInPhrases(qWords, mm.phrases, Math.ceil(n * 1.5) + 2)) * 5 > n * 3
+      // Класс 37.1: слова человека, переведённые на «ты» («мой страх» → «твой страх»), — без
+      // «по смыслу» («Похоже, по смыслу: твой страх…» ломало фразу). Раньше это держал общий
+      // с проверкой выше ключ кэша `p…` — случайно и только при порядке вызовов.
+      && !cached(mm, `p${nq}`, () => Number(pronounSwapped(qWords, mm.phrases, n - miss)));
     // К29-3: толкование модели после «от», «не», «и»: рядом назван внутренний голос, слова не
     // поданы как слова человека и их не пересказывают. У Редактора и в ходе по записям
     // (markPersonal: false) правило не действует: там кавычки — строка автора.
@@ -421,7 +449,11 @@ export function dropFabricatedSentences(text: string, materials: string | null |
 
 // К36-1: подводка предложенной формулировки — в той же фразе перед кавычкой (подводка
 // может стоять строкой выше: «Запрос на первую встречу:\n«…»»).
-const PROPOSED_RE = /(?:^|[^а-яё])(?:запрос[а-яё]*|формулировк[а-яё]*|сформулир[а-яё]*|формулир[а-яё]*|например|можно сказать|скажем|предлагаю|вариант[а-яё]*)(?![а-яё])/;
+// Дейлик 09.12-3 (Н-1): «например», «скажем», «вариант» подают и выдумку о записи
+// («Например, 20 ноября: «…»») — в словаре только глаголы и слова самой формулировки.
+const PROPOSED_RE = /(?:^|[^а-яё])(?:запрос[а-яё]*|формулировк[а-яё]*|сформулир[а-яё]*|формулир[а-яё]*|можно сказать|предлагаю)(?![а-яё])/;
+// Дата или ссылка в той же фразе — речь о записи, не о предложении.
+const DATED_RE = /\d|\[#|(?:^|[^а-яё])(?:январ|феврал|март|апрел|ма[яе]|июн|июл|август|сентябр|октябр|ноябр|декабр|вчера|сегодня)/;
 
 const RECORD_RE = /(?:^|[^а-яё])(?:запис[а-яё]*|заметк[а-яё]*|дневник[а-яё]*)(?![а-яё])/;
 
@@ -432,7 +464,7 @@ function proposedQuote(text: string, q: QuoteSpan): boolean {
   const lead = head.slice(Math.max(head.search(/[^.!?]*$/), 0)).toLowerCase();
   const end = q.at + q.text.length;
   const after = text.slice(end, end + 40).toLowerCase();
-  return PROPOSED_RE.test(lead) && !RECORD_RE.test(lead) && !/^\s*\[#/.test(after)
+  return PROPOSED_RE.test(lead) && !RECORD_RE.test(lead) && !DATED_RE.test(lead) && !/^\s*\[#/.test(after)
     && !SPEECH_ANY_RE.test(text.slice(Math.max(0, q.at - 40), q.at).toLowerCase())
     && !SPEECH_AFTER_RE.test(after);
 }

@@ -294,7 +294,7 @@ describe('W-4: места печати сбоя провайдера', () => {
     // булевых и два числа. К21-4 добавляет пятое число — пересказ без ссылок,
     // AG-1/AG-2 (0.11.12) — ещё два числа: опора предложений и даты не по шапке.
     expect(Object.keys(parsed).sort()).toEqual([
-      'attached_claim_weak', 'date_off_header', 'either_or_end', 'empty_claim_with_results', 'finish', 'foreign_ids', 'ms', 'note_text_denied', 'notes_claim_no_ref', 'out_tokens', 'question_run', 'quote_misspelled', 'quote_unquoted', 'related_no_ref', 'weak_ref',
+      'address_mismatch', 'attached_claim_weak', 'date_off_header', 'either_or_end', 'empty_claim_with_results', 'finish', 'foreign_ids', 'ms', 'note_text_denied', 'notes_claim_no_ref', 'out_tokens', 'question_run', 'quote_misspelled', 'quote_unquoted', 'related_no_ref', 'weak_ref',
     ]);
     expect(typeof parsed.weak_ref).toBe('number');
     expect(typeof parsed.date_off_header).toBe('number');
@@ -305,6 +305,8 @@ describe('W-4: места печати сбоя провайдера', () => {
     expect(typeof parsed.attached_claim_weak).toBe('number');
     // К26-4 (0.11.18): фон других дней назван без ссылки — число.
     expect(typeof parsed.related_no_ref).toBe('number');
+    // 0.11.48: ответ не на той форме обращения — число.
+    expect(typeof parsed.address_mismatch).toBe('number');
     expect(parsed.finish).toBe('stop');
     expect(parsed.note_text_denied).toBe(false);
     expect(parsed.empty_claim_with_results).toBe(false);
