@@ -6,7 +6,7 @@ vi.mock('../../../utils/retrieval/docSnapshot', () => ({ loadAnalysedIds: async 
 vi.mock('../../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
 import { buildAnchorBlock, buildHypothesisBlock, hypothesisAskOf, type HypothesisNote } from '../hypothesisTurn';
-import { HYPOTHESIS_DIRECT_MARK, HYPOTHESIS_RULE, HYPOTHESIS_RULE_DIRECT, HYPOTHESIS_TURN_MARK } from '../../../../../shared/ai/hypothesisRule';
+import { HYPOTHESIS_DIRECT_MARK, HYPOTHESIS_RULE, HYPOTHESIS_RULE_DIRECT, HYPOTHESIS_TURN_MARK, hypothesisRuleFor } from '../../../../../shared/ai/hypothesisRule';
 import { assembleChatPromptParams, buildChatSystemPrompt } from '../../../../../shared/ai/buildChatPrompt';
 
 describe('К26-1: прямая просьба о гипотезах', () => {
@@ -98,7 +98,7 @@ describe('27.4: «тело и день» — только когда в запи
 
   it('о сне и усталости ни слова — строки нет', () => {
     const p = build('Думаю о деньгах и о том, на что их тратить.');
-    expect(p).toContain(HYPOTHESIS_RULE_DIRECT);
+    expect(p).toContain(hypothesisRuleFor(HYPOTHESIS_RULE_DIRECT, 'ta'));
     expect(p).not.toContain('ТЕЛО И ДЕНЬ');
   });
   it.each(['Ночью почти не спал, с утра разбитый.', 'Третий день болею, температура.', 'Сильно устал за неделю.'])('есть «%s» — строка есть', (note) => {

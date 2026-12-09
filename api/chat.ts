@@ -8,6 +8,7 @@ import { buildChatSystemPrompt, sanitizeAiInputShared, assembleChatPromptParams,
 import { resolveAiChatModel, resolveChatModel } from '../src/shared/ai/requestConfig.js';
 import { logChatShape, chatEndRecorder, answerHitLimit, type ChatEndSignals } from '../src/shared/ai/chatShape.js';
 import { auditAnswer, type TurnAudit } from '../src/shared/ai/answerAudit.js';
+import { taPartNamed } from '../src/shared/ai/taRule.js';
 import { SUMMARY_TURN_LINE, summaryChecked } from '../src/shared/ai/summaryTurn.js';
 import { quoteMaterialsText } from '../src/shared/ai/quoteGuard.js';
 import { safeErrorShape, isQuotaRefusal } from '../src/shared/ai/errorShape.js';
@@ -611,8 +612,10 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
       answer, parsed.data.documentContent, quoteMaterials, messages.filter(m => m.role === 'assistant').map(m => m.content),
       parsed.data.authorGender,
     );
-    if (!summaryShown) return audit;
-    return { ...(audit ?? {}), summary: summaryChecked(answer) ? 'ok' : 'miss' };
+    // К39-1: у ТА — названа ли часть (держится ли язык голосов по ходу разговора).
+    const ta = personaId === 'ta' ? { ta_part: taPartNamed(answer) } : null;
+    if (!summaryShown && !ta) return audit;
+    return { ...(audit ?? {}), ...(ta ?? {}), ...(summaryShown ? { summary: summaryChecked(answer) ? 'ok' as const : 'miss' as const } : {}) };
   };
   const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? '';
   const replyLang: ReplyLanguage = !isInternalCall && needsEnglishNudge(questionPart(lastUserText)) ? 'en' : 'ru';

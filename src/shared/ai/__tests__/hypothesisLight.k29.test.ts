@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { assembleChatPromptParams, buildChatSystemPrompt, chatInputSchema } from '../buildChatPrompt';
 import { chatShape, HYPO_WHY } from '../chatShape';
-import { HYPOTHESIS_BODY_LINE, HYPOTHESIS_DIRECT_MARK, HYPOTHESIS_LIGHT_MARK, HYPOTHESIS_RULE_DIRECT, HYPOTHESIS_RULE_LIGHT, HYPOTHESIS_TURN_MARK } from '../hypothesisRule';
+import { HYPOTHESIS_BODY_LINE, HYPOTHESIS_DIRECT_MARK, HYPOTHESIS_LIGHT_MARK, HYPOTHESIS_RULE_DIRECT, HYPOTHESIS_RULE_LIGHT, HYPOTHESIS_TURN_MARK, hypothesisRuleFor } from '../hypothesisRule';
 
 const NOTE = '[#n1 · 20261125]\n[Прикреплена заметка: "Утро"]\nОпять отложил разговор.';
 const build = (doc: string, over: object = {}) => buildChatSystemPrompt({
@@ -17,8 +17,8 @@ const LIGHT = `${NOTE}\n\n${HYPOTHESIS_LIGHT_MARK}`;
 describe('К29-2: облегчённое правило', () => {
   it('строгий ход с меткой — правило есть, вне ограды данных', () => {
     const p = build(LIGHT);
-    expect(p).toContain(HYPOTHESIS_RULE_LIGHT);
-    expect(p.indexOf(HYPOTHESIS_RULE_LIGHT)).toBeGreaterThan(p.lastIndexOf(HYPOTHESIS_LIGHT_MARK));
+    expect(p).toContain(hypothesisRuleFor(HYPOTHESIS_RULE_LIGHT, 'ta'));
+    expect(p.indexOf(hypothesisRuleFor(HYPOTHESIS_RULE_LIGHT, 'ta'))).toBeGreaterThan(p.lastIndexOf(HYPOTHESIS_LIGHT_MARK));
   });
 
   it.each([
@@ -33,8 +33,8 @@ describe('К29-2: облегчённое правило', () => {
 
   it('есть опоры — правило нескольких версий, а не облегчённое', () => {
     const p = build(`${NOTE}\n\n${HYPOTHESIS_TURN_MARK}\n${HYPOTHESIS_DIRECT_MARK}\n\n${HYPOTHESIS_LIGHT_MARK}`);
-    expect(p).toContain(HYPOTHESIS_RULE_DIRECT);
-    expect(p).not.toContain(HYPOTHESIS_RULE_LIGHT);
+    expect(p).toContain(hypothesisRuleFor(HYPOTHESIS_RULE_DIRECT, 'ta'));
+    expect(p).not.toContain(hypothesisRuleFor(HYPOTHESIS_RULE_LIGHT, 'ta'));
   });
 
   it('строка о теле — только когда в записи есть сон или усталость', () => {

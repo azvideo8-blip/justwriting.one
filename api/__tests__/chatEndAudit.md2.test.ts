@@ -213,3 +213,19 @@ describe('К35-1: gender_mismatch в [chat-end]', () => {
     expect(endLine()).toMatchObject({ gender_mismatch: 1 });
   });
 });
+
+// К39-1, шаг 1: у ТА в [chat-end] — названа ли часть. Мутация: не добавлять ta_part — красный.
+describe('К39-1: ta_part в [chat-end]', () => {
+  it('ТА: часть названа — 1; у другого собеседника поля нет', async () => {
+    sseContent = 'Похоже, здесь звучит Родитель [#local_v102].';
+    mockStreamText(sseContent);
+    await handleChat(
+      new FakeReq({ personaId: 'ta', messages: [{ role: 'user', content: 'Что с этим делать?' }], documentContent: ATTACHED_DOC }) as unknown as IncomingMessage,
+      new FakeRes() as unknown as ServerResponse,
+    );
+    expect(endLine()).toMatchObject({ ta_part: 1 });
+    infos = [];
+    await send({ documentContent: ATTACHED_DOC });
+    expect(endLine()).not.toHaveProperty('ta_part');
+  });
+});
