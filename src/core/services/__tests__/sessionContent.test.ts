@@ -80,13 +80,15 @@ describe('SYNC-D4: getSessionContent safe access', () => {
     const session: SessionWithContentFlags = {
       id: 's_cloud',
       content: '',
+      wordCount: 7,
       _isLocal: false,
       _contentNotLoaded: true,
     } as any;
 
     const res = await getSessionContent(session, userId);
     expect(res).toEqual({ ok: true, content: 'Cloud text fetched' });
-    expect(loadSessionContent).toHaveBeenCalledWith(userId, 's_cloud');
+    // Дейлик 09.12 Н-1: число слов идёт в загрузку — «слова есть, версий нет» = не прочитано.
+    expect(loadSessionContent).toHaveBeenCalledWith(userId, 's_cloud', 7);
   });
 
   it('returns refused when cloud fetch results in locked state', async () => {
