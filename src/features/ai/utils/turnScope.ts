@@ -47,7 +47,19 @@ const OTHER_NOTES = new RegExp(
 // Только множественное число: единичная запись с определителем — это
 // приложенная заметка.
 const RELATION_VERB_AT_ARCHIVE = /свяж[а-яё]*(?:\s+\S+){0,3}\s+(?:замет(?:ок|ках|кам|ками)|запис(?:ей|ях|ям|ями))/i;
-const RELATION_MARKERS = /связ(?:[аиоьы]|ях|ям|ями)|сравн|раньше|как обычно|повторя|паттерн|на эту тему|из других|похож(?:ее|ей|ие|ых|им|ая|ую|его|ему|ем|ею)/i;
+const RELATION_MARKERS = /связ(?:и|ей|ях|ям|ями)(?![а-яё])|сравн|как обычно|паттерн|на эту тему|из других|похож(?:ее|ей|ие|ых|им|ая|ую|его|ему|ем|ею)/i;
+// К38-1 (случаи #38 и #27): «раньше», «повторя…», «связ…» — и о своём прошлом и внутреннем
+// («раньше я гордился этим», «трудно связываться с этим чувством»): такой ход уходил в поиск
+// без просьбы, и три хода подряд повторяли одни и те же прошлые записи. Признак связи —
+// только в вопросе («было ли так раньше?») или рядом со словами о записях, днях, разговорах.
+const WEAK_RELATION = /связ[а-яё]*|раньше|повторя/i;
+const PAST_CONTEXT = /запис|заметк|заметок|дневник|(?:^|[^а-яё])дн(?:я|ей|и|ям|ях)(?![а-яё])|писал|разговор|прошл/i;
+
+function weakRelation(question: string): boolean {
+  if (!WEAK_RELATION.test(question)) return false;
+  if (PAST_CONTEXT.test(question)) return true;
+  return (question.match(/[^.!?\n]+[.!?]*/g) ?? []).some(p => WEAK_RELATION.test(p) && p.trim().endsWith('?'));
+}
 
 // Просьба поискать в записях вообще: гламотряд + «заметк|запис» рядом.
 const ASKS_NOTE_SEARCH = /(?:поищи|поиск|найди|найти|посмотри|посмотреть|погляди|глянь|вспомни|проверь|ещ[её])\s+(?:\S+\s+){0,3}?(?:заметк|заметок|запис)/i;
@@ -56,7 +68,7 @@ const POINTS_AT_THIS_NOTE = /эт(?:у|ой|а)\s+заметк/i;
 
 export function turnScope(question: string, opts?: { forceWide?: boolean | undefined }): TurnScope {
   if (opts?.forceWide) return 'wide';
-  if (RELATION_MARKERS.test(question) || ARCHIVE_MENTION.test(question) || OTHER_NOTES.test(question)
+  if (RELATION_MARKERS.test(question) || weakRelation(question) || ARCHIVE_MENTION.test(question) || OTHER_NOTES.test(question)
     || RELATION_VERB_AT_ARCHIVE.test(question)) return 'wide';
   if (ASKS_NOTE_SEARCH.test(question) && !POINTS_AT_THIS_NOTE.test(question)) return 'wide';
   return 'note';
