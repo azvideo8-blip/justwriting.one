@@ -1,13 +1,13 @@
 // SV-1 (владелец 07.12): десктоп — «Сохранить как…» в меню «⋯» строки архива.
 // Устройство задаётся на уровне файла: внутри describe Playwright его не принимает.
 import { expect, test, devices } from '@playwright/test';
-import { shot, signInMobile, zenOff } from './harness';
+import { openVaultFromBanner, shot, signInMobile, zenOff } from './harness';
 
 test.use({ ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } });
 
 test('меню «⋯» строки — «Сохранить как…» → Markdown скачивает файл', async ({ page }) => {
   await zenOff(page);
-  await signInMobile(page, 'sv1-desk');
+  const account = await signInMobile(page, 'sv1-desk');
   await page.goto('/');
   const editor = page.locator('textarea').first();
   await editor.waitFor({ state: 'visible', timeout: 30_000 });
@@ -20,6 +20,9 @@ test('меню «⋯» строки — «Сохранить как…» → Mar
   await expect(page.locator('[aria-labelledby="finish-modal-title"]')).toBeHidden({ timeout: 20_000 });
 
   await page.goto('/archive');
+  // Сейф после перехода открывается сам (ключ устройства) и перечитывает архив целиком —
+  // строки пересоздаются, и открытое к тому моменту меню «⋯» пропадает (CI 48242504722).
+  await openVaultFromBanner(page, account.password);
   await expect(page.getByText('Сохранение десктоп').first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Действия с заметкой' }).first().click();
   await page.getByRole('menu', { name: 'Действия с заметкой' }).getByRole('menuitem', { name: /Сохранить как/ }).click();
