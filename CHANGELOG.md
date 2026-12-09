@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.47 — 2026-12-09
+
+- **[RU]** Когда спрашиваешь ИИ, что ты писал раньше, он чаще находит и приводит нужное место: отрывок из длинной заметки теперь идёт связным куском, без обрывов на стыках.
+- **[EN]** When you ask the AI what you wrote before, it finds and quotes the right passage more often: an excerpt from a long note now comes as one continuous piece, without breaks at the seams.
+- **[RU]** Транзактный аналитик не сходит со своего языка, когда предлагает версии: в каждой как предположение называет, какой голос звучит — Родитель, Ребёнок или Взрослый.
+- **[EN]** The Transactional Analyst keeps its own language when it offers explanations: each one names, as a guess, which voice is speaking — Parent, Child or Adult.
+- **[RU]** Если попросить версии после того, как ИИ нашёл в архиве похожие записи, он опирается и на эти записи, а не только на сегодняшнюю.
+- **[EN]** If you ask for explanations after the AI has found similar entries in your archive, it now draws on those entries too, not only on today’s.
+- **[RU]** Подсказка «Разобрать мой сегодняшний день» смотрит записи за сегодня, а не только сводку прошлых дней.
+- **[EN]** The “Go through my day” prompt now looks at today’s entries, not only at a summary of earlier days.
+- **[RU]** Если ответ ИИ оборвался из-за обновления сервера, в конце стоит пометка об этом, и в следующем ответе ИИ знает, что оборвался он сам.
+- **[EN]** If an AI answer was cut off by a server update, it now ends with a note saying so, and in its next reply the AI knows the cut-off was its own.
+- **[RU]** ИИ больше не вырезает из ответа формулировку, которую сам предлагает в кавычках, — например, вариант фразы для письма.
+- **[EN]** The AI no longer cuts a wording it suggests in quotation marks out of its own answer — for example, a suggested line for a letter.
+- **[RU]** Вопрос-выбор в ответе ИИ не получает лишнего «или что-то другое?», если в нём уже есть вариант «оставить как есть» или это предложение помочь.
+- **[EN]** A choice question in an AI answer no longer gets an extra “or something else?” when it already offers “leave it as it is” or is an offer to help.
+- **[RU]** ИИ связывает разговор со сном и усталостью, только если в записи речь о самочувствии в этот день.
+- **[EN]** The AI brings up sleep and tiredness only when the entry talks about how you felt that day.
+- **[RU]** Слова «раньше» и «связано» в рассказе о себе больше не запускают поиск по старым записям без просьбы.
+- **[EN]** Words like “before” or “connected” in what you say about yourself no longer start a search through old entries unasked.
+- **[RU]** Открытая в архиве заметка обновляется и при полном перечитывании архива: правка тегов в ней не снимает тег, поставленный в соседней вкладке.
+- **[EN]** A note open in the archive now also refreshes when the whole archive is re-read: editing its tags no longer removes a tag added in another tab.
+
 ## 0.11.46 — 2026-12-09
 
 - **[RU]** Заметка в корзине больше не обрывает серию: если в тот день других записей нет, его закрывает заморозка, как обычный пропуск. Главный экран, профиль, архив и «лучшая серия» показывают одно число.

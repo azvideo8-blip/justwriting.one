@@ -8,6 +8,7 @@ import { buildChatSystemPrompt, sanitizeAiInputShared, assembleChatPromptParams,
 import { resolveAiChatModel, resolveChatModel } from '../src/shared/ai/requestConfig.js';
 import { logChatShape, chatEndRecorder, answerHitLimit, type ChatEndSignals } from '../src/shared/ai/chatShape.js';
 import { auditAnswer, type TurnAudit } from '../src/shared/ai/answerAudit.js';
+import { taPartNamed } from '../src/shared/ai/taRule.js';
 import { SUMMARY_TURN_LINE, summaryChecked } from '../src/shared/ai/summaryTurn.js';
 import { quoteMaterialsText } from '../src/shared/ai/quoteGuard.js';
 import { safeErrorShape, isQuotaRefusal } from '../src/shared/ai/errorShape.js';
@@ -91,6 +92,30 @@ export const CHAT_REASONING_EFFORT = 'low';
 // единственный честный способ сказать об этом — дописать строку в сам ответ.
 // Без неё человек видел обрезанный текст как законченный.
 export const STREAM_BROKEN_NOTE = '\n\n— Ответ оборвался: поставщик ИИ прервал его на середине. Попробуйте ещё раз.';
+
+/**
+ * К39-2 (журнал 09.12 07:34:45 UTC): выкатка перезапустила сервер посреди ответа —
+ * поток закрылся как штатный конец, и клиент сохранил огрызок без пометки (а модель
+ * следующим ходом приняла оборванную фразу за слова человека). На SIGTERM живые
+ * потоки получают строку обрыва и закрываются. Падение без SIGTERM (OOM, kill -9)
+ * так не закрыть — ponytail: потолок; признак конца в протоколе, если это всплывёт.
+ */
+export const STREAM_RESTART_NOTE = '\n\n— Ответ оборвался: сервер перезапускался. Попробуйте ещё раз.';
+const liveStreams = new Map<ServerResponse, () => void>();
+function trackLiveStream(res: ServerResponse, abort: () => void): void {
+  liveStreams.set(res, abort);
+  res.once('close', () => liveStreams.delete(res));
+}
+/** Сервер останавливается: дописать живым потокам пометку и закрыть их. Возвращает их число. */
+export function endLiveStreams(): number {
+  let n = 0;
+  for (const [res, abort] of liveStreams) {
+    if (!res.destroyed && !res.writableEnded) { res.write(STREAM_RESTART_NOTE); res.end(); n++; }
+    abort();
+  }
+  liveStreams.clear();
+  return n;
+}
 
 const ruOnlyFetch: typeof fetch = async (input, init) => {
   if (typeof init?.body === 'string') {
@@ -305,6 +330,7 @@ async function streamOpenRouterReasoning(
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
   });
+  trackLiveStream(res, () => controller.abort());
 
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
@@ -333,7 +359,7 @@ async function streamOpenRouterReasoning(
   // Запись в мёртвый сокет бессмысленна — не делаем её вовсе (AG-VERIFY-2).
   // Гарантия действует на VPS: res.on('close') ненадёжен на serverless-edge.
   const write = (s: string) => {
-    if (!res.destroyed) res.write(s);
+    if (!res.destroyed && !res.writableEnded) res.write(s);
   };
   let sawUpstreamChunk = false;
 
@@ -609,9 +635,12 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
   const answerAudit = (answer: string): TurnAudit | null => {
     const audit = auditAnswer(
       answer, parsed.data.documentContent, quoteMaterials, messages.filter(m => m.role === 'assistant').map(m => m.content),
+      parsed.data.authorGender,
     );
-    if (!summaryShown) return audit;
-    return { ...(audit ?? {}), summary: summaryChecked(answer) ? 'ok' : 'miss' };
+    // К39-1: у ТА — названа ли часть (держится ли язык голосов по ходу разговора).
+    const ta = personaId === 'ta' ? { ta_part: taPartNamed(answer) } : null;
+    if (!summaryShown && !ta) return audit;
+    return { ...(audit ?? {}), ...(ta ?? {}), ...(summaryShown ? { summary: summaryChecked(answer) ? 'ok' as const : 'miss' as const } : {}) };
   };
   const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? '';
   const replyLang: ReplyLanguage = !isInternalCall && needsEnglishNudge(questionPart(lastUserText)) ? 'en' : 'ru';
@@ -865,6 +894,7 @@ function waitForNextOrAbort<T>(
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
     });
+    trackLiveStream(res, () => controller.abort());
 
     if (firstResult.value && !res.destroyed) {
       answerText += firstResult.value;

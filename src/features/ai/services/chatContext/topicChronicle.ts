@@ -72,16 +72,40 @@ export const CHRONICLE_FLOOR = 0.4;
 export const FOCUS_NOTES = 6;
 export const FOCUS_NOTES_FACT = 8;
 export const CHRONICLE_MAX_LINES = 25;
-const EXCERPT_MAX = 240;
 
 /**
  * Вторая версия подачи (флаг `answer_chronicle_v2`, стенд ai-answer-chronicle-fable-2026-11).
  * Скольким лучшим заметкам, нарезанным на несколько кусков, дать второй по
  * близости кусок. Замер ×52 вопроса: 2 заметки — «факт в контексте» 79 → 86 %
  * при росте контекста на 6,5 %; 3 заметки дают те же 86 % и +9 % знаков.
- * Объект, а не константа: стенд меняет число на время замера (H_V2_TUNE).
+ * `excerptMax` — длина дословного отрывка строки ленты: 240 → 480 знаков (09.12, тот же стенд):
+ * «факт в контексте» 86 → 89 %, «заметка есть, факта нет» 8 → 4 %, знаков +18 %; 360 — 88 %.
+ * Объект, а не константа: стенд меняет числа на время замера (H_V2_TUNE).
  */
-export const CHRONICLE_V2 = { secondChunkNotes: 2 };
+export const CHRONICLE_V2 = { secondChunkNotes: 2, excerptMax: 480 };
+
+/**
+ * Куски заметки нарезаны с перекрытием (chunkText) и рвутся посреди предложения:
+ * склеенные через перевод строки, они давали повтор и обрыв («Записываю, потому что
+ * там?». Я сказала…») — отрывок кончался на фразе-заголовке, а сам ответ стоял после неё.
+ * Соседние куски сшиваются по перекрытию, несоседние идут через перевод строки.
+ */
+export function contiguousText(chunks: readonly string[], indices: readonly number[]): string {
+  const idx = [...new Set(indices)].filter(i => i >= 0 && i < chunks.length).sort((a, b) => a - b);
+  const runs: string[] = [];
+  let prev = -2;
+  for (const i of idx) {
+    const next = chunks[i] ?? '';
+    if (i === prev + 1 && runs.length > 0) {
+      const cur = runs[runs.length - 1]!;
+      let k = Math.min(cur.length, next.length);
+      while (k > 0 && !cur.endsWith(next.slice(0, k))) k--;
+      runs[runs.length - 1] = k >= 20 ? cur + next.slice(k) : `${cur} ${next}`;
+    } else runs.push(next);
+    prev = i;
+  }
+  return runs.join('\n');
+}
 
 const STOP = new Set(['когда', 'впервые', 'первый', 'менялось', 'менялись', 'менялась', 'менялся', 'записи', 'заметки', 'писала', 'писал', 'решила', 'решил', 'моего', 'моему', 'своего', 'этого', 'потом', 'тогда', 'было', 'была', 'были', 'чтобы', 'какой', 'какая', 'какие', 'сколько', 'меня', 'себе']);
 
@@ -103,8 +127,9 @@ export function pickExcerpt(chunk: string, stems: string[]): string {
     if (hits > bestHits) { bestHits = hits; best = i; }
   });
   let out = sentences[best] ?? '';
-  for (let i = best + 1; i < sentences.length && out.length + 1 + (sentences[i]?.length ?? 0) <= EXCERPT_MAX; i++) out += ` ${sentences[i]}`;
-  return out.length > EXCERPT_MAX ? `${out.slice(0, EXCERPT_MAX)}…` : out;
+  const max = CHRONICLE_V2.excerptMax;
+  for (let i = best + 1; i < sentences.length && out.length + 1 + (sentences[i]?.length ?? 0) <= max; i++) out += ` ${sentences[i]}`;
+  return out.length > max ? `${out.slice(0, max)}…` : out;
 }
 
 export interface ChronicleResult {
@@ -128,7 +153,7 @@ export function buildTopicChronicle(input: {
   forcedIds?: Set<string> | undefined;
   skipFocusIds?: Set<string> | undefined;
   withFocus: boolean;
-  /** Вторая версия подачи; без неё блок побайтно как в 0.11.10. */
+  /** Вторая версия подачи; без неё блок как в 0.11.10, кроме отрывков ленты (длина и сшивка кусков — общие). */
   v2?: boolean | undefined;
 }): ChronicleResult | null {
   const { text, mode, turnEmb, notes, corpus, forcedIds, skipFocusIds, withFocus, v2 } = input;
@@ -201,15 +226,17 @@ export function buildTopicChronicle(input: {
       const lines = timeline.map(c => {
         // У заметки, найденной по имени, лучший по вектору кусок может быть не про человека —
         // отрывок ищется по словам вопроса во всех кусках.
-        let source = forcedIds?.has(c.n.id) ? c.n.chunks.join('\n') : (c.n.chunks[c.chunk] ?? '');
+        const all = c.n.chunks.map((_, i) => i);
+        let source = forcedIds?.has(c.n.id) ? contiguousText(c.n.chunks, all)
+          : (c.n.chunks[c.chunk] ?? '');
         // v2: показанный полным куском текст в строке ленты не повторяется —
         // отрывок берётся из остальных кусков заметки.
         const shown = v2 ? shownChunks.get(c.n.id) : undefined;
         if (shown) {
-          const rest = c.n.chunks.filter((_, i) => !shown.has(i));
+          const rest = all.filter(i => !shown.has(i));
           // Заметка показана выше целиком — строка держит только место в ленте по датам.
           if (rest.length === 0) return `[#${c.n.id} · ${formatDateYYYYMMDD(c.n.at)}] «${c.n.title || 'Без названия'}»: текст выше.`;
-          source = rest.join('\n');
+          source = contiguousText(c.n.chunks, rest);
         }
         return `[#${c.n.id} · ${formatDateYYYYMMDD(c.n.at)}] «${c.n.title || 'Без названия'}»: дословно: ${pickExcerpt(source, stems)}`;
       });

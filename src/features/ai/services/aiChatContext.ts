@@ -788,7 +788,7 @@ export function useAIChatContext(personaId: string): {
             directHyp = await buildHypothesisBlock({
               text: `${attachedContent.slice(0, 1500)}\n\n${text}`.slice(0, 2000),
               turnEmb: noteEmb, db, minTime: undefined, maxTime: undefined, injectedDocumentIds, allEmbeddings: all,
-              enabled: async () => true, pick: AIService.pickAnchors, direct: true, excludeIds: attachedIds, stats: directStats,
+              enabled: async () => true, pick: AIService.pickAnchors, direct: true, excludeIds: attachedIds, firstIds: params.prevTurnDocIds, stats: directStats,
             });
           } else directStats.why = 'no_vector';
           // Просьба прямая, опор нет — не отказ, а версии по самой записи.
@@ -1293,7 +1293,7 @@ export function useAIChatContext(personaId: string): {
         ? (await attachedNoteVector(allEmbeddings ?? await AIEmbeddingService.getAll())) ?? turnEmb
         : turnEmb;
       const hypothesis = hypothesisWanted
-        ? await buildHypothesisBlock({ text, turnEmb: anchorEmb, db, minTime, maxTime, injectedDocumentIds, allEmbeddings, enabled: () => chatHypothesesEnabled(uid), pick: AIService.pickAnchors, direct: hypothesisAsk === 'direct', excludeIds: attachedIds, stats: hypoStatsOut })
+        ? await buildHypothesisBlock({ text, turnEmb: anchorEmb, db, minTime, maxTime, injectedDocumentIds, allEmbeddings, enabled: () => chatHypothesesEnabled(uid), pick: AIService.pickAnchors, direct: hypothesisAsk === 'direct', excludeIds: attachedIds, firstIds: params.prevTurnDocIds, stats: hypoStatsOut })
         : null;
       lastTurnHypothesisRef.current = hypothesis !== null;
       if (hypothesis) {

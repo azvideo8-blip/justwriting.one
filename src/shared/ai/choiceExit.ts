@@ -14,6 +14,11 @@ const CHOICE_EXIT_RE = /или\s+(?:(?:про|о|об|в|на|с|к)\s+)?(?:чт
 const OR_RE = /(^|[\s,—–-])или(?=[\s,])/gi;
 // После «или» — второй вопрос, а не вторая ветка выбора.
 const SECOND_QUESTION_RE = /^[\s,]*(?:как|что|чем|почему|зачем|где|когда|кто|какой|какая|какое|какие|сколько|куда|откуда)(?=[\s,?])/i;
+// К33-1 (случаи #33–#37): вторая ветка — уже выход: отложить, остановиться, сделать по-своему,
+// «ничего не приходит».
+const REFUSAL_BRANCH_RE = /(?:^|[^а-яё])(?:оставим|оставить|остановимся|остановиться|отложим|отложить|отложи|не сейчас|ничего|по-своему|иначе|хватит)(?![а-яё])/i;
+// К33-1: вопрос-предложение («могу предложить шаг — или…», «давай разберём… или…») — не выбор.
+const OFFER_RE = /(?:^|[^а-яё])(?:могу|можем|предложить|предложу|покажу|показать|давай|давайте)(?![а-яё])/i;
 
 export function addChoiceExit(answer: string): string {
   const m = FINAL_QUESTION_RE.exec(answer);
@@ -31,6 +36,7 @@ export function addChoiceExit(answer: string): string {
   const after = question.slice(ors[0]!.index! + ors[0]![0].length);
   // Хвост через тире («— так?», «— как тебе кажется?») и второй вопрос после «или».
   if (/[—–]|\s-\s/.test(after) || SECOND_QUESTION_RE.test(after)) return answer;
+  if (REFUSAL_BRANCH_RE.test(after) || OFFER_RE.test(question)) return answer;
   const head = answer.slice(0, m.index);
   return `${head}${question.slice(0, -1).replace(/[\s,—–-]+$/, '')} — или что-то другое?${m[2]}`;
 }

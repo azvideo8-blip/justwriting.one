@@ -400,9 +400,15 @@ export function unquoteAbsent(
 export function dropFabricatedSentences(text: string, materials: string | null | undefined): string {
   const { stripped } = unquoteAbsent(text, materials, { markPersonal: false });
   if (stripped.length === 0) return text;
+  // К36-1 (случай #36): формулировка, которую модель предлагает («запрос можно
+  // сформулировать так: «…»»), в материалах не бывает по определению — её не трогать.
+  // Остальное, как раньше: и приписанная, и поданная без глагола речи («### «Я никогда…»»).
+  const absent = new Set(stripped);
+  const fabricated = quoteSpans(text).filter(q => absent.has(q.inner) && !proposedQuote(text, q));
   // Ревью 0.11.30: куски теперь режутся и по строкам — голова цитаты из первой её строки,
   // иначе многострочная выдумка с короткой первой строкой не находилась ни в одном куске.
-  const heads = stripped.map(q => q.split('\n')[0]!.trim().slice(0, 24)).filter(h => h.length > 0);
+  const heads = fabricated.map(q => q.inner.split('\n')[0]!.trim().slice(0, 24)).filter(h => h.length > 0);
+  if (heads.length === 0) return text;
   // Дейлик 28.11 (Н-2): граница куска — и конец строки. Заголовок и жирная подводка
   // точки не имеют: выдумка в них склеивалась со следующей, дословной строкой, и
   // уходили обе.
@@ -411,6 +417,24 @@ export function dropFabricatedSentences(text: string, materials: string | null |
   // Всё ответа держалось на выдуманных цитатах — пустой ответ хуже: остаётся
   // прежняя чистка (кавычки сняты, слова на месте).
   return kept || text;
+}
+
+// К36-1: подводка предложенной формулировки — в той же фразе перед кавычкой (подводка
+// может стоять строкой выше: «Запрос на первую встречу:\n«…»»).
+const PROPOSED_RE = /(?:^|[^а-яё])(?:запрос[а-яё]*|формулировк[а-яё]*|сформулир[а-яё]*|формулир[а-яё]*|например|можно сказать|скажем|предлагаю|вариант[а-яё]*)(?![а-яё])/;
+
+const RECORD_RE = /(?:^|[^а-яё])(?:запис[а-яё]*|заметк[а-яё]*|дневник[а-яё]*)(?![а-яё])/;
+
+/** Модель предлагает формулировку, а не приводит чужие слова: подводка в той же фразе,
+ *  и у кавычки нет ни глагола речи («ты писала: «…»»), ни записи («запрос из записи: «…» [#id]»). */
+function proposedQuote(text: string, q: QuoteSpan): boolean {
+  const head = text.slice(0, q.at);
+  const lead = head.slice(Math.max(head.search(/[^.!?]*$/), 0)).toLowerCase();
+  const end = q.at + q.text.length;
+  const after = text.slice(end, end + 40).toLowerCase();
+  return PROPOSED_RE.test(lead) && !RECORD_RE.test(lead) && !/^\s*\[#/.test(after)
+    && !SPEECH_ANY_RE.test(text.slice(Math.max(0, q.at - 40), q.at).toLowerCase())
+    && !SPEECH_AFTER_RE.test(after);
 }
 
 /** Сколько кавычек правило сняло — счётчик для журнала, без правки текста. */

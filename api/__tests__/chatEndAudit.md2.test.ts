@@ -201,3 +201,31 @@ describe('MD-2: аудит в [chat-end]', () => {
     expect(Object.keys(endLine()).sort()).toEqual(['finish', 'ms', 'out_tokens']);
   });
 });
+
+// К35-1: род, решённый клиентом, доезжает до аудита на обеих ветках. Мутация: не
+// передать parsed.data.authorGender в auditAnswer — поля нет, красный.
+describe('К35-1: gender_mismatch в [chat-end]', () => {
+  it.each([false, true])('рассуждение=%s: женский род, мужская форма о «ты» — 1', async (reasoning) => {
+    sseContent = 'Ты устал за эту неделю [#local_v102].';
+    mockStreamText(sseContent);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(sse(sseContent), { status: 200 })));
+    await send({ documentContent: ATTACHED_DOC, authorGender: 'f', reasoning });
+    expect(endLine()).toMatchObject({ gender_mismatch: 1 });
+  });
+});
+
+// К39-1, шаг 1: у ТА в [chat-end] — названа ли часть. Мутация: не добавлять ta_part — красный.
+describe('К39-1: ta_part в [chat-end]', () => {
+  it('ТА: часть названа — 1; у другого собеседника поля нет', async () => {
+    sseContent = 'Похоже, здесь звучит Родитель [#local_v102].';
+    mockStreamText(sseContent);
+    await handleChat(
+      new FakeReq({ personaId: 'ta', messages: [{ role: 'user', content: 'Что с этим делать?' }], documentContent: ATTACHED_DOC }) as unknown as IncomingMessage,
+      new FakeRes() as unknown as ServerResponse,
+    );
+    expect(endLine()).toMatchObject({ ta_part: 1 });
+    infos = [];
+    await send({ documentContent: ATTACHED_DOC });
+    expect(endLine()).not.toHaveProperty('ta_part');
+  });
+});

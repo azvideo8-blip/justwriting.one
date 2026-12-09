@@ -106,13 +106,20 @@ export interface HypothesisBlock {
 /** Служебный вызов «найди опоры»: выбранные записи (номера → id) либо пустой список. */
 export type AnchorPicker = (message: string, candidates: AnchorCandidate[]) => Promise<PickedId[]>;
 
-/** Кандидаты: ближайшие к реплике; суть из разбора, у первых трёх — полный текст. */
-export function hypothesisCandidates(turnEmb: number[], notes: HypothesisNote[], gists: ReadonlyMap<string, string>): AnchorCandidate[] {
-  return notes.filter(n => n.chunks.length > 0)
-    .map(n => ({ n, score: Math.max(...n.vectors.map(v => cosineSimilarity(turnEmb, v))) }))
-    .filter(c => c.score >= HYPOTHESIS_MATERIAL.candidateFloor)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, ANCHOR_PICK_MAX_CANDIDATES)
+/**
+ * Кандидаты: ближайшие к реплике; суть из разбора, у первых трёх — полный текст.
+ * К34-2 (прод 03.12: кандидатов 36, выбрано 0): записи, которые прошлый ход уже
+ * показал человеку (`firstIds`), идут первыми и без порога близости — поиск нашёл
+ * их по теме разговора, а вектор записи их не поднимал.
+ */
+export function hypothesisCandidates(turnEmb: number[], notes: HypothesisNote[], gists: ReadonlyMap<string, string>, firstIds?: readonly string[]): AnchorCandidate[] {
+  const first = new Map((firstIds ?? []).map((id, i) => [id, i]));
+  const scored = notes.filter(n => n.chunks.length > 0)
+    .map(n => ({ n, score: Math.max(...n.vectors.map(v => cosineSimilarity(turnEmb, v))) }));
+  return [
+    ...scored.filter(c => first.has(c.n.id)).sort((a, b) => first.get(a.n.id)! - first.get(b.n.id)!),
+    ...scored.filter(c => !first.has(c.n.id) && c.score >= HYPOTHESIS_MATERIAL.candidateFloor).sort((a, b) => b.score - a.score),
+  ].slice(0, ANCHOR_PICK_MAX_CANDIDATES)
     .map((c, i) => ({
       documentId: c.n.id, date: formatDateYYYYMMDD(c.n.at), title: c.n.title,
       gist: (gists.get(c.n.id) || c.n.chunks[0]?.slice(0, 160) || '').slice(0, ANCHOR_PICK_GIST_MAX),
@@ -183,6 +190,8 @@ export async function buildHypothesisBlock(deps: {
   direct?: boolean | undefined;
   /** К26-1: приложенные заметки хода — не опоры (опоры — другие дни). */
   excludeIds?: readonly string[] | undefined;
+  /** К34-2: записи, показанные прошлым ходом, — первые кандидаты. */
+  firstIds?: readonly string[] | undefined;
   /** Флаг `chat_hypotheses`. Спрашивается, только когда ход годится; сбой чтения — false. */
   enabled: () => Promise<boolean>;
   pick: AnchorPicker;
@@ -212,7 +221,7 @@ export async function buildHypothesisBlock(deps: {
       if (!e?.chunkTexts?.length) continue;
       notes.push({ id: d.id, at: ts, title: d.title, chunks: e.chunkTexts, vectors: e.vectors });
     }
-    const candidates = hypothesisCandidates(turnEmb, notes, gists);
+    const candidates = hypothesisCandidates(turnEmb, notes, gists, deps.firstIds);
     if (deps.stats) deps.stats.cands = candidates.length;
     if (candidates.length < HYPOTHESIS_MATERIAL.minCandidates) return none('few_candidates');
     const noteById = new Map(notes.map(n => [n.id, n]));

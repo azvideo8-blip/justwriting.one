@@ -20,6 +20,7 @@
 
 import { countAbsentQuotes, countMisspelledQuotes, RELATED_DAYS_HEAD } from './quoteGuard';
 import { ANSWER_REF_RE, RESULTS_FOUND_RE, RESULTS_HEAD_RE, notesClaimWithoutRef } from './notesRefRule';
+import { countGenderMismatch, type AuthorGender } from './authorGender';
 
 const fold = (s: string): string => s.toLowerCase().replace(/ё/g, 'е');
 
@@ -97,6 +98,8 @@ export interface AnswerAudit {
    * ссылки [#id] нет ни одной — открыть эти записи из ответа нельзя. 1, иначе 0.
    */
   related_no_ref: number;
+  /** К35-1: род известен, а форм другого рода о человеке («ты …») столько. Без рода поля нет. */
+  gender_mismatch?: number;
 }
 
 /**
@@ -212,6 +215,8 @@ export function auditAnswer(
   quoteMaterials?: string | null | undefined,
   /** К23-2: прошлые ответы ассистента этого диалога, по порядку. */
   priorAssistant: readonly string[] = [],
+  /** К35-1: род, решённый для этого диалога (тот же, что в строке рода промпта). */
+  authorGender?: AuthorGender | null | undefined,
 ): AnswerAudit | null {
   const doc = documentContent ?? '';
   if (!doc.trim() || !answer.trim()) return null;
@@ -233,5 +238,6 @@ export function auditAnswer(
     either_or_end: eitherOrEnd(answer),
     attached_claim_weak: attachedClaimWeak(answer, doc),
     related_no_ref: relatedNoRef(answer, doc),
+    ...(authorGender ? { gender_mismatch: countGenderMismatch(answer, authorGender) } : {}),
   };
 }

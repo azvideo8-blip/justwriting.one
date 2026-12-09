@@ -210,3 +210,24 @@ describe('chat_hypotheses включён', () => {
     });
   });
 });
+
+// К34-2: тот же порядок во втором входе (ход гипотезы без приложенной записи).
+// Мутация: не передавать firstIds в этом входе — красный.
+describe('К34-2: найденное прошлым ходом — первые кандидаты (обычный ход)', () => {
+  beforeEach(async () => {
+    rpc.mockImplementation(async (_fn: string, args?: { flag?: string }) => ({ data: args?.flag === 'chat_hypotheses', error: null }));
+    setIndexingConsent('u1', 'granted');
+    pick.mockReset();
+    pick.mockResolvedValue(PICK_OK);
+    vi.spyOn(AIService, 'pickAnchors').mockImplementation(pick);
+  });
+  it('local_far ниже порога, но показан прошлым ходом — первый кандидат', async () => {
+    const hook = renderHook(() => useAIChatContext('coach')).result.current;
+    await hook.buildContext({
+      text: STUCK, attached: null, mood: undefined, isFirstTurn: false, prevTurnDocIds: ['local_far'],
+      messageHistory: [{ role: 'user', content: 'помоги составить план на неделю' }, { role: 'assistant', content: 'Давай.' }, { role: 'user', content: STUCK }] as never,
+    } as never);
+    const ids = (pick.mock.calls[0] as [string, { documentId: string }[]])[1].map(c => c.documentId);
+    expect(ids[0]).toBe('local_far');
+  });
+});

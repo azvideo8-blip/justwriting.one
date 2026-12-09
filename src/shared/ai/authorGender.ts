@@ -51,6 +51,35 @@ export function detectAuthorGender(text: string | null | undefined): AuthorGende
   return genderByForms(male, female);
 }
 
+const MASC_SHORT = /^(?:рад|готов|уверен|прав|должен|занят|счастлив|спокоен|свободен|согласен|благодарен|виноват|одинок|сам)$/;
+const FEM_SHORT = /^(?:рада|готова|уверена|права|должна|занята|счастлива|спокойна|свободна|согласна|благодарна|виновата|одинока|сама)$/;
+
+/**
+ * К35-1 (случай #35): род решён и строка в промпте есть, а ответ говорит о человеке
+ * формой другого рода. Только счёт для `[chat-end]`: «ты» и за ним в пределах четырёх
+ * слов глагол прошедшего времени или краткая форма другого рода. Цитаты в кавычках —
+ * чужие слова, не считаются.
+ */
+export function countGenderMismatch(answer: string, gender: AuthorGender | null | undefined): number {
+  if (!gender) return 0;
+  const tokens = answer.replace(/«[^»]*»|"[^"]*"|„[^“]*“|“[^”]*”/g, ' ').toLowerCase().replace(/ё/g, 'е')
+    .replace(/(?<=[а-я])-(?=[а-я])/g, '').replace(/[^а-я\s]+/g, ' | ').replace(/\n/g, ' | ').split(/\s+/);
+  const wrongVerb = gender === 'm' ? FEM_VERB : MASC_VERB;
+  const wrongShort = gender === 'm' ? FEM_SHORT : MASC_SHORT;
+  const rightVerb = gender === 'm' ? MASC_VERB : FEM_VERB;
+  let n = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] !== 'ты') continue;
+    for (let j = i + 1; j < Math.min(tokens.length, i + 5); j++) {
+      const word = tokens[j]!;
+      if (word === '|' || STOP_RE.test(word)) break;
+      if (wrongVerb.test(word) || wrongShort.test(word)) { n++; break; }
+      if (rightVerb.test(word)) break;
+    }
+  }
+  return n;
+}
+
 /** К29-1: строка рода — одна на ход, вне ограды данных, рядом со строкой обращения. */
 export const AUTHOR_GENDER_LINES: Record<AuthorGender | 'none', string> = {
   m: 'РОД ЧЕЛОВЕКА В ЭТОМ ДИАЛОГЕ — мужской: о человеке пиши в мужском роде, без форм со скобкой и через косую черту. Род решён заранее.',
