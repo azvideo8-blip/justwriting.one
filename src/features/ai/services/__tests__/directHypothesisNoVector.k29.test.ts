@@ -195,3 +195,39 @@ describe('К29-2: широкий ход с приложенной записью
     expect(ctx.searchContext ?? '').not.toContain(HYPOTHESIS_DIRECT_MARK);
   });
 });
+
+// К34-2 (прод 03.12: кандидатов 36, выбрано 0): записи, которые прошлый ход показал
+// человеку, — первые кандидаты подбора опор, даже ниже порога близости; скрытая — нет.
+// Мутации: не передавать firstIds в строгом входе — красный; firstIds в конец списка — красный.
+describe('К34-2: найденное прошлым ходом — первые кандидаты (строгий ход)', () => {
+  const run = (prevTurnDocIds: string[]) => {
+    const { result } = renderHook(() => useAIChatContext('ta'));
+    return result.current.buildContext({
+      text: 'какие тут гипотезы?', attached: { blocks: [{ documentId: OWN, title: 'Утро', content: NOTE }] },
+      mood: undefined, messageHistory: [], isFirstTurn: false, scope: 'note', prevTurnDocIds,
+    } as never);
+  };
+  beforeEach(async () => {
+    const db = await getLocalDb();
+    await db.put('documents', doc('far', 20) as never);
+    await db.put('aiEmbeddings', vec('far', [0.02, -1, 0], 9) as never);
+    await db.put('aiSummaries', { documentId: 'far', summary: 'суть far', processedAt: 1 } as never);
+  });
+
+  it('далёкая по вектору, но показанная прошлым ходом — первая', async () => {
+    await run(['far']);
+    expect(pick.mock.calls[0]![1][0]!.documentId).toBe('far');
+  });
+
+  it('без прошлого хода далёкая в кандидаты не идёт', async () => {
+    await run([]);
+    expect(pick.mock.calls[0]![1].map(c => c.documentId)).not.toContain('far');
+  });
+
+  it('скрытая от ИИ — не кандидат, даже если показана прошлым ходом', async () => {
+    const db = await getLocalDb();
+    await db.put('documents', doc('far', 20, { excludedFromAI: true }) as never);
+    await run(['far']);
+    expect(pick.mock.calls[0]![1].map(c => c.documentId)).not.toContain('far');
+  });
+});
