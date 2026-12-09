@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.46 — 2026-12-09
+
+- **[RU]** Заметка в корзине больше не обрывает серию: если в тот день других записей нет, его закрывает заморозка, как обычный пропуск. Главный экран, профиль, архив и «лучшая серия» показывают одно число.
+- **[EN]** A note in the trash no longer breaks your streak: if there are no other entries that day, a streak freeze covers it like any missed day. The main screen, profile, archive and best streak show the same number.
+- **[RU]** «Скачать всё» (ZIP и JSON) не сохраняет пустой файл, если текст заметки из облака ещё не загрузился: такая заметка пропускается, а в просмотре можно нажать «Повторить».
+- **[EN]** “Download all” (ZIP and JSON) no longer saves an empty file when a note’s text has not arrived from the cloud yet: the note is skipped, and the preview offers “Retry”.
+- **[RU]** Открытая в архиве заметка обновляется вместе со списком — при возврате во вкладку и когда приходят правки с другого устройства; правка тегов в ней больше не снимает тег, поставленный в другом месте.
+- **[EN]** A note open in the archive now refreshes together with the list — when you return to the tab and when edits arrive from another device; editing its tags no longer removes a tag added elsewhere.
+- **[RU]** Если в соседней вкладке убрать локальную копию заметки, она не пропадает из архива, а остаётся облачной.
+- **[EN]** Removing a note’s local copy in another tab no longer makes it disappear from the archive — it stays as a cloud note.
+- **[RU]** Когда у сервиса ИИ кончился лимит, разговор с ИИ говорит об этом прямо, а не «модель не отвечает».
+- **[EN]** When the AI service has run out of its limit, the AI conversation now says so plainly instead of “the model is not responding”.
+
 ## 0.11.45 — 2026-12-08
 
 - **[RU]** В архиве на компьютере в меню «⋯» заметки появился пункт «Сохранить как…» — заметку можно сохранить в файл (TXT, Markdown, PDF, DOCX), не открывая её.
