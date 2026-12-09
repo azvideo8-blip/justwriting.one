@@ -3,7 +3,9 @@ import { getSessionContent, SessionWithContentFlags } from '../sessionContent';
 import { loadSessionContent } from '../UnifiedSessionLoader';
 import { LocalVersionService } from '../LocalVersionService';
 
-vi.mock('../UnifiedSessionLoader', () => ({
+// readLocalContent — настоящий (дейлик 09.12-2 Н-2): он и есть путь локальной заметки.
+vi.mock('../UnifiedSessionLoader', async (orig) => ({
+  ...(await orig<typeof import('../UnifiedSessionLoader')>()),
   loadSessionContent: vi.fn(),
 }));
 

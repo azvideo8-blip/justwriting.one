@@ -81,7 +81,9 @@ async function buildLocalRow(
   }
   try {
     if (withContent) {
-      content = await LocalVersionService.getLatestContent(doc.id, userId);
+      const read = await readLocalContent(doc.id, userId, doc.totalWords);
+      if (read === null) _contentError = true;
+      else content = read;
     } else {
       // «Не читали» — не «не смогли прочитать»: _contentError означает
       // потерю (AUD-5), поэтому при пропуске ставим только флаг
@@ -307,6 +309,17 @@ export async function loadAllSessions(
   return { sessions: allSessions, cloudLoadFailed, daysUnknown };
 }
 
+/**
+ * Дейлик 09.12-2 (Н-2): правило Н-1 («слова есть, версий нет — не прочитано») для
+ * локальной заметки. Пустая строка `getLatestContent` — и «очищена», и «версий нет»;
+ * `null` — второе при ненулевом числе слов. Один вход для всех локальных путей.
+ */
+export async function readLocalContent(id: string, userId: string | undefined, words: number | undefined): Promise<string | null> {
+  const content = await LocalVersionService.getLatestContent(id, userId);
+  if (content === '' && (words ?? 0) > 0 && !(await LocalVersionService.hasVersion(id, userId))) return null;
+  return content;
+}
+
 type ContentFlags = Pick<LoadedSession, 'content' | '_locked' | '_decryptionError' | '_contentError' | '_contentNotLoaded'>;
 
 /**
@@ -363,7 +376,8 @@ export async function hydrateSessionContent<T extends LoadedSession>(sessions: T
     // пропущен — а облачный путь ниже искал бы по локальному id.
     if (session._isLocal) {
       try {
-        const content = await LocalVersionService.getLatestContent(session.id, userId);
+        const content = await readLocalContent(session.id, userId, session.wordCount);
+        if (content === null) return { ...session, content: '', _contentError: true as const, _contentNotLoaded: false as const };
         return { ...session, content, _contentNotLoaded: false };
       } catch (e) {
         reportError(e, { action: 'hydrateSessionContent_local', documentId: session.id });
