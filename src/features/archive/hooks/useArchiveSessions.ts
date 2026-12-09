@@ -52,6 +52,16 @@ function mergeRows(
   return [...kept, ...rows].sort(byNewest);
 }
 
+/**
+ * Дейлик 09.12 Н-2 + аудит 0.11.46: открытое превью — та же строка, что в списке; патчится
+ * на каждом перечитывании (частичном и полном), иначе правка тегов из него пишет старый
+ * массив поверх правки соседней вкладки.
+ */
+function freshPreview(p: ArchiveSession | null, rows: readonly ArchiveSession[]): ArchiveSession | null {
+  if (!p) return p;
+  return rows.find(r => r.id === p.id) ?? p;
+}
+
 export function useArchiveSessions(user: AppUser | null, userId: string, t: (key: string) => string) {
   const [sessions, setSessions] = useState<ArchiveSession[]>([]);
   // Итог последнего чтения отдельно от списка: список правят обработчики ниже,
@@ -122,6 +132,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
         const { remainingSessions } = await pruneExpiredTrash(result.sessions as ArchiveSession[], userId);
         if (!mountedRef.current) return;
         setSessions(remainingSessions);
+        setPreviewSession(p => freshPreview(p, remainingSessions));
         setRead({ status: 'done', cloudFailed: result.cloudLoadFailed, daysUnknown: result.daysUnknown });
 
         hydrateUntitledCloud(remainingSessions);
@@ -181,9 +192,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       return;
     }
     setSessions(prev => mergeRows(prev, want, rows, found.matched));
-    // Дейлик 09.12 Н-2: открытое превью — та же строка; без патча правка тегов из него
-    // писала бы старый массив поверх правки соседней вкладки или другого устройства.
-    setPreviewSession(p => (p ? rows.find(r => r.id === p.id) ?? p : p));
+    setPreviewSession(p => freshPreview(p, rows));
     // Ревью 0.11.45: подходы строки не прочитались — дни письма неизвестны (плашка, без серии),
     // а не «день заметки» молча.
     if (found.daysUnknown) setReadState(prev => (prev.status === 'done' ? { ...prev, daysUnknown: true } : prev));
