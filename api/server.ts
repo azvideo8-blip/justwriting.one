@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { handle as dispatch } from './dispatcher';
-import { handleChat } from './chat';
+import { handleChat, endLiveStreams } from './chat';
 import { MAX_REQUEST_BODY_BYTES } from './ai/pure';
 import { rateLimited, clientIp, originOnly } from './cspLimiter';
 import { sendError } from './sendError';
@@ -233,6 +233,14 @@ if (process.env.NODE_ENV !== 'test') {
   process.on('unhandledRejection', (reason) => {
     console.error('[server] unhandledRejection', safeErrorShape(reason));
     process.exit(1);
+  });
+  // К39-2: перезапуск при выкатке — живые ответы закрываются с пометкой обрыва,
+  // а не молча (иначе клиент сохраняет огрызок как целый ответ).
+  process.on('SIGTERM', () => {
+    const n = endLiveStreams();
+    console.warn(`[server] SIGTERM: closed ${n} live chat streams`);
+    server.close();
+    setTimeout(() => process.exit(0), 300).unref();
   });
 }
 

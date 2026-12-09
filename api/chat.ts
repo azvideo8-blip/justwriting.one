@@ -93,6 +93,30 @@ export const CHAT_REASONING_EFFORT = 'low';
 // Без неё человек видел обрезанный текст как законченный.
 export const STREAM_BROKEN_NOTE = '\n\n— Ответ оборвался: поставщик ИИ прервал его на середине. Попробуйте ещё раз.';
 
+/**
+ * К39-2 (журнал 09.12 07:34:45 UTC): выкатка перезапустила сервер посреди ответа —
+ * поток закрылся как штатный конец, и клиент сохранил огрызок без пометки (а модель
+ * следующим ходом приняла оборванную фразу за слова человека). На SIGTERM живые
+ * потоки получают строку обрыва и закрываются. Падение без SIGTERM (OOM, kill -9)
+ * так не закрыть — ponytail: потолок; признак конца в протоколе, если это всплывёт.
+ */
+export const STREAM_RESTART_NOTE = '\n\n— Ответ оборвался: сервер перезапускался. Попробуйте ещё раз.';
+const liveStreams = new Map<ServerResponse, () => void>();
+function trackLiveStream(res: ServerResponse, abort: () => void): void {
+  liveStreams.set(res, abort);
+  res.once('close', () => liveStreams.delete(res));
+}
+/** Сервер останавливается: дописать живым потокам пометку и закрыть их. Возвращает их число. */
+export function endLiveStreams(): number {
+  let n = 0;
+  for (const [res, abort] of liveStreams) {
+    if (!res.destroyed && !res.writableEnded) { res.write(STREAM_RESTART_NOTE); res.end(); n++; }
+    abort();
+  }
+  liveStreams.clear();
+  return n;
+}
+
 const ruOnlyFetch: typeof fetch = async (input, init) => {
   if (typeof init?.body === 'string') {
     try {
@@ -306,6 +330,7 @@ async function streamOpenRouterReasoning(
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
   });
+  trackLiveStream(res, () => controller.abort());
 
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
@@ -334,7 +359,7 @@ async function streamOpenRouterReasoning(
   // Запись в мёртвый сокет бессмысленна — не делаем её вовсе (AG-VERIFY-2).
   // Гарантия действует на VPS: res.on('close') ненадёжен на serverless-edge.
   const write = (s: string) => {
-    if (!res.destroyed) res.write(s);
+    if (!res.destroyed && !res.writableEnded) res.write(s);
   };
   let sawUpstreamChunk = false;
 
@@ -869,6 +894,7 @@ function waitForNextOrAbort<T>(
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
     });
+    trackLiveStream(res, () => controller.abort());
 
     if (firstResult.value && !res.destroyed) {
       answerText += firstResult.value;
