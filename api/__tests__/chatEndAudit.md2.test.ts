@@ -201,3 +201,15 @@ describe('MD-2: аудит в [chat-end]', () => {
     expect(Object.keys(endLine()).sort()).toEqual(['finish', 'ms', 'out_tokens']);
   });
 });
+
+// К35-1: род, решённый клиентом, доезжает до аудита на обеих ветках. Мутация: не
+// передать parsed.data.authorGender в auditAnswer — поля нет, красный.
+describe('К35-1: gender_mismatch в [chat-end]', () => {
+  it.each([false, true])('рассуждение=%s: женский род, мужская форма о «ты» — 1', async (reasoning) => {
+    sseContent = 'Ты устал за эту неделю [#local_v102].';
+    mockStreamText(sseContent);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(sse(sseContent), { status: 200 })));
+    await send({ documentContent: ATTACHED_DOC, authorGender: 'f', reasoning });
+    expect(endLine()).toMatchObject({ gender_mismatch: 1 });
+  });
+});

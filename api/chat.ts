@@ -609,6 +609,7 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
   const answerAudit = (answer: string): TurnAudit | null => {
     const audit = auditAnswer(
       answer, parsed.data.documentContent, quoteMaterials, messages.filter(m => m.role === 'assistant').map(m => m.content),
+      parsed.data.authorGender,
     );
     if (!summaryShown) return audit;
     return { ...(audit ?? {}), summary: summaryChecked(answer) ? 'ok' : 'miss' };
