@@ -10,7 +10,7 @@ import { logChatShape, chatEndRecorder, answerHitLimit, type ChatEndSignals } fr
 import { auditAnswer, type TurnAudit } from '../src/shared/ai/answerAudit.js';
 import { SUMMARY_TURN_LINE, summaryChecked } from '../src/shared/ai/summaryTurn.js';
 import { quoteMaterialsText } from '../src/shared/ai/quoteGuard.js';
-import { safeErrorShape } from '../src/shared/ai/errorShape.js';
+import { safeErrorShape, isQuotaRefusal } from '../src/shared/ai/errorShape.js';
 import { needsEnglishNudge, questionPart } from '../src/shared/ai/languageNudge.js';
 import { validateInternalCallRestrictions, getMaxTokens, REASONING_MAX_TOKENS, estimateInputTokens, assertNoSystemPromptInjection, createCallReservation, acquireChatReservation, answerCutNote, type CallReservation, type SettleReason, type CallReservationUsage } from '../src/shared/ai/aiPolicy.js';
 import { AiError, type GlobalReservation } from '../src/shared/ai/context.js';
@@ -57,13 +57,16 @@ export const AI_PROVIDER_COUNTRY = process.env.AI_PROVIDER_COUNTRY ?? '';
 const providerRouting = AI_PROVIDER_COUNTRY ? { country: AI_PROVIDER_COUNTRY } : undefined;
 
 /**
- * Отказ поставщика до первого слова: 402 (кончились средства/лимит ключа на нашей стороне) —
- * свой код, иначе клиент показывал «модель не отвечает» (хвост Н-6, 0.11.42). AI SDK кладёт
- * статус в APICallError.statusCode, после повторов — в RetryError.lastError.
+ * Отказ поставщика до первого слова: кончились средства или лимит ключа — свой код, иначе
+ * клиент показывал «модель не отвечает» (хвост Н-6, 0.11.42; 403 — дейлик 09.12 Н-5). AI SDK
+ * кладёт статус и тело в APICallError.statusCode/responseBody, после повторов — в
+ * RetryError.lastError. Правило одно с вызываемым путём — isQuotaRefusal.
  */
 function upstreamFailureCode(err: unknown): 'UPSTREAM_QUOTA' | 'UPSTREAM_ERROR' {
-  const e = err as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null | undefined;
-  return (e?.statusCode ?? e?.lastError?.statusCode) === 402 ? 'UPSTREAM_QUOTA' : 'UPSTREAM_ERROR';
+  type Call = { statusCode?: unknown; responseBody?: unknown };
+  const e = err as (Call & { lastError?: Call }) | null | undefined;
+  const call = e?.statusCode !== undefined ? e : e?.lastError;
+  return isQuotaRefusal(call?.statusCode, call?.responseBody) ? 'UPSTREAM_QUOTA' : 'UPSTREAM_ERROR';
 }
 
 /**
@@ -247,6 +250,10 @@ async function streamOpenRouterReasoning(
   // в журнале неотличим от «провайдер сам закончил».
   let timedOut = false;
   const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 120_000);
+  // Дейлик 09.12 Н-6: отказ поставщика до ответа тоже пишет `[chat-end]` — иначе доля
+  // provider_error не видела отказов рассуждений (обычная ветка пишет с 07.12).
+  const endChat = chatEndRecorder(startedAt);
+  const endEarly = () => endChat({ clientClosed, providerError: true, timedOut, providerFinish: null, outTokens: 0, maxTokens: REASONING_MAX_TOKENS, audit: null });
   // M-1 (ревью): клиент ушёл раньше, чем повесили обработчик `close`, — поставщику
   // ничего не шлём, возврат честный. После отправки обрыв ловит `close` (лимит возвратов).
   if (res.destroyed || clientClosed) { clearTimeout(timeoutId); await settlement.settle('closed'); return; }
@@ -276,6 +283,7 @@ async function streamOpenRouterReasoning(
     if (clientClosed) return;
     console.error('[api/chat] upstream request failed:', safeErrorShape(err));
     await settlement.settle('failed');
+    endEarly();
     sendError(res, 504, 'UPSTREAM_TIMEOUT', 'AI provider did not respond in time.');
     return;
   }
@@ -285,8 +293,11 @@ async function streamOpenRouterReasoning(
     // W-4: тело ошибки не читается вовсе — провайдеры кладут в него эхо запроса,
     // то есть текст заметки.
     console.error('[api/chat] reasoning upstream returned error:', safeErrorShape(undefined, upstream.status));
+    // Н-5: тело 4xx читается только ради слова «квота» и тут же забывается (W-4: не в журнал).
+    const responseBody = upstream.status >= 400 && upstream.status < 500 ? await upstream.text().catch(() => '') : '';
     await settlement.settle('failed');
-    sendError(res, 502, upstreamFailureCode({ statusCode: upstream.status }), 'AI provider returned an error.');
+    endEarly();
+    sendError(res, 502, upstreamFailureCode({ statusCode: upstream.status, responseBody }), 'AI provider returned an error.');
     return;
   }
 
@@ -310,7 +321,6 @@ async function streamOpenRouterReasoning(
   let answerText = '';
   // DR-8: причина, по которой ход кончился. Только перечисление и размеры.
   let providerFinish: string | null = null;
-  const endChat = chatEndRecorder(startedAt);
 
   // Клиент ушёл до первого байта содержимого — слот не использован, возвращаем
   // его. AG-VERIFY-2 (находка 1, замер на проде 2026-08-23): флаг раньше
