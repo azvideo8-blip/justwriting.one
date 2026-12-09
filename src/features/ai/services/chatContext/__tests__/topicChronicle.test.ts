@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import 'fake-indexeddb/auto';
 import {
-  chronicleModeOf, pickExcerpt, queryStems, buildTopicChronicle, buildTopicChronicleBlock,
+  chronicleModeOf, contiguousText, pickExcerpt, queryStems, buildTopicChronicle, buildTopicChronicleBlock,
   CHRONICLE_MAX_LINES, FOCUS_NOTES, CHRONICLE_V2, type ChronicleNote,
 } from '../topicChronicle';
 import { ARCHIVE_TURN_MARK } from '../../../../../shared/ai/archiveAnswerRule';
@@ -86,12 +86,28 @@ describe('pickExcerpt', () => {
   it('отрывок дословный и не длиннее предела', () => {
     const chunk = `${'Длинное предложение про переезд и всё остальное. '.repeat(20)}`;
     const out = pickExcerpt(chunk, queryStems('переезд'));
-    expect(out.length).toBeLessThanOrEqual(241);
+    expect(out.length).toBeLessThanOrEqual(CHRONICLE_V2.excerptMax + 1);
     expect(chunk.includes(out.replace(/…$/, ''))).toBe(true);
   });
 });
 
+describe('contiguousText', () => {
+  it('соседние куски сшиваются по перекрытию, несоседние — через перевод строки', () => {
+    const chunks = ['Первый кусок, и вот хвост перекрытия.', 'и вот хвост перекрытия. Второй.', 'Третий.', 'Четвёртый.'];
+    expect(contiguousText(chunks, [1, 0, 3])).toBe('Первый кусок, и вот хвост перекрытия. Второй.\nЧетвёртый.');
+  });
+});
+
 describe('buildTopicChronicle', () => {
+  it('фраза на стыке кусков приходит в ленту целиком, без повтора перекрытия (стенд Q40)', () => {
+    const named: ChronicleNote = {
+      id: 'named', at: day('2026-01-02'), title: 'У сетки', vectors: [vec(0.1), vec(0.1)],
+      chunks: ['Утро. Тимур сказал: «Обещаю себе три вещи: бегать, ', 'Обещаю себе три вещи: бегать, спать до полуночи, звонить маме.» Конец.'],
+    };
+    const r = buildTopicChronicle({ text: 'все записи про Тимура', mode: 'all', turnEmb: TURN, notes: [named], corpus: CORPUS, withFocus: false, forcedIds: new Set(['named']) });
+    expect(r!.block).toContain('Тимур сказал: «Обещаю себе три вещи: бегать, спать до полуночи, звонить маме.»');
+  });
+
   it('лента идёт по датам, а не по близости; даты ленты отдаются стражу', () => {
     const notes = [
       note('late', '2026-09-01', 0.9, 'Снова думаю про смену работы.'),
