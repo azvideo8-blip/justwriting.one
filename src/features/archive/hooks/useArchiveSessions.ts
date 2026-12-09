@@ -97,7 +97,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       for (const item of untitledCloudNotes) {
         if (!mountedRef.current) break;
         try {
-          const flags = await loadSessionContent(user.uid, item.id);
+          const flags = await loadSessionContent(user.uid, item.id, item.wordCount);
           if (!mountedRef.current) break;
           if (flags._locked) {
             flags._contentNotLoaded = true;
@@ -219,7 +219,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     setPreviewSession(session);
     // Дейлик 19.11: прошлое чтение текста сорвалось — открытие перечитывает.
     if ((!session._contentNotLoaded && !session._contentError) || !user) return;
-    const flags = await loadSessionContent(user.uid, session.id);
+    const flags = await loadSessionContent(user.uid, session.id, session.wordCount);
     if (!mountedRef.current) return;
     setSessions(prev => prev.map(s => s.id === session.id ? { ...s, ...flags } : s));
     setPreviewSession(prev => prev && prev.id === session.id ? { ...prev, ...flags } : prev);

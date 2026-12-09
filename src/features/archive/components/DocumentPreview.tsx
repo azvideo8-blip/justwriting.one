@@ -323,7 +323,7 @@ export function DocumentPreview({
   const retryContent = useCallback(async () => {
     const uid = getCurrentUser()?.uid;
     if (!session?.id || !uid) return;
-    const flags = await loadSessionContent(uid, session.id);
+    const flags = await loadSessionContent(uid, session.id, session.wordCount);
     setSession(prev => prev && prev.id === session.id ? { ...prev, ...flags, _contentError: flags._contentError ?? false } : prev);
   }, [session]);
 

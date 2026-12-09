@@ -30,7 +30,7 @@ export function useNoteExport(session: ArchiveSession, userId: string): NoteExpo
     }
     if (target._contentNotLoaded && !target._isLocal) {
       try {
-        target = { ...target, ...(await loadSessionContent(userId, target.id)) };
+        target = { ...target, ...(await loadSessionContent(userId, target.id, target.wordCount)) };
       } catch (e) {
         reportError(e, { action: 'noteActionsSheet_loadForExport', id: target.id });
       }

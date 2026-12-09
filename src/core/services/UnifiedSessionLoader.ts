@@ -317,7 +317,7 @@ type ContentFlags = Pick<LoadedSession, 'content' | '_locked' | '_decryptionErro
  * Returns the same flags the list used to carry, so callers keep telling
  * "locked" and "unreadable" apart from "empty".
  */
-export async function loadSessionContent(userId: string, cloudDocumentId: string): Promise<ContentFlags> {
+export async function loadSessionContent(userId: string, cloudDocumentId: string, words: number | undefined): Promise<ContentFlags> {
   try {
     const latest = await VersionService.getLatestVersion(userId, cloudDocumentId);
     if (latest === 'PARSE_FAILED') {
@@ -325,7 +325,12 @@ export async function loadSessionContent(userId: string, cloudDocumentId: string
       // пустой текст без флага уходил бы в экспорт как успешный файл.
       return { content: '', _contentError: true, _contentNotLoaded: false };
     }
-    if (!latest) return { content: '', _contentNotLoaded: false };
+    // Дейлик 09.12 Н-1: строка в облаке есть, слова есть, а версий ещё нет (выгрузка с
+    // другого устройства идёт) — это «текст не прочитан», а не пустая заметка. `words`
+    // обязателен, чтобы ни один вход (превью, лист, «Скачать всё») не забыл правило.
+    if (!latest) return (words ?? 0) > 0
+      ? { content: '', _contentError: true, _contentNotLoaded: false }
+      : { content: '', _contentNotLoaded: false };
     try {
       const decrypted = await maybeDecrypt({ ...latest } as Record<string, unknown>, ['content'], []);
       const content = typeof decrypted.content === 'string' ? decrypted.content : '';
@@ -365,7 +370,7 @@ export async function hydrateSessionContent<T extends LoadedSession>(sessions: T
         return { ...session, content: '', _contentError: true as const, _contentNotLoaded: false as const };
       }
     }
-    const flags = await loadSessionContent(userId, session.id);
+    const flags = await loadSessionContent(userId, session.id, session.wordCount);
     return { ...session, ...flags };
   })));
 }

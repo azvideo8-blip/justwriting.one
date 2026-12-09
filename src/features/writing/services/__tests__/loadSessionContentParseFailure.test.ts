@@ -12,7 +12,7 @@ describe('loadSessionContent — нечитаемая версия ≠ пуст�
   it("getLatestVersion === 'PARSE_FAILED' → _contentError, а не пустой успех", async () => {
     vi.spyOn(VersionService, 'getLatestVersion').mockResolvedValue('PARSE_FAILED');
 
-    const flags = await loadSessionContent('user_1', 'cloud_1');
+    const flags = await loadSessionContent('user_1', 'cloud_1', 3);
 
     expect(flags._contentError).toBe(true);
     expect(flags._contentNotLoaded).toBe(false);
@@ -20,10 +20,10 @@ describe('loadSessionContent — нечитаемая версия ≠ пуст�
     expect(flags._locked).toBeUndefined();
   });
 
-  it('версии нет (null) → чисто пустой результат без флагов ошибки', async () => {
+  it('версии нет (null), слов 0 → чисто пустой результат без флагов ошибки', async () => {
     vi.spyOn(VersionService, 'getLatestVersion').mockResolvedValue(null);
 
-    const flags = await loadSessionContent('user_1', 'cloud_1');
+    const flags = await loadSessionContent('user_1', 'cloud_1', 0);
 
     expect(flags._contentError).toBeUndefined();
     expect(flags._decryptionError).toBeUndefined();
@@ -37,7 +37,7 @@ describe('loadSessionContent — нечитаемая версия ≠ пуст�
       duration: 0, wpm: 0, goalReached: false, savedAt: new Date(), sessionStartedAt: new Date(),
     } as never);
 
-    const flags = await loadSessionContent('user_1', 'cloud_1');
+    const flags = await loadSessionContent('user_1', 'cloud_1', 3);
     expect(flags.content).toBe('текст заметки');
     expect(flags._contentError).toBeUndefined();
   });
