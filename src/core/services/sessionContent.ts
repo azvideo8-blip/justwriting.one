@@ -84,7 +84,7 @@ export async function getSessionContent(
 
   const cloudId = session._linkedCloudId || session.id;
   try {
-    const flags = await loadSessionContent(userId, cloudId);
+    const flags = await loadSessionContent(userId, cloudId, session.wordCount);
     if (flags._locked) return { ok: false, reason: 'locked' };
     if (flags._decryptionError) return { ok: false, reason: 'decryption_error' };
     if (flags._contentError) return { ok: false, reason: 'error' };

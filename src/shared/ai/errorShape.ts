@@ -20,13 +20,29 @@ function slug(value: unknown): string | undefined {
  * просто не печатается.
  */
 export function safeErrorShape(e: unknown, status?: number | string): string {
-  const err = e as { name?: unknown; code?: unknown } | null | undefined;
+  const err = e as { name?: unknown; code?: unknown; statusCode?: unknown; lastError?: { statusCode?: unknown } } | null | undefined;
   const parts: string[] = [];
-  const statusToken = slug(status);
+  // Дейлик 09.12 Н-7: AI SDK кладёт статус в APICallError.statusCode (после повторов —
+  // RetryError.lastError) — без этого 402/403/429/500 в журнале были одним name=…
+  const statusToken = slug(status ?? err?.statusCode ?? err?.lastError?.statusCode);
   if (statusToken !== undefined) parts.push(`status=${statusToken}`);
   const name = slug(err?.name);
   if (name !== undefined) parts.push(`name=${name}`);
   const code = slug(err?.code);
   if (code !== undefined) parts.push(`code=${code}`);
   return parts.join(' ');
+}
+
+/** Слова отказа по квоте в теле 4xx поставщика (R7Q-016: само тело не печатается). */
+export const QUOTA_HINT_RE = /spending cap|quota|resource_exhausted|exceeded|too many requests/i;
+
+/**
+ * Дейлик 09.12 Н-5: тот же отказ по квоте, что вызываемый путь видит через `quotaHint`
+ * (provider.ts) → providerAiError, — для потокового чата. 402 — всегда; иной 4xx — по слову
+ * в теле (403 «лимит ключа»); 429 — частота, как в classifyProviderFailure.
+ */
+export function isQuotaRefusal(status: unknown, body: unknown): boolean {
+  if (status === 402) return true;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 429
+    && typeof body === 'string' && QUOTA_HINT_RE.test(body);
 }

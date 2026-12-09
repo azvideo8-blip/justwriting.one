@@ -8,7 +8,7 @@ import {
   resolveChatModel,
   resolveProviderRouting,
 } from '../../src/shared/ai/requestConfig.js';
-import { safeErrorShape } from '../../src/shared/ai/errorShape.js';
+import { safeErrorShape, QUOTA_HINT_RE } from '../../src/shared/ai/errorShape.js';
 
 // RouterAI is the sole AI provider: an OpenAI-compatible gateway, billed in
 // roubles and reachable from Russia (OpenRouter is not). The wire format is
@@ -50,7 +50,6 @@ async function getActiveModel(): Promise<string> {
  * Единственное служебное, что по телю различают, — отказ по квоте: он остаётся
  * словом `quota` в сообщении — его читает providerAiError (api/ai/pure.ts).
  */
-const QUOTA_HINT_RE = /spending cap|quota|resource_exhausted|exceeded|too many requests/i;
 const quotaHint = (errBody: string): string => (QUOTA_HINT_RE.test(errBody) ? ' quota' : '');
 
 export interface GenerateParams {

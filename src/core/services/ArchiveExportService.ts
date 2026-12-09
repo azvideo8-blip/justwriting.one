@@ -115,10 +115,6 @@ export function exportRefusalKey(session: ArchiveSession): 'archive_export_locke
   if (session._decryptionError) return 'archive_export_encrypted_unavailable';
   if (session._contentError) return 'archive_content_load_error';
   if (session._contentNotLoaded) return 'archive_export_not_loaded';
-  // Дейлик 08.12 Н-5: строка облачной заметки приходит раньше версий (выгрузка с другого
-  // устройства идёт) — loadSessionContent отдаёт '' без флага. Слова в облаке есть, а текста
-  // нет — это «не загружено», а не пустая заметка: пустой файл как успех не пишем.
-  if (!session._isLocal && !session.content && (session.wordCount ?? 0) > 0) return 'archive_export_not_loaded';
   return null;
 }
 

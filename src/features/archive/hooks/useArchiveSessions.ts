@@ -30,9 +30,10 @@ const byNewest = (a: ArchiveSession, b: ArchiveSession) =>
   (toDate(b.createdAt)?.getTime() ?? 0) - (toDate(a.createdAt)?.getTime() ?? 0);
 
 /**
- * Свежие строки названных заметок поверх списка. Локальная строка, которую назвали и
- * которой в базе больше нет (чтение удалось), уходит — так же поступило бы полное
- * чтение; данные не трогаются. Облачная строка (локальной копии нет) остаётся, пока
+ * Свежие строки названных заметок поверх списка. Локальная строка без облачной копии,
+ * которую назвали и которой в базе больше нет (чтение удалось), уходит — так же
+ * поступило бы полное чтение; данные не трогаются. С облачной копией сюда не доходит:
+ * refreshRows зовёт полное чтение (дейлик 09.12 Н-4). Облачная строка (локальной копии нет) остаётся, пока
  * копия не появилась: отсутствие в локальной базе не значит, что заметки нет.
  */
 function mergeRows(
@@ -97,7 +98,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
       for (const item of untitledCloudNotes) {
         if (!mountedRef.current) break;
         try {
-          const flags = await loadSessionContent(user.uid, item.id);
+          const flags = await loadSessionContent(user.uid, item.id, item.wordCount);
           if (!mountedRef.current) break;
           if (flags._locked) {
             flags._contentNotLoaded = true;
@@ -172,13 +173,23 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     for (const id of want) unreadIdsRef.current.delete(id);
     const rows = found.rows as ArchiveSession[];
     const before = latestRef.current;
+    // Дейлик 09.12 Н-4: локальной строки с облачной копией больше нет в базе («Убрать
+    // локальную копию» в соседней вкладке) — заметка цела в облаке, а облако здесь не
+    // читается. Отсутствие в базе — не «заметки нет»: полное чтение покажет облачную строку.
+    if (before.sessions.some(s => s._isLocal && s._linkedCloudId !== undefined && want.includes(s.id) && !found.matched.has(s.id))) {
+      void fetchSessions();
+      return;
+    }
     setSessions(prev => mergeRows(prev, want, rows, found.matched));
+    // Дейлик 09.12 Н-2: открытое превью — та же строка; без патча правка тегов из него
+    // писала бы старый массив поверх правки соседней вкладки или другого устройства.
+    setPreviewSession(p => (p ? rows.find(r => r.id === p.id) ?? p : p));
     // Ревью 0.11.45: подходы строки не прочитались — дни письма неизвестны (плашка, без серии),
     // а не «день заметки» молча.
     if (found.daysUnknown) setReadState(prev => (prev.status === 'done' ? { ...prev, daysUnknown: true } : prev));
     // MV-6b: что именно пришло — коротко подсвечивается.
     if (pulled) markPulled(pickPulledRows([...ids], before.sessions, rows, [before.previewSession?.id, getActiveEditorDocumentId()]));
-  }), [userId, user, enqueue]);
+  }), [userId, user, enqueue, fetchSessions]);
 
   // MV-6a: забор применил заметки с другого устройства (в этой вкладке или в
   // соседней — канал в domainEvents) — их строки перечитываются тихо: без «читаем» и
@@ -219,7 +230,7 @@ export function useArchiveSessions(user: AppUser | null, userId: string, t: (key
     setPreviewSession(session);
     // Дейлик 19.11: прошлое чтение текста сорвалось — открытие перечитывает.
     if ((!session._contentNotLoaded && !session._contentError) || !user) return;
-    const flags = await loadSessionContent(user.uid, session.id);
+    const flags = await loadSessionContent(user.uid, session.id, session.wordCount);
     if (!mountedRef.current) return;
     setSessions(prev => prev.map(s => s.id === session.id ? { ...s, ...flags } : s));
     setPreviewSession(prev => prev && prev.id === session.id ? { ...prev, ...flags } : prev);

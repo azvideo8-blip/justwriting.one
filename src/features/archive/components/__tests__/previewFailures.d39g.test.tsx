@@ -48,7 +48,7 @@ describe('превью: отказы чтения названы', () => {
     expect(screen.queryByText('Содержимое недоступно')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Текст на месте.')).toBeTruthy();
-    expect(loadSessionContent).toHaveBeenCalledWith('user-1', 'doc-1');
+    expect(loadSessionContent).toHaveBeenCalledWith('user-1', 'doc-1', 10);
   });
 
   // Доделки 19.11. Мутации: убрать ветку `error` у копирования — окно копирования
