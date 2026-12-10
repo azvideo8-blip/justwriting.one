@@ -13,6 +13,7 @@ export const profileTranslations: Translations = {
   profile_member_since:       { ru: 'В практике с',              en: 'Writing since' },
   me_group_practice: { ru: 'Практика', en: 'Practice' },
   me_group_state: { ru: 'Состояние', en: 'State' },
+  me_group_app: { ru: 'Приложение', en: 'App' },
   me_streak_row: { ru: 'Серия', en: 'Streak' },
   me_first_entry_today: { ru: 'Первая запись — сегодня', en: 'First entry is today' },
   profile_avg_session:        { ru: 'средняя сессия',             en: 'avg session' },
@@ -116,8 +117,6 @@ export const profileTranslations: Translations = {
   me_stat_sessions:  { ru: 'сессий',               en: 'sessions' },
   me_anonymous:      { ru: 'Аноним',               en: 'Anonymous' },
   account_local_title: { ru: 'Локальный аккаунт',  en: 'Local Account' },
-  me_account_status:   { ru: 'Статус аккаунта',    en: 'Account Status' },
-  me_guest_desc:       { ru: 'Локальный гостевой режим. Войди, чтобы синхронизировать данные.', en: 'Local guest mode. Sign in to sync your data across devices.' },
   me_sign_out:       { ru: 'Выйти',                en: 'Sign out' },
   profile_name_aria: { ru: 'Имя',                  en: 'Name' },
 };

@@ -83,6 +83,7 @@ for (const { w, h } of [{ w: 390, h: 844 }, { w: 360, h: 640 }]) {
 
       await expect(page.getByText('Практика'), 'группы «Практика» нет').toBeVisible();
       await expect(page.getByText('Состояние'), 'группы «Состояние» нет').toBeVisible();
+      await expect(page.getByText('Приложение', { exact: true }), 'группы «Приложение» нет').toBeVisible();
       await expect(page.getByRole('button', { name: /Написать сейчас/ }), 'кнопка «Написать сейчас» осталась').toHaveCount(0);
 
       await shot(page, `mc7-me-${w}`);

@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { assembleChatPromptParams, buildChatSystemPrompt } from '@/shared/ai/buildChatPrompt';
 import { HYPOTHESIS_DIRECT_MARK, HYPOTHESIS_TURN_MARK } from '@/shared/ai/hypothesisRule';
+import { RELATED_DAYS_HEAD } from '@/shared/ai/quoteGuard';
 
 const build = (anchor: string) => buildChatSystemPrompt({
   ...assembleChatPromptParams({
@@ -45,5 +46,27 @@ describe('тело и день: без приложенной записи ст�
       rnd: () => 0,
     });
     expect(p).not.toContain('ТЕЛО И ДЕНЬ');
+  });
+});
+
+// Ревью 0.11.50 (M2): широкий ход — до метки и выдача поиска других дней: строки нет, даже
+// если приложенная заметка бодрая, а в выдаче «не выспалась». Строгий ход: фон других дней
+// (RELATED_DAYS_HEAD) стоит до заметки и вырезается. Мутации: `noteScope != null` вместо
+// `strictNote` — красный «широкий»; снять withoutRelatedDays — красный «фон».
+describe('тело и день: только по самой заметке', () => {
+  const p = (documentContent: string, mode: 'note' | 'wide') => buildChatSystemPrompt({
+    ...assembleChatPromptParams({
+      personaId: 'ta', messages: [{ role: 'user', content: 'приведи несколько гипотез' }],
+      documentContent, noteScope: { mode, title: 'Синтетика', date: '2026-11-19' },
+    }),
+    rnd: () => 0,
+  });
+  it('широкий ход: бодрая заметка, в выдаче поиска «не выспалась» — строки нет', () => {
+    const doc = `[#own · 20261119]\nДень бодрый, много сделала.\n\n[#s1 · 2026-03-01]\nЗаметка: "Март"\nСегодня не выспалась, весь день разбита.\n\n${HYPOTHESIS_TURN_MARK}\n${HYPOTHESIS_DIRECT_MARK}\n\n[#b · 2026-05-02]\nОпять отложила разговор.`;
+    expect(p(doc, 'wide')).not.toContain('ТЕЛО И ДЕНЬ');
+  });
+  it('строгий ход: «не выспалась» только в фоне других дней — строки нет', () => {
+    const doc = `${RELATED_DAYS_HEAD}\n[#r1 · 20260301] Вчера не выспалась, весь день разбита.\n\n[#own · 20261119]\nДень бодрый, много сделала.\n\n${HYPOTHESIS_TURN_MARK}\n${HYPOTHESIS_DIRECT_MARK}\n\n[#b · 2026-05-02]\nОпять отложила разговор.`;
+    expect(p(doc, 'note')).not.toContain('ТЕЛО И ДЕНЬ');
   });
 });

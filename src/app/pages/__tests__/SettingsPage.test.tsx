@@ -106,6 +106,32 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('button', { name: /^Профиль$|^Profile$/ })).toBeNull();
   });
 
+  // Меню 10.12 (вариант А): на телефоне сверху оглавление — шесть ссылок на разделы;
+  // на десктопе его нет (там колонка слева). Мутация: убрать блок `isMobile && <nav …>` — красный.
+  it('mobile: оглавление сверху со ссылками на все шесть разделов; desktop: нет', () => {
+    layout.mode = 'mobile';
+    const { unmount } = renderWithProviders(
+      <MemoryRouter><ThemeProvider><SettingsPage /></ThemeProvider></MemoryRouter>
+    );
+    const toc = screen.getByRole('navigation', { name: /^Настройки$|^Settings$/ });
+    const hrefs = Array.from(toc.querySelectorAll('a')).map(a => a.getAttribute('href'));
+    expect(hrefs).toEqual(['#account-section', '#sync-section', '#security-section', '#backup-section', '#about-section', '#danger-section']);
+    for (const h of hrefs) expect(document.querySelector(h!), `нет раздела ${h}`).not.toBeNull();
+    // Нажатие прокручивает к разделу и не меняет адрес (иначе «назад» листает разделы).
+    // Мутация: снять `e.preventDefault()` — красный.
+    const scrolled: string[] = [];
+    const origScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); };
+    // fireEvent возвращает false, когда переход по ссылке отменён.
+    expect(fireEvent.click(toc.querySelector('a[href="#security-section"]')!), 'ссылка оглавления меняет адрес').toBe(false);
+    expect(scrolled).toEqual(['security-section']);
+    Element.prototype.scrollIntoView = origScroll;
+    unmount();
+    layout.mode = 'desktop';
+    renderWithProviders(<MemoryRouter><ThemeProvider><SettingsPage /></ThemeProvider></MemoryRouter>);
+    expect(screen.queryByRole('navigation', { name: /^Настройки$|^Settings$/ })).toBeNull();
+  });
+
   it('triggers diagnostics easter egg after 5 taps on version', async () => {
     // D-16: режим диагностики — только для администратора.
     mockIsAdmin = true;

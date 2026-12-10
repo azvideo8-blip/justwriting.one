@@ -24,6 +24,33 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.50',
+    date: '2026-12-10',
+    announce: false,
+    items: [
+      better(
+        'На телефоне во вкладке «Профиль» две группы: «Состояние» (синхронизация, журнал, сейф) и «Приложение» (настройки, «Как всё устроено»); язык и «Выйти» — в «Настройки → Аккаунт», язык там есть и без входа.',
+        'On the phone, the Profile tab has two groups: Status (sync, activity log, vault) and App (settings, How it works); language and Sign out live in Settings → Account, and language is there without signing in too.',
+      ),
+      better(
+        'На телефоне вверху настроек — оглавление: нажатие ведёт к разделу, а «назад» возвращает в профиль, а не по разделам.',
+        'On the phone, settings start with a table of contents: a tap jumps to the section, and Back returns to the profile instead of stepping through sections.',
+      ),
+      fix(
+        'ИИ не ставит «по смыслу», когда неясно, твои ли это слова в другом падеже или его собственные: кавычки просто снимаются; при ответе по записям такая неточная цитата удаляется.',
+        'The AI no longer adds “in other words” when it is unclear whether these are your words in another form or its own: the quotes are just removed; in answers about your entries such an inexact quote is dropped.',
+      ),
+      fix(
+        'Отказом по оплате считается только явный ответ поставщика об оплате или лимите ключа; слишком длинный запрос, большой файл или частые запросы — нет.',
+        'Only an explicit billing or key-limit answer from the provider counts as a billing refusal; a too-long request, a large file or too many requests do not.',
+      ),
+      fix(
+        'Строка о сне и усталости ставится только по самой приложенной записи, а не по похожим записям других дней.',
+        'The line about sleep and tiredness is based only on the attached entry itself, not on similar entries from other days.',
+      ),
+    ],
+  },
+  {
     version: '0.11.49',
     date: '2026-12-10',
     announce: false,

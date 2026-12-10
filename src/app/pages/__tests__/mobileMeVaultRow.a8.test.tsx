@@ -45,9 +45,14 @@ vi.mock('../../../shared/i18n', () => ({
 const vaultWarns = () => screen.queryAllByTestId('status-row-warn').filter(el => el.textContent === 'me_status_vault_locked');
 
 describe('Н-3 (аудит 03.12): «Сейф — заперт» там, где сейфа нет', () => {
-  it('гость: строка сейфа не кричит «заперт» с точкой', () => {
+  // Меню 10.12 (вариант А): у гостя строк «Сейф» и «Синхронизация» нет вовсе — вели к
+  // подсказке «войди». Мутация: снять `uid === null ? [activityRow]` — красный.
+  it('гость: строк сейфа и синхронизации нет, журнал есть', () => {
     render(<MemoryRouter><MobileMeScreen user={null} profile={null} /></MemoryRouter>);
     expect(vaultWarns(), 'у гостя строка «Сейф: заперт» с точкой').toHaveLength(0);
+    expect(screen.queryByText('me_status_vault')).toBeNull();
+    expect(screen.queryByText('sync_indicator_label')).toBeNull();
+    expect(screen.getByText('activity_log_aria')).toBeTruthy();
   });
   it('аккаунт с выключенным сейфом: то же', () => {
     render(<MemoryRouter><MobileMeScreen user={{ uid: 'u-novault', email: 'a@b.c' } as never} profile={null} /></MemoryRouter>);

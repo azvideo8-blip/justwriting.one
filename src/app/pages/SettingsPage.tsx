@@ -1,6 +1,7 @@
 import { AIDerivedDataSyncService } from '../../features/ai/services/AIDerivedDataSyncService';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import { useAuthStatus } from '../useAuthStatus';
 import { useUserId } from '../../shared/hooks/useUserId';
 import { useLanguage } from '../../shared/i18n';
@@ -103,6 +104,27 @@ export function SettingsPage() {
             <h1 className="text-3xl font-bold tracking-tight text-text-main">{t('settings_title')}</h1>
             <p className="text-sm text-text-main/60">{t('settings_page_subtitle')}</p>
           </header>
+
+          {/* Меню 10.12 (вариант А): на телефоне оглавление — список сверху, как колонка
+              слева на десктопе: из «Профиля» сюда теперь один вход, и человек должен
+              видеть, что ниже. Ссылки — те же якоря (`#…-section`), но прокрутка без перехода. */}
+          {isMobile && (
+            <nav aria-label={t('settings_title')} className="-mt-6 rounded-2xl border border-border-subtle overflow-hidden">
+              {[...sections, { id: 'danger', title: t('settings_sec_danger') }].map(s => (
+                <a
+                  key={s.id}
+                  href={`#${s.id}-section`}
+                  // Без записи в историю: иначе «назад» (системная и «‹ Профиль») листал бы
+                  // разделы, а не возвращал в профиль.
+                  onClick={e => { e.preventDefault(); document.getElementById(`${s.id}-section`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                  className={`flex min-h-12 items-center gap-3 px-4 text-sm border-b border-border-subtle last:border-b-0 ${s.id === 'danger' ? 'text-accent-danger/80' : 'text-text-main'}`}
+                >
+                  <span className="flex-1">{s.title}</span>
+                  <ChevronRight size={16} className="shrink-0 text-text-main/60" aria-hidden="true" />
+                </a>
+              ))}
+            </nav>
+          )}
 
           {sections.map(s => (
             <section key={s.id} id={`${s.id}-section`} className="scroll-mt-12 space-y-4">

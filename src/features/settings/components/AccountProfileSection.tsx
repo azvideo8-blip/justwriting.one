@@ -25,6 +25,21 @@ export function AccountProfileSection({ userId: _userId }: AccountProfileSection
 
   const handleConfirmSignOut = useConfirmSignOut();
 
+  // MR-5: язык на телефоне живёт здесь; меню 10.12 (вариант А) убрало его из «Профиля»,
+  // поэтому он есть и у гостя. Только в мобильном макете: на десктопе язык остаётся в
+  // «Редакторе», второй переключатель на /settings — изменение десктопа (ревью 0.9.39).
+  // U-28 (решение владельца 2026-10-18): общий контрол на токенах.
+  const mobileLanguage = layoutMode === 'mobile' && (
+    <div className="pt-2 border-t border-border-subtle">
+      <div className="py-3.5">
+        <div className="text-sm text-text-main/80">{t('settings_language')}</div>
+        <div className="mt-2">
+          <LanguageSwitch />
+        </div>
+      </div>
+    </div>
+  );
+
   if (isAuthenticated) {
     const user = AuthService.getCurrentUser();
     const displayName = user?.displayName || user?.email?.split('@')[0] || t('common_untitled');
@@ -55,26 +70,12 @@ export function AccountProfileSection({ userId: _userId }: AccountProfileSection
             </div>
           </div>
 
-          {/* MR-5: язык переехал в «Профиль → Настройки»: шестерёнка профиля
-              открывает настройки приложения, и язык должен быть там же. Только
-              в мобильном макете: на десктопе язык остаётся в «Редакторе», второй
-              переключатель на /settings — изменение десктопа (ревью 0.9.39). */}
-          {layoutMode === 'mobile' && <div className="pt-2 border-t border-border-subtle">
-            {/* U-28 (решение владельца 2026-10-18): язык на телефоне — общий
-                контрол на токенах; раньше был `bg-white/[0.04]` и
-                `bg-white/[0.08]`, в тёплой теме «notion» он был не виден. */}
-            <div className="py-3.5">
-              <div className="text-sm text-text-main/80">{t('settings_language')}</div>
-              <div className="mt-2">
-                <LanguageSwitch />
-              </div>
-            </div>
-          </div>}
+          {mobileLanguage}
 
           <div className="pt-2 border-t border-border-subtle">
             <Button
               onClick={() => setShowSignOutConfirm(true)}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-border-subtle text-xs text-text-main/70 hover:text-accent-danger hover:border-accent-danger/30 transition-colors"
+              className="w-full min-h-11 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-border-subtle text-xs text-text-main/70 hover:text-accent-danger hover:border-accent-danger/30 transition-colors"
             >
               <LogOut size={14} />
               {t('me_sign_out')}
@@ -114,6 +115,7 @@ export function AccountProfileSection({ userId: _userId }: AccountProfileSection
           <LogIn size={16} />
           {t('auth_sign_in')}
         </Button>
+        {mobileLanguage}
       </div>
     </Section>
   );

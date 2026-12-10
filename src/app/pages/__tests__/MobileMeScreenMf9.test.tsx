@@ -1,8 +1,8 @@
-// MR-5 → MF-9: шестерни в шапке «Профиля» больше нет; строка «Настройки»
-// открывает настройки приложения (на телефоне), «Выйти» — окно подтверждения.
-// Панель редактора остаётся в редакторе («Aa») и на десктопе.
+// MR-5 → MF-9 → меню 10.12 (вариант А): шестерни в шапке «Профиля» нет; строка
+// «Настройки» в группе «Приложение» — единственный вход в настройки приложения;
+// язык и «Выйти» живут только в настройках (там же — подтверждение выхода).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MobileMeScreen } from '../MobileMeScreen';
 
@@ -34,13 +34,11 @@ vi.mock('../../../core/crypto/useEncryptionStore', () => ({
   // Сейф включён (аудит 03.12 обл. 8 Н-3: строка «заперт» — только у включённого).
   useEncryptionStore: Object.assign((cb: (s: Record<string, unknown>) => unknown) => cb({ isVaultUnlocked: true, encryptionEnabled: new Proxy({}, { get: () => true }) }), { getState: () => ({ getEncryptionEnabled: () => true }) }),
 }));
-vi.mock('../../../features/auth/hooks/useAdminStatus', () => ({ useAdminStatus: () => ({ isAdmin: false }) }));
+const admin = vi.hoisted(() => ({ on: false }));
+vi.mock('../../../features/auth/hooks/useAdminStatus', () => ({ useAdminStatus: () => ({ isAdmin: admin.on }) }));
 const layout = vi.hoisted(() => ({ mode: 'mobile' as 'mobile' | 'desktop' }));
 vi.mock('../../../shared/hooks/useLayoutMode', () => ({ useLayoutMode: () => ({ layoutMode: layout.mode, setLayoutMode: vi.fn() }) }));
 vi.mock('../../../shared/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../../features/auth/components/SignOutConfirmModal', () => ({
-  SignOutConfirmModal: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="signout-confirm" /> : null),
-}));
 vi.mock('../../../shared/i18n', () => ({ useLanguage: () => ({ t: (k: string) => k, tp: (k: string) => k, language: 'ru', setLanguage: vi.fn() }) }));
 
 function renderScreen(user: { uid: string; email: string } | null = null) {
@@ -51,14 +49,22 @@ function renderScreen(user: { uid: string; email: string } | null = null) {
   );
 }
 
-describe('MF-9: Profile settings and sign-out', () => {
-  beforeEach(() => { navigate.mockClear(); openSettings.mockClear(); layout.mode = 'mobile'; });
+describe('MF-9 / меню 10.12: один вход в настройки, язык и выход — там', () => {
+  beforeEach(() => { navigate.mockClear(); openSettings.mockClear(); layout.mode = 'mobile'; admin.on = false; });
 
-  it('mobile: «Открыть» in the «Настройки» row → /settings, no editor drawer', () => {
-    renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'settings_open_panel' }));
+  // Мутация: onTap строки → openSettings() — красный.
+  it('«Настройки» в группе «Приложение» → /settings, без панели редактора', () => {
+    renderScreen({ uid: 'u1', email: 'u1@example.test' });
+    const app = screen.getByText('me_group_app').closest('section')!;
+    fireEvent.click(within(app).getByRole('button', { name: /settings_title/ }));
     expect(navigate).toHaveBeenCalledWith('/settings');
     expect(openSettings).not.toHaveBeenCalled();
+  });
+
+  // Мутация: вернуть «Настройки» строкой в «Состояние» или второй вход — красный (ровно один).
+  it('вход в /settings без якоря — один на экране', () => {
+    renderScreen({ uid: 'u1', email: 'u1@example.test' });
+    expect(screen.getAllByRole('button', { name: /settings_title/ })).toHaveLength(1);
   });
 
   it('no gear button in the profile header', () => {
@@ -66,19 +72,30 @@ describe('MF-9: Profile settings and sign-out', () => {
     expect(screen.queryByRole('button', { name: /nav_settings/ })).toBeNull();
   });
 
-  it('desktop MeAccountSection still opens the editor drawer', () => {
-    layout.mode = 'desktop';
-    renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'settings_open_panel' }));
-    expect(openSettings).toHaveBeenCalledTimes(1);
-    expect(navigate).not.toHaveBeenCalledWith('/settings');
+  // Мутация: вернуть MeAccountSection — красный.
+  it('в «Профиле» нет ни языка, ни «Выйти», ни «Войти»-строки', () => {
+    for (const user of [{ uid: 'u1', email: 'u1@example.test' }, null]) {
+      const { unmount } = renderScreen(user);
+      expect(screen.queryByTestId('language-switch')).toBeNull();
+      expect(screen.queryByRole('button', { name: /me_sign_out|nav_logout/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /nav_login/ })).toBeNull();
+      unmount();
+    }
   });
 
-  it('«Выйти» opens the sign-out confirm modal instead of navigating', () => {
+  it('не админу «Диагностики» нет', () => {
     renderScreen({ uid: 'u1', email: 'u1@example.test' });
-    fireEvent.click(screen.getByRole('button', { name: 'nav_logout' }));
-    expect(screen.getByRole('dialog', { name: 'signout-confirm' })).toBeInTheDocument();
-    expect(navigate).not.toHaveBeenCalledWith('/settings#account');
+    expect(screen.queryByText('admin_tab_diagnostics')).toBeNull();
+  });
+
+  it('админ: «Диагностика» в «Приложении», не в «Состоянии»', () => {
+    admin.on = true;
+    renderScreen({ uid: 'u1', email: 'u1@example.test' });
+    const state = screen.getByText('me_group_state').closest('section')!;
+    const app = screen.getByText('me_group_app').closest('section')!;
+    expect(within(state).queryByText('admin_tab_diagnostics')).toBeNull();
+    fireEvent.click(within(app).getByText('admin_tab_diagnostics'));
+    expect(navigate).toHaveBeenCalledWith('/diagnostics');
   });
 
   it('переключателя «Статистика / Аккаунт» больше нет', () => {

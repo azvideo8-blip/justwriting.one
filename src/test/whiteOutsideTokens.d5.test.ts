@@ -29,7 +29,6 @@ const FLAT_WHITE_DEBT = new Set([
   'src/features/archive/components/DocumentPreview.tsx',
   'src/features/settings/components/AccountProfileSection.tsx',
   'src/features/writing/components/WritingSetup.tsx',
-  'src/shared/components/MeScreenHelpers.tsx',
 ]);
 const FLAT_WHITE = /(?<![:\w-])bg-white\/[\d.]/g;
 

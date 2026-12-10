@@ -45,8 +45,8 @@ describe('MQ-17', () => {
     expect(readFileSync('src/index.css', 'utf8')).toContain('--bg-base: #FAF8F5');
   });
 
-  it('подписи листа персон и /me — не 11 px при 55 %', () => {
+  // Меню 10.12: строки /me с подписью (MeScreenHelpers) удалены вместе с MeAccountSection.
+  it('подписи листа персон — не 11 px при 55 %', () => {
     expect(readFileSync('src/features/ai/components/chat/MobilePersonaSheet.tsx', 'utf8')).not.toContain('text-[11px] text-text-main/55');
-    expect(readFileSync('src/shared/components/MeScreenHelpers.tsx', 'utf8')).toContain('text-[13px] text-text-main/60');
   });
 });

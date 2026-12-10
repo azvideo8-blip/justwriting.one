@@ -67,18 +67,22 @@ describe('SA-25: the profile tab dot leads to a row that says what it means', ()
     st.entries = [];
   });
 
-  // TR-6: строка «Как всё устроено» в группе состояния, после сейфа; тихая (без точки).
-  // Мутация: onTap: startTour → () => {} → красный.
-  it('the tour row sits after the vault row and fires jw:tour-start', () => {
+  // TR-6 + меню 10.12 (вариант А): «Как всё устроено» — в группе «Приложение», не в
+  // «Состоянии»; тихая (без точки). Мутации: onTap: startTour → () => {} — красный;
+  // вернуть строку в rows MobileStatusCard — красный.
+  it('the tour row sits in the app group, not in state, and fires jw:tour-start', () => {
     const heard = vi.fn();
     window.addEventListener('jw:tour-start', heard);
     render(<MemoryRouter><MobileMeScreen user={{ uid: 'u1', email: 'a@b.c' } as never} profile={null} /></MemoryRouter>);
-    const row = screen.getByText('tour_open').closest('button')!;
-    const labels = Array.from(row.parentElement!.children).map(b => b.firstElementChild!.textContent);
-    expect(labels.indexOf('tour_open')).toBeGreaterThan(labels.indexOf('me_status_vault'));
+    const state = screen.getByText('me_group_state').closest('section')!;
+    const app = screen.getByText('me_group_app').closest('section')!;
+    expect(within(state).getByText('me_status_vault')).toBeTruthy();
+    expect(within(state).queryByText('tour_open')).toBeNull();
+    const row = within(app).getByText('tour_open').closest('button')!;
     expect(within(row).queryByTestId('status-row-warn')).toBeNull();
     fireEvent.click(row);
     window.removeEventListener('jw:tour-start', heard);
     expect(heard).toHaveBeenCalledTimes(1);
   });
+
 });
