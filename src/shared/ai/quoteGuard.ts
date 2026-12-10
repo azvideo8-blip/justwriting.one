@@ -340,9 +340,10 @@ function inflectedIn(qWords: readonly string[], phrases: readonly Phrase[]): boo
 }
 // Класс 37.1: модель цитирует себя («я спросил: «…»», «как я предлагал, «…»») — это не
 // слова человека, «по смыслу» здесь ломает фразу. Кавычки остаются.
-// Дейлик 10.12 (Н-2): между глаголом и кавычкой — только знак (и «тебя/тебе»): хвост в 20
-// знаков пропускал «я спросил, ты ответила: «…»» — выдуманный ответ человека.
-const SELF_SPEECH_RE = /(?:^|[^а-яё])я\s+(?:[а-яё]+\s+){0,2}(?:сказал|спросил|предложил|предлагал|писал|написал|говорил|назвал|спрашивал|ответил)[а-яё]*(?:\s+(?:тебя|тебе|у\s+тебя))?[\s,:—–-]{0,4}$/;
+// Аудит 10.12-2: самоцитата снимает кавычки без «по смыслу». Хвост до кавычки свободный
+// («я бы назвал это «…»», «я спросил тебя тогда: «…»»), но без второго говорящего: «я спросил,
+// а ты сказала: «…»» — слова человека, идут обычным путём (ревью 0.11.50, M1; дейлик 10.12 Н-2).
+const SELF_SPEECH_RE = /(?:^|[^а-яё])я\s+(?:[а-яё]+\s+){0,2}(?:сказал|спросил|предложил|предлагал|писал|написал|говорил|назвал|спрашивал|ответил)[а-яё]*(?:(?![^а-яё]ты[^а-яё])[^.!?«»“”"\n]){0,30}$/;
 
 export function unquoteAbsent(
   text: string,
@@ -376,10 +377,24 @@ export function unquoteAbsent(
     if (miss > 0 && cached(mm, `~${nq}`, () => bestInPhrases(qWords, mm.phrases, n + miss)) >= n - miss
       && !cached(mm, `^${nq}`, () => Number(personShifted(qWords, mm.phrases, n - miss)))
       && !cached(mm, `p${nq}`, () => Number(pronounSwapped(qWords, mm.phrases, n - miss)))) continue;
-    if (n <= SHORT_INFLECTED_MAX && cached(mm, `s${nq}`, () => Number(inflectedIn(qWords, mm.phrases)))) continue;
-    if (SELF_SPEECH_RE.test(window)) continue;
+    // Аудит 10.12-2 (третий круг класса «выдумка в кавычках», Н-1/Н-2): склонённое
+    // совпадение и самоцитата — сомнительные случаи. Кавычки снимаются без «по смыслу» и без
+    // удаления фразы (в `stripped` не идут): настоящие слова читаются как есть, выдумка не
+    // подаётся цитатой. Точность `inflectedIn`/`SELF_SPEECH_RE` больше не решает безопасность.
     // Дейлик 09.12-3 (Н-2): предложенная формулировка (К36-1) — не чужие слова; кавычки остаются.
+    // Ревью 0.11.50 (L2): раньше мягкой ветки, иначе предложение теряло кавычки.
     if (proposedQuote(text, { at, text: m[0], inner })) continue;
+    const selfSpeech = SELF_SPEECH_RE.test(window);
+    if (selfSpeech || (n <= SHORT_INFLECTED_MAX && cached(mm, `s${nq}`, () => Number(inflectedIn(qWords, mm.phrases))))) {
+      // Ход по записям и Редактор (markPersonal: false): склонённое совпадение — не дословно,
+      // фраза удаляется как выдумка (ревью 0.11.50, M1: «ты пишешь, что «очень рада»» при
+      // «очень рад» — выдумка с настоящей ссылкой). Самоцитата — не слова человека, остаётся.
+      if (!selfSpeech && opts?.markPersonal === false) stripped.push(inner);
+      out += text.slice(last, at) + inner;
+      last = at + m[0].length;
+      if (/[.?!…]$/.test(inner) && text[last] === '.') last++;
+      continue;
+    }
     let before = text.slice(last, at);
     let body = inner;
     const after = text.slice(at + m[0].length, at + m[0].length + 40).toLowerCase();
@@ -425,8 +440,8 @@ export function unquoteAbsent(
     }
     out += before + body;
     last = at + m[0].length;
-    // «…никто не видел?».» без кавычек давало «видел?.».
-    if (/[?!…]$/.test(inner) && text[last] === '.') last++;
+    // «…никто не видел?».» без кавычек давало «видел?.»; «…сегодня.».» — «сегодня..» (ревью 0.11.50).
+    if (/[.?!…]$/.test(inner) && text[last] === '.') last++;
   }
   return { text: out + text.slice(last), stripped };
 }
@@ -536,7 +551,7 @@ export function quoteMaterialsText(p: {
 // ponytail: блок фона — шапка и однострочные строки до пустой строки (суть ≤300
 // знаков). Пустая строка внутри сути оставит её хвост в материалах — тогда
 // склеить суть в одну строку в relatedDays.
-function withoutRelatedDays(doc: string): string {
+export function withoutRelatedDays(doc: string): string {
   const at = doc.indexOf(RELATED_DAYS_HEAD);
   if (at === -1) return doc;
   const end = doc.indexOf('\n\n', at);
