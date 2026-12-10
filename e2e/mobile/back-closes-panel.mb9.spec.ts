@@ -30,9 +30,9 @@ test.describe('MB-9: назад закрывает панель', () => {
     // На WebKit окно первого запуска может приехать уже после перехода на «Я» и
     // перехватить клик по шестерёнке (в полном прогоне 12.10 это и уронило тест).
     await waitForQuietDialogs(page, 20_000);
-    // MF-9: шестерни нет — настройки открывает строка «Настройки → Открыть».
-    const settings = page.getByRole('button', { name: /^Открыть$/ }).first();
-    await expect(settings, 'строки «Настройки → Открыть» на «Я» нет').toBeVisible({ timeout: 20_000 });
+    // MF-9 / меню 10.12: шестерни нет — настройки открывает строка «Приложение → Настройки».
+    const settings = page.getByRole('button', { name: /^Настройки$/ }).first();
+    await expect(settings, 'строки «Настройки» на «Я» нет').toBeVisible({ timeout: 20_000 });
     await settings.click();
 
     // MR-5/MF-9: это переход, а не панель, так что «назад» должен вернуть на /me.

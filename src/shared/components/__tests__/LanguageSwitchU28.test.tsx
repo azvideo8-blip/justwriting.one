@@ -7,14 +7,14 @@ import { screen, cleanup } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/utils/render';
 import { LanguageSwitch } from '../LanguageSwitch';
 import { AccountProfileSection } from '../../../features/settings/components/AccountProfileSection';
-import { MeAccountSection } from '../../../app/pages/MeAccountSection';
 
 let mockLayout: 'desktop' | 'mobile' = 'mobile';
 vi.mock('../../../shared/hooks/useLayoutMode', () => ({
   useLayoutMode: () => ({ layoutMode: mockLayout, setLayoutMode: vi.fn() }),
 }));
 vi.mock('../../../shared/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../../app/useAuthStatus', () => ({ useAuthStatus: () => ({ isAuthenticated: true }) }));
+let mockAuthed = true;
+vi.mock('../../../app/useAuthStatus', () => ({ useAuthStatus: () => ({ isAuthenticated: mockAuthed }) }));
 vi.mock('../../../core/settings/SettingsContext', () => ({
   useSettings: () => ({ openSettings: vi.fn() }),
 }));
@@ -26,7 +26,7 @@ vi.mock('react-router-dom', async () => {
 const whiteClass = /(^|\s)(bg|border|text)-white\//;
 
 describe('U-28: один контрол языка на токенах', () => {
-  beforeEach(() => { cleanup(); mockLayout = 'mobile'; });
+  beforeEach(() => { cleanup(); mockLayout = 'mobile'; mockAuthed = true; });
 
   it('сам контрол: сетка из двух кнопок, выбранная — инверсия чернил, без белого мимо токенов', () => {
     renderWithProviders(<LanguageSwitch />);
@@ -55,10 +55,20 @@ describe('U-28: один контрол языка на токенах', () => {
     expect(whites.map(el => el.className), 'в контроле языка остался белый класс').toEqual([]);
   });
 
-  it('в «Профиле» на телефоне — тот же контрол, а не второй вид', () => {
-    renderWithProviders(
-      <MeAccountSection user={{ uid: 'u1', email: 'a@b.c' } as never} onSignOut={vi.fn()} onSignIn={vi.fn()} />,
-    );
+  // Меню 10.12 (вариант А): язык ушёл из «Профиля» — у гостя он теперь только здесь.
+  // Мутация: убрать `{mobileLanguage}` из карточки гостя — красный.
+  it('у гостя в «Настройки → Аккаунт» на телефоне тоже есть язык', () => {
+    mockAuthed = false;
+    renderWithProviders(<AccountProfileSection userId="guest" />);
     expect(screen.getByTestId('language-switch')).toBeTruthy();
+  });
+
+  it('на десктопе в настройках языка нет (он в «Редакторе»)', () => {
+    mockLayout = 'desktop';
+    for (const authed of [true, false]) {
+      cleanup(); mockAuthed = authed;
+      renderWithProviders(<AccountProfileSection userId="u1" />);
+      expect(screen.queryByTestId('language-switch')).toBeNull();
+    }
   });
 });

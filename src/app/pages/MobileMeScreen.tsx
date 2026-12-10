@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { differenceInCalendarDays, format } from 'date-fns';
 import { useLanguage } from '../../shared/i18n';
 import { UserProfile } from '../../types';
@@ -14,11 +14,9 @@ import { Achievements } from '../../features/profile/components/Achievements';
 import { MoodTrend } from '../../features/profile/components/MoodTrend';
 import { useNavigate } from 'react-router-dom';
 import { MobilePageHeader } from '../../shared/components/MobilePageHeader';
-import { MeAccountSection } from './MeAccountSection';
 import { DialogueInsights } from '../../features/ai/components/DialogueInsights';
 import { LifeStoryTimeline } from '../../features/ai/components/LifeStoryTimeline';
 import { CollapsibleSection } from '../../features/profile/components/CollapsibleSection';
-import { useLoginModal } from '../useLoginModal';
 import { LoadingSkeleton } from '../../shared/components/LoadingSkeleton';
 import { LoadStateView, LoadNotice } from '../../shared/components/LoadStateView';
 import { EMPTY_PROFILE_STATS, useProfileStats, type ProfileStatsData } from '../../features/profile/hooks/useProfileStats';
@@ -30,8 +28,6 @@ import { useVaultPasswordOutOfSync } from '../../core/crypto/useVaultPasswordOut
 import { useAdminStatus } from '../../features/auth/hooks/useAdminStatus';
 import { getDateLocale } from '../../core/utils/dateUtils';
 import { syncStatusText } from './syncStatusText';
-import { SignOutConfirmModal } from '../../features/auth/components/SignOutConfirmModal';
-import { useConfirmSignOut } from '../../features/settings/hooks/useConfirmSignOut';
 import { knownData } from '../../shared/loadState';
 
 interface MobileMeScreenProps {
@@ -61,7 +57,6 @@ function MobileStatusCard({ uid }: { uid: string | null }) {
   }, [uid]);
   // R7F-006: тот же факт, что и плашка в настройках, — строкой в статусе профиля.
   const vaultStale = useVaultPasswordOutOfSync(uid);
-  const { isAdmin } = useAdminStatus();
 
   const errorCount = entries.filter(e => e.level === 'error').length;
   const warnCount = entries.filter(e => e.level === 'warning').length;
@@ -71,20 +66,45 @@ function MobileStatusCard({ uid }: { uid: string | null }) {
 
   const syncText = syncStatusText(syncStatus, t, tp);
 
-  const rows: { label: string; value: string; dot?: boolean; danger?: boolean; onTap: () => void; href?: never }[] = [
+  const activityRow: MeRow = { label: t('activity_log_aria'), value: activityText, dot: errorCount + warnCount > 0, danger: errorCount > 0, onTap: () => setPanelOpen(true) };
+  // Меню 10.12 (вариант А): у гостя нет облака и сейфа — строки вели к подсказке «войди»
+  // (точка вкладки для гостя от синхронизации и так не горит, BottomNav `!isGuest`).
+  const rows: MeRow[] = uid === null ? [activityRow] : [
     { label: t('sync_indicator_label'), value: syncText, dot: syncStatus.status !== 'synced' && syncStatus.status !== 'sync_off', onTap: () => void navigate('/settings#sync') },
-    { label: t('activity_log_aria'), value: activityText, dot: errorCount + warnCount > 0, danger: errorCount > 0, onTap: () => setPanelOpen(true) },
+    activityRow,
     vaultEnabled === true
       ? { label: t('me_status_vault'), value: t(unlocked ? (vaultStale ? 'me_status_vault_stale' : 'me_status_vault_open') : 'me_status_vault_locked'), dot: !unlocked || vaultStale, onTap: () => void navigate('/settings#security') }
       : { label: t('me_status_vault'), value: vaultEnabled === false ? t('me_status_vault_off') : '', dot: false, onTap: () => void navigate('/settings#security') },
   ];
-  // TR-6: знакомство можно пройти ещё раз — с любого аккаунта и гостю.
-  rows.push({ label: t('tour_open'), value: '', dot: false, onTap: startTour });
-  if (isAdmin) rows.push({ label: t('admin_tab_diagnostics'), value: '', dot: false, onTap: () => void navigate('/diagnostics') });
   // SA-25: точка на вкладке «Профиль» ведёт сюда — строки, где что-то не так, идут первыми
   // и говорят словами (13 px, без обрезки), а не 11 px в углу.
   rows.sort((a, b) => Number(!!b.dot) - Number(!!a.dot));
 
+  return <MeRows rows={rows} />;
+}
+
+/**
+ * Меню 10.12 (вариант А, отчёт Fable REPORT-mobile-menu-fable-2026-12): «Состояние» —
+ * только состояние; настройки, знакомство и диагностика — ссылки, им своя группа.
+ * Один вход в настройки (язык и «Выйти» живут там), как на десктопе.
+ */
+function MobileAppCard() {
+  const { t } = useLanguage();
+  const navigate = useNavigate();
+  const { isAdmin } = useAdminStatus();
+  const rows: MeRow[] = [
+    // MF-9: настройки приложения, не панель редактора.
+    { label: t('settings_title'), value: '', onTap: () => void navigate('/settings') },
+    // TR-6: знакомство можно пройти ещё раз — с любого аккаунта и гостю.
+    { label: t('tour_open'), value: '', onTap: startTour },
+  ];
+  if (isAdmin) rows.push({ label: t('admin_tab_diagnostics'), value: '', onTap: () => void navigate('/diagnostics') });
+  return <MeRows rows={rows} />;
+}
+
+interface MeRow { label: string; value: string; dot?: boolean; danger?: boolean; onTap: () => void }
+
+function MeRows({ rows }: { rows: MeRow[] }) {
   return (
     <div className="rounded-2xl border border-border-subtle bg-text-main/[0.02] overflow-hidden">
       {rows.map(r => (
@@ -125,10 +145,7 @@ export function MobileMeScreen({ user, profile }: MobileMeScreenProps) {
   const { t, tp, language } = useLanguage();
   const navigate = useNavigate();
   const userId = useUserId(user);
-  const { openLoginModal } = useLoginModal();
   const isGuest = !user;
-  const [signOutOpen, setSignOutOpen] = useState(false);
-  const confirmSignOut = useConfirmSignOut();
 
   const statsState = useProfileStats(userId, user);
 
@@ -222,10 +239,9 @@ export function MobileMeScreen({ user, profile }: MobileMeScreenProps) {
                 <MobileStatusCard uid={user?.uid ?? null} />
               </MeGroup>
 
-              {/* MR-5: переключателя «Статистика / Аккаунт» нет — карточка аккаунта
-              идёт сразу за статусами; язык и выход при этом доступны и в
-              /settings#account. */}
-              <MeAccountSection user={user} onSignOut={() => setSignOutOpen(true)} onSignIn={openLoginModal} />
+              <MeGroup title={t('me_group_app')}>
+                <MobileAppCard />
+              </MeGroup>
 
               {/* DI-6: тот же раздел, что на десктопе, группой экрана «Я». */}
               <DialogueInsights section={content => <MeGroup title={t('profile_sec_dialogue_insights')}>{content}</MeGroup>} />
@@ -253,7 +269,6 @@ export function MobileMeScreen({ user, profile }: MobileMeScreenProps) {
         )}
       </div>
     </div>
-      <SignOutConfirmModal open={signOutOpen} onClose={() => setSignOutOpen(false)} onConfirm={confirmSignOut} />
     </>
   );
 }

@@ -13,7 +13,6 @@ describe('AG-BOUNDS-1 — Cross-feature boundary reduction', () => {
   it('ensures whole-screen composition MobileMePage and MobileMeScreen are located in src/app/pages', () => {
     expect(fs.existsSync(path.resolve('src/app/pages/MobileMePage.tsx'))).toBe(true);
     expect(fs.existsSync(path.resolve('src/app/pages/MobileMeScreen.tsx'))).toBe(true);
-    expect(fs.existsSync(path.resolve('src/app/pages/MeAccountSection.tsx'))).toBe(true);
 
     // Old feature locations must not exist
     expect(fs.existsSync(path.resolve('src/features/writing/pages/MobileMePage.tsx'))).toBe(false);

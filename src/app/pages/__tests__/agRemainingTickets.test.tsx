@@ -3,7 +3,6 @@ import 'fake-indexeddb/auto';
 import { LocalDocumentService } from '../../../core/services/LocalDocumentService';
 import { getLocalDb } from '../../../core/storage/localDb';
 import { settingsTranslations } from '../../../shared/i18n/translations/settings';
-import { profileTranslations } from '../../../shared/i18n/translations/profile';
 import { commonTranslations } from '../../../shared/i18n/translations/common';
 
 describe('LocalDocumentService.getDocumentsByOwner (REFUTED ticket alias)', () => {
@@ -67,12 +66,7 @@ describe('LocalDocumentService.getDocumentsByOwner (REFUTED ticket alias)', () =
 describe('AG-I18N-1 & AG-I18N-2: Translations completeness', () => {
   it('defines all required keys with both ru and en locales', () => {
     const requiredKeys = [
-      { dict: profileTranslations, key: 'me_account_status' },
-      { dict: profileTranslations, key: 'me_guest_desc' },
       { dict: commonTranslations, key: 'nav_login' },
-      { dict: commonTranslations, key: 'nav_logout' },
-      { dict: settingsTranslations, key: 'settings_more_options' },
-      { dict: settingsTranslations, key: 'settings_open_panel' },
       { dict: settingsTranslations, key: 'settings_delete_account_password_prompt' },
       { dict: settingsTranslations, key: 'settings_delete_account_password_placeholder' },
       { dict: settingsTranslations, key: 'settings_delete_account_wrong_password' },
