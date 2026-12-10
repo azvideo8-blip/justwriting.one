@@ -75,7 +75,7 @@ export function AccountProfileSection({ userId: _userId }: AccountProfileSection
           <div className="pt-2 border-t border-border-subtle">
             <Button
               onClick={() => setShowSignOutConfirm(true)}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-border-subtle text-xs text-text-main/70 hover:text-accent-danger hover:border-accent-danger/30 transition-colors"
+              className="w-full min-h-11 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-border-subtle text-xs text-text-main/70 hover:text-accent-danger hover:border-accent-danger/30 transition-colors"
             >
               <LogOut size={14} />
               {t('me_sign_out')}

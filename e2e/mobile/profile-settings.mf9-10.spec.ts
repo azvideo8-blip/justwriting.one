@@ -31,8 +31,9 @@ for (const [w, h] of [[390, 844], [360, 740]] as const) {
       await expect(back, '«‹ Профиль» не держится наверху').toBeInViewport();
       await page.evaluate(() => window.scrollTo(0, 0));
       await shot(page, `mf10-settings-${w}`);
-      const small = (await smallTargets(page)).filter(s => /^(RU|EN)$/.test(s.label));
-      expect(small, `RU/EN меньше 44 px: ${JSON.stringify(small)}`).toEqual([]);
+      // Меню 10.12: «Выйти» теперь только здесь — цель касания не меньше 44 px.
+      const small = (await smallTargets(page)).filter(s => /^(RU|EN|Выйти)$/.test(s.label));
+      expect(small, `RU/EN/«Выйти» меньше 44 px: ${JSON.stringify(small)}`).toEqual([]);
       await back.click();
       await expect(page).toHaveURL(/\/me$/);
 
