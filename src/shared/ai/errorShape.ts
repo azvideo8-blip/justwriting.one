@@ -34,11 +34,13 @@ export function safeErrorShape(e: unknown, status?: number | string): string {
 }
 
 /** Слова отказа по квоте в теле 4xx поставщика (R7Q-016: само тело не печатается). */
-// Дейлик 09.12-2 (подозрение 3): голое «exceeded» ловило и «context length exceeded» (400 —
-// слишком длинный запрос, не оплата). «exceeded» — только рядом со словом о лимите/оплате
-// (до или после: «exceeded your monthly spending limit», дейлик 10.12 Н-3). Тело со словом
-// «context»/«length» — длина запроса («exceeded the context limit»), не оплата: обе ветки «exceeded».
-export const QUOTA_HINT_RE = /spending cap|quota|resource_exhausted|too many requests|^(?![\s\S]*(?:context|length))[\s\S]*?(?:(?:limit|cap|credits?|budget|balance)[\s\w()]{0,20}exceeded|exceeded[\s\w()]{0,30}(?:limit|cap|credits?|budget|balance))/i;
+// Аудит 10.12-2 (третий круг): «exceeded рядом с limit» ловил и длину, и размер, и частоту,
+// а запрет «context|length» по всему телу прятал настоящую оплату при эхе запроса. Теперь —
+// только явные слова оплаты и лимита ключа/трат; длина, размер, токены, частота — никогда
+// (402 — всегда, 429 — частота: см. isQuotaRefusal и classifyProviderFailure).
+// Ревью 0.11.50 (L1): «Budget has been exceeded!» (LiteLLM), «Credits exceeded», русское
+// «недостаточно средств»; «billing» снят — эхо запроса со словом давало ложную оплату.
+export const QUOTA_HINT_RE = /spending[\s_-]+(?:cap|limit)|quota|resource_exhausted|insufficient[\s_-]+(?:credits?|balance|funds)|(?:key|credits?|budget)[\s_-]+limit|budget[\s\w]{0,20}exceeded|credits?[\s\w]{0,20}exceeded|недостаточно\s+средств|пополните\s+баланс|too many requests/i;
 
 /**
  * Дейлик 09.12 Н-5: тот же отказ по квоте, что вызываемый путь видит через `quotaHint`

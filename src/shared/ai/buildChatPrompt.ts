@@ -13,6 +13,7 @@ import { ADDRESS_FORM_LINES, addressFormOf, type AddressForm } from './addressFo
 import { AUTHOR_GENDER_LINES } from './authorGender.js';
 import { HYPO_WHY } from './chatShape.js';
 import { SUMMARY_TURN_LINE, summaryTurnDue } from './summaryTurn.js';
+import { withoutRelatedDays } from './quoteGuard.js';
 import { evalAskMode, listAskMode } from './evalAsk.js';
 import { ENGLISH_NUDGE, questionOnly } from './languageNudge.js';
 
@@ -322,12 +323,14 @@ export function buildChatSystemPrompt(params: ChatPromptParams): string {
     // Дейлик 09.12-3 (Н-4): после метки хода — опоры других дней; «тело и день» — только по
     // тексту до неё, иначе «не выспалась» из мартовской опоры красило бодрый день.
     // Дейлик 10.12 (Н-4): без приложенной записи до метки стоит выдача поиска других дней —
-    // «этого дня» нет, строки нет.
-    if (directHypothesis && strictNote && hasDayBodyState(documentContent.split(HYPOTHESIS_TURN_MARK)[0]!)) base += `\n${HYPOTHESIS_BODY_LINE}`;
+    // «этого дня» нет, строки нет. Широкий ход с приложенной заметкой — тоже нет: там до метки
+    // и выдача поиска (ревью 0.11.50, M2; аудит 10.12-2 Н-4 принят: строки нет — безопасно).
+    // Строгий ход: фон других дней (`related`) стоит до заметки — вырезается.
+    if (directHypothesis && strictNote && hasDayBodyState(withoutRelatedDays(documentContent.split(HYPOTHESIS_TURN_MARK)[0]!))) base += `\n${HYPOTHESIS_BODY_LINE}`;
   } else if (documentContent && strictNote && crisis !== true && HYPOTHESIS_PERSONAS.includes(personaId) && documentContent.includes(HYPOTHESIS_LIGHT_MARK)) {
     // К29-2: просьба прямая, опор из других дней нет — версии по самой записи, не отказ.
     base += `\n\n---\n${hypothesisRuleFor(HYPOTHESIS_RULE_LIGHT, personaId)}`;
-    if (hasDayBodyState(documentContent)) base += `\n${HYPOTHESIS_BODY_LINE}`;
+    if (hasDayBodyState(withoutRelatedDays(documentContent))) base += `\n${HYPOTHESIS_BODY_LINE}`;
   }
 
   // Транзактный аналитик: шаг хода считает код по истории (taRule.ts) — модель
