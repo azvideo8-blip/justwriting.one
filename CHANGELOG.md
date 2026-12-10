@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.49 — 2026-12-10
+
+- **[RU]** ИИ точнее отличает твои слова в другом падеже от похожих, но других слов: выдуманная фраза больше не подаётся как цитата из записи.
+- **[EN]** The AI tells your own words in a different grammatical form apart from similar but different words more precisely: a made-up phrase is no longer presented as a quote from your entry.
+- **[RU]** Строка о сне и усталости ставится только при приложенной записи и только о плохом сне или усталости: «приснился сон» и «чашка разбита» больше не считаются.
+- **[EN]** The line about sleep and tiredness is added only when an entry is attached and only for poor sleep or tiredness: “I had a dream” or “the cup is broken” no longer count.
+- **[RU]** Отказ ИИ по оплате узнаётся и при другом порядке слов в ответе поставщика, а отказ из-за слишком длинного запроса по-прежнему не называется отказом по оплате.
+- **[EN]** A billing refusal from the AI provider is recognised with other word orders too, and a refusal because a request is too long is still not reported as a billing refusal.
+
 ## 0.11.48 — 2026-12-09
 
 - **[RU]** ИИ не добавляет «по смыслу» к твоим словам, приведённым в другом падеже, и к своим собственным словам из прошлого ответа.
