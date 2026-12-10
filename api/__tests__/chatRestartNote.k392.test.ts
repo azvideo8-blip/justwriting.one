@@ -133,3 +133,25 @@ describe('К39-2: остановка сервера посреди ответа'
     expect(ends[0]).toContain('"finish":"server_restart"');
   });
 });
+
+// Выжившая мутация дейлика 09.12-3: endLiveStreams без abort() — тесты выше зелёные,
+// потому что FakeRes.end() сразу шлёт 'close', а 'close' и так отменяет запрос. У
+// настоящего сокета 'close' может прийти позже (или не прийти до выхода процесса) —
+// тогда запрос к поставщику отменяет только abort(). Мутация: убрать abort() — красный.
+class SlowCloseRes extends FakeRes {
+  override end(chunk?: string) { if (chunk) this.body += String(chunk); this.ended = true; this.writableEnded = true; }
+}
+describe('К39-2: остановка отменяет запрос к поставщику и без close', () => {
+  it('ветка рассуждений: signal запроса отменён сразу', async () => {
+    const res = new SlowCloseRes();
+    void handleChat(
+      new FakeReq({ personaId: 'ta', messages: [{ role: 'user', content: 'Что тут откликается?' }], reasoning: true }) as unknown as IncomingMessage,
+      res as unknown as ServerResponse,
+    );
+    await vi.waitFor(() => expect(res.body).toContain('нужный'));
+    const signal = (vi.mocked(fetch).mock.calls.at(-1)?.[1] as { signal?: AbortSignal } | undefined)?.signal;
+    expect(signal?.aborted).toBe(false);
+    endLiveStreams();
+    expect(signal?.aborted).toBe(true);
+  });
+});
