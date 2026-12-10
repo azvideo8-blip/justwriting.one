@@ -48,4 +48,20 @@ describe('local doc, words>0, no versions', () => {
     const r = await getSessionContent({ id, _isLocal: true, _contentNotLoaded: true, wordCount: 50 } as never, UID);
     expect(r).toEqual({ ok: false, reason: 'error' });
   });
+
+  // Дейлик 10.12 (выжившая мутация L1): очищенная заметка — версия с '' есть, а totalWords
+  // остался прежним (наивысшая отметка) — пустая, не ошибка. Мутация: убрать hasVersion — красный.
+  it('очищенная заметка со старым счётом слов — пустая, не ошибка (все три входа)', async () => {
+    await clearAllLocalStores(UID);
+    const id = await LocalDocumentService.createDocument(UID, { title: 'SYNTH' });
+    const db = await getLocalDb(UID);
+    const doc = (await db.get('documents', id))!;
+    await db.put('documents', { ...doc, totalWords: 50, lastSessionAt: Date.now() });
+    await db.put('versions', { id: `${id}_v1`, documentId: id, version: 1, content: '', wordCount: 0, createdAt: Date.now() } as never);
+    const full = (await loadAllSessions(UID, null, { withContent: true })).sessions;
+    expect(full[0]).not.toMatchObject({ _contentError: true });
+    const hyd = await hydrateSessionContent((await loadAllSessions(UID, null, { withContent: false })).sessions, UID);
+    expect(hyd[0]).not.toMatchObject({ _contentError: true });
+    expect(await getSessionContent({ id, _isLocal: true, _contentNotLoaded: true, wordCount: 50 } as never, UID)).toEqual({ ok: true, content: '' });
+  });
 });

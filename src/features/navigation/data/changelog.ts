@@ -24,6 +24,25 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.49',
+    date: '2026-12-10',
+    announce: false,
+    items: [
+      fix(
+        'ИИ точнее отличает твои слова в другом падеже от похожих, но других слов: выдуманная фраза больше не подаётся как цитата из записи.',
+        'The AI tells your own words in a different grammatical form apart from similar but different words more precisely: a made-up phrase is no longer presented as a quote from your entry.',
+      ),
+      fix(
+        'Строка о сне и усталости ставится только при приложенной записи и только о плохом сне или усталости: «приснился сон» и «чашка разбита» больше не считаются.',
+        'The line about sleep and tiredness is added only when an entry is attached and only for poor sleep or tiredness: “I had a dream” or “the cup is broken” no longer count.',
+      ),
+      fix(
+        'Отказ ИИ по оплате узнаётся и при другом порядке слов в ответе поставщика, а отказ из-за слишком длинного запроса по-прежнему не называется отказом по оплате.',
+        'A billing refusal from the AI provider is recognised with other word orders too, and a refusal because a request is too long is still not reported as a billing refusal.',
+      ),
+    ],
+  },
+  {
     version: '0.11.48',
     date: '2026-12-09',
     announce: false,
