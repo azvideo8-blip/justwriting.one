@@ -36,8 +36,9 @@ export function safeErrorShape(e: unknown, status?: number | string): string {
 /** Слова отказа по квоте в теле 4xx поставщика (R7Q-016: само тело не печатается). */
 // Дейлик 09.12-2 (подозрение 3): голое «exceeded» ловило и «context length exceeded» (400 —
 // слишком длинный запрос, не оплата). «exceeded» — только рядом со словом о лимите/оплате
-// (до или после: «exceeded your monthly spending limit», дейлик 10.12 Н-3).
-export const QUOTA_HINT_RE = /spending cap|quota|resource_exhausted|(?:limit|cap|credits?|budget|balance)[\s\w()]{0,20}exceeded|exceeded[\s\w()]{0,30}(?:limit|cap|credits?|budget|balance)|too many requests/i;
+// (до или после: «exceeded your monthly spending limit», дейлик 10.12 Н-3). Тело со словом
+// «context»/«length» — длина запроса («exceeded the context limit»), не оплата: обе ветки «exceeded».
+export const QUOTA_HINT_RE = /spending cap|quota|resource_exhausted|too many requests|^(?![\s\S]*(?:context|length))[\s\S]*?(?:(?:limit|cap|credits?|budget|balance)[\s\w()]{0,20}exceeded|exceeded[\s\w()]{0,30}(?:limit|cap|credits?|budget|balance))/i;
 
 /**
  * Дейлик 09.12 Н-5: тот же отказ по квоте, что вызываемый путь видит через `quotaHint`
