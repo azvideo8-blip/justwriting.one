@@ -40,7 +40,10 @@ export function safeErrorShape(e: unknown, status?: number | string): string {
 // (402 — всегда, 429 — частота: см. isQuotaRefusal и classifyProviderFailure).
 // Ревью 0.11.50 (L1): «Budget has been exceeded!» (LiteLLM), «Credits exceeded», русское
 // «недостаточно средств»; «billing» снят — эхо запроса со словом давало ложную оплату.
-export const QUOTA_HINT_RE = /spending[\s_-]+(?:cap|limit)|quota|resource_exhausted|insufficient[\s_-]+(?:credits?|balance|funds)|(?:key|credits?|budget)[\s_-]+limit|budget[\s\w]{0,20}exceeded|credits?[\s\w]{0,20}exceeded|недостаточно\s+средств|пополните\s+баланс|too many requests/i;
+// Разовый аудит 11.12: «credit balance is too low» (Anthropic, 400); `token_limit_exceeded` —
+// кредитный потолок OpenRouter (только точный код, не слово token); «too many requests» снят —
+// частота отсекается по 429 раньше (isQuotaRefusal, classifyProviderFailure).
+export const QUOTA_HINT_RE = /spending[\s_-]+(?:cap|limit)|quota|resource_exhausted|insufficient[\s_-]+(?:credits?|balance|funds)|credit\s+balance\s+is\s+too\s+low|token_limit_exceeded|(?:key|credits?|budget)[\s_-]+limit|budget[\s\w]{0,20}exceeded|credits?[\s\w]{0,20}exceeded|недостаточно\s+средств|пополните\s+баланс/i;
 
 /**
  * Дейлик 09.12 Н-5: тот же отказ по квоте, что вызываемый путь видит через `quotaHint`

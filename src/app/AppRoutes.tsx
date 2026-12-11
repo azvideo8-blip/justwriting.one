@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import { useAuthStatus } from '../features/auth/hooks/useAuthStatus';
 import { ProtectedRoute, GuestRoute } from './ProtectedRoute';
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
+import { useLayoutMode } from '../shared/hooks/useLayoutMode';
 import type { AppUser } from '../core/auth/types';
 import type { UserProfile } from '../shared/types/common';
 
@@ -73,6 +74,17 @@ function RootRoute({ user, profile }: { user: AppUser | null; profile: UserProfi
   return <WritingPage user={user} profile={profile} />;
 }
 
+// Разовый аудит 11.12 (Н-2): /me — профиль телефона, /profile — десктопа. Чужой адрес (закладка,
+// ссылка, ⌘/Ctrl+M) открывал чужой макет без подсвеченной вкладки — ведём на свой, с search и
+// hash (AIPage ведёт на `#…` выводов), replace — «назад» не ходит между алиасами.
+function ProfileRoute({ user, profile }: { user: AppUser | null; profile: UserProfile | null }) {
+  const { layoutMode } = useLayoutMode();
+  const { pathname, search, hash } = useLocation();
+  const canonical = layoutMode === 'mobile' ? '/me' : '/profile';
+  if (pathname !== canonical) return <Navigate to={`${canonical}${search}${hash}`} replace />;
+  return layoutMode === 'mobile' ? <MobileMePage /> : <ProfilePage user={user} profile={profile} />;
+}
+
 export function AppRoutes() {
   const { user, profile } = useAuthStatus();
 
@@ -84,9 +96,9 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<ErrorBoundary><RootRoute user={user} profile={profile} /></ErrorBoundary>} />
         <Route path="/log" element={<Navigate to="/archive" replace />} />
-        <Route path="/me" element={<ErrorBoundary><MobileMePage /></ErrorBoundary>} />
+        <Route path="/me" element={<ErrorBoundary><ProfileRoute user={user} profile={profile} /></ErrorBoundary>} />
         <Route path="/archive" element={<ErrorBoundary><ArchivePage user={user} profile={profile} /></ErrorBoundary>} />
-        <Route path="/profile" element={<ErrorBoundary><ProfilePage user={user} profile={profile} /></ErrorBoundary>} />
+        <Route path="/profile" element={<ErrorBoundary><ProfileRoute user={user} profile={profile} /></ErrorBoundary>} />
         <Route path="/ai" element={<ProtectedRoute><ErrorBoundary><AIPage /></ErrorBoundary></ProtectedRoute>} />
         <Route path="/rerank-bench" element={<ProtectedRoute requireAdmin><ErrorBoundary><RerankBenchPage /></ErrorBoundary></ProtectedRoute>} />
         <Route path="/diagnostics" element={<ProtectedRoute requireAdmin><ErrorBoundary><DiagnosticsPage /></ErrorBoundary></ProtectedRoute>} />

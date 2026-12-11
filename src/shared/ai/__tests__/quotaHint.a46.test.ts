@@ -16,6 +16,8 @@ describe('isQuotaRefusal: какие 4xx — оплата', () => {
       'Request exceeded the max_tokens limit',
       'Image size exceeded the 5MB limit',
       'You exceeded the rate limit',
+      // Разовый аудит 11.12: «too many requests» снят — частота только по 429.
+      'Too Many Requests',
       // Ревью 0.11.50 (L1): «billing» в эхе запроса — не оплата.
       '{"error":{"message":"Bad request"},"input":"заметка про billing"}',
     ]) expect(isQuotaRefusal(400, body), body).toBe(false);
@@ -26,6 +28,9 @@ describe('isQuotaRefusal: какие 4xx — оплата', () => {
       'You have exceeded your monthly spending limit', 'insufficient_credits', 'Insufficient balance', 'budget limit reached',
       // Ревью 0.11.50 (L1). Мутация: убрать ветку «budget … exceeded» — красный.
       'Budget has been exceeded!', 'Credits exceeded for this key', 'Недостаточно средств на балансе',
+      // Разовый аудит 11.12 (Н-1): Anthropic 400; OpenRouter token_limit_exceeded — кредитный потолок.
+      '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}',
+      '{"error":{"code":400,"message":"Token cap reached for this period","metadata":{"error_type":"token_limit_exceeded"}}}',
     ]) expect(isQuotaRefusal(403, body), body).toBe(true);
   });
   it('эхо запроса со словом context не прячет оплату', () => {
