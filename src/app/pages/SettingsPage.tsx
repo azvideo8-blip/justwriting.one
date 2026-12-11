@@ -79,7 +79,8 @@ export function SettingsPage() {
         {/* Оглавление. Шесть разделов — это много прокрутки, и без указателя
             человек не знает, что впереди. На узком экране прячется: там оно
             заняло бы весь первый экран. */}
-        <nav className="hidden lg:block w-48 shrink-0">
+        {/* Дейлик 11.12 (Nit 2): телефонный вид на широком окне (⌘/Ctrl+M) — оглавление одно. */}
+        {!isMobile && <nav className="hidden lg:block w-48 shrink-0">
           <div className="sticky top-12 space-y-1">
             {sections.map(s => (
               <a
@@ -97,7 +98,7 @@ export function SettingsPage() {
               {t('settings_sec_danger')}
             </a>
           </div>
-        </nav>
+        </nav>}
 
         <div className="min-w-0 flex-1 space-y-12 overflow-x-hidden">
           <header className="space-y-1">

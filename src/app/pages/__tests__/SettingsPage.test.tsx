@@ -114,6 +114,9 @@ describe('SettingsPage', () => {
       <MemoryRouter><ThemeProvider><SettingsPage /></ThemeProvider></MemoryRouter>
     );
     const toc = screen.getByRole('navigation', { name: /^Настройки$|^Settings$/ });
+    // Дейлик 11.12 (Nit 2): телефонный вид на широком окне — колонки слева нет, оглавление одно.
+    // Мутация: снять `!isMobile &&` у колонки — красный.
+    expect(document.querySelectorAll('nav'), 'два оглавления в телефонном виде').toHaveLength(1);
     const hrefs = Array.from(toc.querySelectorAll('a')).map(a => a.getAttribute('href'));
     expect(hrefs).toEqual(['#account-section', '#sync-section', '#security-section', '#backup-section', '#about-section', '#danger-section']);
     for (const h of hrefs) expect(document.querySelector(h!), `нет раздела ${h}`).not.toBeNull();

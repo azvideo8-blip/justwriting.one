@@ -6,8 +6,18 @@ import { MOBILE_LAYOUT_ENABLED } from './mobileLayoutFlag';
 type LayoutMode = 'desktop' | 'mobile';
 
 
+// Ревью 0.11.51 (M1): автоопределение — одно на загрузку страницы. Иначе каждый компонент
+// считал макет по ширине в момент своего появления: после поворота планшета оболочка
+// оставалась телефонной, а профиль (ProfileRoute) уводил на десктопный адрес.
+// ponytail: макет без ручного выбора пересчитывается только перезагрузкой — как оболочка.
+let pageDefault: LayoutMode | null = null;
 function getDefaultLayoutMode(): LayoutMode {
   if (typeof window === 'undefined') return 'desktop';
+  return (pageDefault ??= detectLayoutMode());
+}
+/** Тесты, меняющие ширину окна между случаями, — как новая загрузка страницы. */
+export function resetLayoutDefaultForTests(): void { pageDefault = null; }
+function detectLayoutMode(): LayoutMode {
   const isMobile =
     window.innerWidth < 768 ||
     (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 1024);

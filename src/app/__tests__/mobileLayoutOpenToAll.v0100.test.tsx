@@ -17,12 +17,13 @@ vi.mock('../../core/supabase/client', () => ({ getSupabase: () => ({ rpc }) }));
 vi.mock('../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
 const { MobileLayoutAccessProvider } = await import('../MobileLayoutAccessProvider');
-const { useLayoutMode } = await import('../../shared/hooks/useLayoutMode');
+const { useLayoutMode, resetLayoutDefaultForTests } = await import('../../shared/hooks/useLayoutMode');
 const { useMobileLayoutAccessAnswered } = await import('../../shared/hooks/useMobileLayoutAccess');
 const { useLayoutKeyboardShortcut } = await import('../useLayoutKeyboardShortcut');
 
 function setViewportWidth(width: number): void {
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+  resetLayoutDefaultForTests();
 }
 
 function Provider({ children }: { children: ReactNode }) {
