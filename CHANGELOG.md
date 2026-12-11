@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.51 — 2026-12-11
+
+- **[RU]** ИИ не выдаёт выдуманную фразу за слова из твоей записи, даже если подводит её словами «я спросил»: в ответе по записям такая фраза удаляется.
+- **[EN]** The AI no longer passes off a made-up phrase as words from your entry even when it introduces it with “I asked”: in answers about your entries such a phrase is removed.
+- **[RU]** Твои настоящие слова в другом падеже больше не пропадают из ответа по записям — только теряют кавычки.
+- **[EN]** Your real words in a different grammatical form no longer disappear from answers about your entries — they just lose the quotation marks.
+- **[RU]** Отказ по оплате узнаётся и в ответе «credit balance is too low», и по коду кредитного лимита.
+- **[EN]** A billing refusal is now recognised for “credit balance is too low” and for the credit-limit error code too.
+- **[RU]** Профиль открывается в виде твоего устройства и по старой ссылке: на телефоне — телефонный, на компьютере — компьютерный.
+- **[EN]** The profile opens in your device’s layout even from an old link: phone layout on the phone, desktop layout on the computer.
+- **[RU]** В настройках на широком экране в телефонном виде — одно оглавление вместо двух.
+- **[EN]** In settings on a wide screen in phone layout there is one table of contents instead of two.
+
 ## 0.11.50 — 2026-12-10
 
 - **[RU]** На телефоне во вкладке «Профиль» две группы: «Состояние» (синхронизация, журнал, сейф) и «Приложение» (настройки, «Как всё устроено»); язык и «Выйти» — в «Настройки → Аккаунт», язык там есть и без входа.

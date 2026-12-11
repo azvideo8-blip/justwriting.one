@@ -24,6 +24,33 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.51',
+    date: '2026-12-11',
+    announce: false,
+    items: [
+      fix(
+        'ИИ не выдаёт выдуманную фразу за слова из твоей записи, даже если подводит её словами «я спросил»: в ответе по записям такая фраза удаляется.',
+        'The AI no longer passes off a made-up phrase as words from your entry even when it introduces it with “I asked”: in answers about your entries such a phrase is removed.',
+      ),
+      fix(
+        'Твои настоящие слова в другом падеже больше не пропадают из ответа по записям — только теряют кавычки.',
+        'Your real words in a different grammatical form no longer disappear from answers about your entries — they just lose the quotation marks.',
+      ),
+      fix(
+        'Отказ по оплате узнаётся и в ответе «credit balance is too low», и по коду кредитного лимита.',
+        'A billing refusal is now recognised for “credit balance is too low” and for the credit-limit error code too.',
+      ),
+      fix(
+        'Профиль открывается в виде твоего устройства и по старой ссылке: на телефоне — телефонный, на компьютере — компьютерный.',
+        'The profile opens in your device’s layout even from an old link: phone layout on the phone, desktop layout on the computer.',
+      ),
+      fix(
+        'В настройках на широком экране в телефонном виде — одно оглавление вместо двух.',
+        'In settings on a wide screen in phone layout there is one table of contents instead of two.',
+      ),
+    ],
+  },
+  {
     version: '0.11.50',
     date: '2026-12-10',
     announce: false,
