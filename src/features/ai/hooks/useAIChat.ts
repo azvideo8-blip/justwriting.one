@@ -50,7 +50,7 @@ import { extractCitationIds } from '../services/chatContext/citations';
 import { sanitizeFirstSeenDates } from '../utils/dateGuard';
 import { fixCitedDates, hypothesisCitedDates } from '../utils/citedDateGuard';
 import { normalizeQuoteText, quoteMaterialsText, unquoteAbsent, dropFabricatedSentences } from '../../../shared/ai/quoteGuard';
-import { ARCHIVE_COUNT_MARK, ARCHIVE_TURN_MARK } from '../../../shared/ai/archiveAnswerRule';
+import { ARCHIVE_COUNT_MARK, ARCHIVE_LOOKUP_MARK, ARCHIVE_TURN_MARK } from '../../../shared/ai/archiveAnswerRule';
 import { answerCountReasoningEnabled } from '../../../core/sync/syncFlags';
 import { notesClaimWithoutRef } from '../../../shared/ai/notesRefRule';
 import { CITATION_RE, isRecognisedCitation, extractSearchRequest, toolCallToSearchMarker } from '../shared/citationPatterns';
@@ -727,6 +727,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
         ? { n: 49_000, m: searchContext.length }
         : null;
       if (searchContext && searchContext.length > 49_000) {
+        const beforeCut = searchContext;
         const excess = searchContext.length - 49_000;
         // Контекст без вложения начинается с пустой строки — заголовок ищется с первого непробельного символа.
         const headerEnd = searchContext.indexOf('\n\n', searchContext.search(/\S/));
@@ -736,6 +737,15 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
           searchContext = header + '…' + rest.slice(excess + 1);
         } else {
           searchContext = '…' + searchContext.slice(excess + 1);
+        }
+        // Аудит 12.12-2 (Н-3): метки хода и типа — служебные строки в начале блока хроники,
+        // срез с начала их терял по одной: клиент включал рассуждение по метке счёта, а
+        // сервер без метки хода не ставил правило. Потерянные метки — в начало, после шапки.
+        const lostMarks = [ARCHIVE_TURN_MARK, ARCHIVE_COUNT_MARK, ARCHIVE_LOOKUP_MARK]
+          .filter(m => beforeCut.includes(m) && !searchContext.includes(m));
+        if (lostMarks.length > 0) {
+          const at = searchContext.startsWith('[Сегодня:') ? searchContext.indexOf('\n\n') + 2 : 0;
+          searchContext = `${searchContext.slice(0, at)}${lostMarks.join('\n')}\n${searchContext.slice(at)}`;
         }
       }
       // К24-3: в ходе с выдачей прошлый ответ-отказ не уходит модели образцом.
@@ -790,10 +800,21 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       // AQ-4 (владелец 12.12): вопрос о количестве или сумме сам идёт с рассуждением —
       // 42 из 42 верных против 30 из 42. Списание из лимита рассуждений; он кончился,
       // флаг выключен или не прочитан — обычный ход со строкой счёта (88–90 %).
-      const turnReasoning = effectiveReasoning || (
-        Boolean(searchContext?.includes(ARCHIVE_COUNT_MARK)) && reasoningRemaining > 0
-        && await answerCountReasoningEnabled(getCurrentUser()?.uid)
-      );
+      const autoReasoning = !effectiveReasoning
+        && Boolean(searchContext?.includes(ARCHIVE_COUNT_MARK)) && reasoningRemaining > 0
+        && await answerCountReasoningEnabled(getCurrentUser()?.uid);
+      let turnReasoning = effectiveReasoning || autoReasoning;
+      // Аудит 12.12-2 (Н-2): рассуждение включило приложение, а сервер отказал по лимиту
+      // рассуждений (счётчик клиента отстал) — это не выбор человека: ход повторяется
+      // обычным. Сервер отказал до поставщика и ничего не списал. Отказ на ходе, где
+      // рассуждение включил человек, остаётся отказом.
+      const takeAutoReasoningRefusal = (e: unknown): boolean => {
+        if (!autoReasoning || !turnReasoning || !(e instanceof Error) || e.message !== 'REASONING_LIMIT') return false;
+        turnReasoning = false;
+        // Правда о лимите — с сервера: следующий вопрос о счёте рассуждение не пробует.
+        void useAiLimitStore.getState().loadLimitFromServer();
+        return true;
+      };
 
       const customSystemPrompt = customPersona;
       const effectivePersonaId = customPersona ? 'custom' : personaId;
@@ -804,7 +825,13 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       let streamCut = false;
 
       if (Date.now() < _streamUnavailableUntil) {
-        fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: turnReasoning, crisis, hypoStats, signal: controller.signal });
+        try {
+          fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: turnReasoning, crisis, hypoStats, signal: controller.signal });
+        } catch (e: unknown) {
+          if (!takeAutoReasoningRefusal(e)) throw e;
+          if (!(await retryStillVisible(turnSources, () => localDb.getAll('documents')))) throw e;
+          fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: false, crisis, hypoStats, signal: controller.signal });
+        }
       } else {
         try {
           fullText = await streamChat({
@@ -849,7 +876,9 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
             reportError(e, { action: 'Streaming chat failed, falling back to callable chat' }, 'warning');
           }
           const isUpstream = errMsg === 'UPSTREAM' || errMsg === 'UPSTREAM_ERROR' || errMsg === 'SERVICE_UNAVAILABLE' || errMsg.startsWith('UPSTREAM');
-          if (!isConsentCode(errMsg) && errMsg !== DISALLOWED_PHRASE && !isUpstream && errMsg !== 'DAILY_LIMIT' && errMsg !== 'REASONING_LIMIT' && errMsg !== 'AUTH_REQUIRED' && errMsg !== 'GLOBAL_LIMIT' && errMsg !== 'RATE_LIMIT' && !errMsg.startsWith('RATE_LIMIT:')) {
+          // Н-2: отказ по лимиту рассуждений на авто-ходу — тот же запасной вызов, уже без рассуждения.
+          const autoRefused = takeAutoReasoningRefusal(e);
+          if (!isConsentCode(errMsg) && errMsg !== DISALLOWED_PHRASE && !isUpstream && errMsg !== 'DAILY_LIMIT' && (errMsg !== 'REASONING_LIMIT' || autoRefused) && errMsg !== 'AUTH_REQUIRED' && errMsg !== 'GLOBAL_LIMIT' && errMsg !== 'RATE_LIMIT' && !errMsg.startsWith('RATE_LIMIT:')) {
             // #77: streaming already consumed a daily limit slot. The callable
             // fallback consumes another. Accepted by design: the residual case
             // after server-side refund-on-disconnect is a mid-stream network

@@ -57,21 +57,38 @@ export function chronicleModeOf(text: string, signals?: { person?: boolean; peri
   return signals?.person || signals?.period || (PAST_VERB_RE.test(text) && !ADVICE_RE.test(text)) ? 'fact' : null;
 }
 
-// AQ-1: вопрос о количестве, сумме, среднем, «с кем чаще». «Сколько дней прошло» и
-// «на сколько месяцев» — справка о сроке, не счёт: «сколько» без признака счёта не берётся.
-const COUNT_RE = new RegExp(`${B}(сколько\\s+(раз|всего)|в сумме|в общей сложности|в среднем|чаще|реже)(?![а-яё])|${B}сколько[^.?!]{0,40}(${B}за\\s+(эт[уо]т?|т[уо]т?|прошл[а-яё]+\\s+)?[а-яё0-9]|потрат|заплат|отлож|накопил|заработ)`, 'i');
-// AQ-2: справка — вопрос о дате, числе, имени, месте; «почему», совет и «что со мной» — нет.
+// AQ-1/AQ-2 (аудит 12.12-2, Н-1): тип вопроса решается только по самому вопросу —
+// последнему предложению со знаком вопроса (или реплике, которая начинается с
+// вопросительного слова и не кончается «!»). Утверждение с вопросом в конце («Я стала
+// реже звонить маме. Это плохо?») и восклицание («Сколько раз я просила…!») — не счёт.
+const QUESTION_PART_RE = /[^.?!]+[.?!]*/g;
+function questionPart(text: string): string | null {
+  const asked = (text.match(QUESTION_PART_RE) ?? []).map(s => s.trim()).filter(s => s.endsWith('?'));
+  if (asked.length > 0) return asked[asked.length - 1]!;
+  if (/!\s*$/.test(text)) return null;
+  return QUESTION_RE.test(text) ? text.trim() : null;
+}
+// Счёт — только при вопросительном слове счёта: «сколько» с признаком суммы или периода,
+// либо «с кем / где / кого … чаще / реже». «Сколько дней прошло» и «на сколько месяцев» —
+// справка о сроке, не счёт.
+const COUNT_RE = new RegExp(`${B}сколько(?![а-яё])[^.?!]{0,40}(${B}(раз|всего|в сумме|в общей сложности|в среднем)(?![а-яё])|${B}за\\s+(эт[уо]т?|т[уо]т?|прошл[а-яё]+\\s+)?[а-яё0-9]|потрат|заплат|отлож|накопил|заработ)|${B}(с кем|кого|где|куда|когда|чего|что|как(ой|ую|ие|ое))(?![а-яё])[^.?!]{0,30}${B}(чаще|реже)(?![а-яё])`, 'i');
+// Справка — вопрос о дате, числе, имени, месте.
 const LOOKUP_START_RE = /^\s*(когда|в как(ой|ом|ую|ие)|как(ой|ая|ое|ие|ую|им)|сколько|где|куда|откуда|кто|кому|кого|с кем|как звали|на сколько|во сколько|по каким)(?![а-яё])/i;
 const LOOKUP_OR_RE = /\sили\s[^.?!]*\?\s*$/i;
-const MEANING_RE = /(?:^|[^а-яё])(почему|зачем|что со мной|что (это )?значит|как (ты )?думаешь|разбер|может,? я)(?![а-яё])/i;
+// Вопрос о смысле и вине — не справка и не счёт.
+const MEANING_RE = /(?:^|[^а-яё])(почему|зачем|что со мной|что (это )?значит|как (ты )?думаешь|разбер|может,? я)(?![а-яё])|(?:^|[^а-яё])(неправ|виноват)/i;
+// Обзор «какие записи / все заметки про …» с названным человеком хроника видит как `fact`.
+const OVERVIEW_RE = /(?:^|[^а-яё])(как(ие|ую|ой)|вс[её]|все)(?![а-яё])[^.?!]{0,20}(запис|замет|упоминани)/i;
 
 /** Тип вопроса для строк правила хода (AQ-1/AQ-2). Обзор и «как менялось» — ни то ни другое. */
 export function answerKindOf(text: string, mode: ChronicleMode): { count: boolean; lookup: boolean } {
-  if (mode === 'all' || mode === 'evolution') return { count: false, lookup: false };
-  const meaning = MEANING_RE.test(text) || ADVICE_RE.test(text);
+  const none = { count: false, lookup: false };
+  if (mode === 'all' || mode === 'evolution') return none;
+  const q = questionPart(text);
+  if (!q || OVERVIEW_RE.test(q) || MEANING_RE.test(q) || ADVICE_RE.test(q)) return none;
   return {
-    count: COUNT_RE.test(text) && !meaning,
-    lookup: !meaning && (mode === 'first' || mode === 'decision' || LOOKUP_START_RE.test(text) || LOOKUP_OR_RE.test(text)),
+    count: COUNT_RE.test(q),
+    lookup: mode === 'first' || mode === 'decision' || LOOKUP_START_RE.test(q) || LOOKUP_OR_RE.test(q),
   };
 }
 
@@ -283,8 +300,8 @@ export function buildTopicChronicle(input: {
   }
   if (parts.length === 0) return null;
   if (v2) {
-    // Метки типа — в том же абзаце, что метка хода: обрезка длинного контекста
-    // сохраняет первый абзац.
+    // Метки типа — в том же абзаце, что метка хода. Обрезка длинного контекста режет
+    // с начала и потерянные метки возвращает в начало (useAIChat, аудит 12.12-2 Н-3).
     const kind = answerKindOf(text, mode);
     parts.unshift([ARCHIVE_TURN_MARK, kind.count ? ARCHIVE_COUNT_MARK : null, kind.lookup && lookupRule ? ARCHIVE_LOOKUP_MARK : null].filter(Boolean).join('\n'));
   }

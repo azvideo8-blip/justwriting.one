@@ -51,4 +51,10 @@ describe('sourcesStillVisible', () => {
   it('разговор о вставленном тексте (S-63, строки в documents нет) — да', async () => {
     expect(await sourcesStillVisible({ noteIds: [], dialogueIds: ['pasted'] })).toBe(true);
   });
+  // Аудит 12.12-2, Н-4: разговор-источник предпочтения. Мутация: убрать цикл по
+  // memoryDialogueIds → первый красный; проверять его через dialogueFacetVisible → второй.
+  it('разговор памяти: надгробие — нет; головы нет (не доехал, ручная память) — да', async () => {
+    expect(await sourcesStillVisible({ noteIds: [], memoryDialogueIds: ['dead'] })).toBe(false);
+    expect(await sourcesStillVisible({ noteIds: [], memoryDialogueIds: ['manual', 'gone', 'live'] })).toBe(true);
+  });
 });

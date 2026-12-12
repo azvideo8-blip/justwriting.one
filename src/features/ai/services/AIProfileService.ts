@@ -378,6 +378,7 @@ export const AIProfileService = {
           ...chatMemories.filter(m => m.kind === 'preference').flatMap(m => m.sourceDocumentIds ?? []),
         ]),
         dialogueIds: new Set(facets.flatMap(f => f.dialogueIds ?? [])),
+        memoryDialogueIds: new Set(chatMemories.filter(m => m.kind === 'preference').flatMap(m => m.sourceDialogueId ? [m.sourceDialogueId] : [])),
       };
       const stillValid = async (): Promise<boolean> =>
         getPortraitEpoch() === startEpoch && await sourcesStillVisible(sources);

@@ -4,8 +4,10 @@
 // Мутации, на которых тесты краснеют:
 //  - убрать ветку `mode === 'all' || mode === 'evolution'` → «обзор не получает строк»;
 //  - COUNT_RE без признака счёта («сколько» любое) → «справка о сроке — не счёт»;
-//  - убрать `!meaning` у lookup → «совет и „почему“ — не справка»;
-//  - убрать `kind.count ? ARCHIVE_COUNT_MARK` / `lookupRule &&` → тесты блока.
+//  - убрать `MEANING_RE.test(q)` → «совет и „почему“ — ни то ни другое»;
+//  - убрать `kind.count ? ARCHIVE_COUNT_MARK` / `lookupRule &&` → тесты блока;
+//  - судить по всей реплике вместо `questionPart`, убрать OVERVIEW_RE или «неправ/виноват»
+//    из MEANING_RE → «не справка и не счёт».
 import { describe, it, expect } from 'vitest';
 import { answerKindOf, buildTopicChronicle, chronicleModeOf, type ChronicleNote } from '../topicChronicle';
 import { ARCHIVE_COUNT_MARK, ARCHIVE_LOOKUP_MARK, ARCHIVE_TURN_MARK } from '../../../../../shared/ai/archiveAnswerRule';
@@ -51,7 +53,26 @@ const NEITHER = [
   'Почему я чаще ссорилась с Ниной, чем с Ритой?',
 ];
 
+// Аудит 12.12-2, Н-1: ложные срабатывания — обзор с человеком, вопрос о вине и оценке,
+// утверждение с вопросом в конце, восклицание.
+const FALSE_POSITIVES = [
+  'Какие записи у меня есть про маму?',
+  'Какие заметки я вела про мужа в этом году?',
+  'Где я была неправа с мамой?',
+  'Кто виноват, что мы с мужем поссорились?',
+  'Я стала реже звонить маме. Это плохо?',
+  'Я в среднем сплю по 5 часов, это мало?',
+  'Сколько раз я просила мужа не звонить мне на работу!',
+  'Я за осень потратила кучу денег на такси. Нормально ли это?',
+];
+const kindWithPersons = (q: string) => {
+  const mode = chronicleModeOf(q, { person: /мам|муж/i.test(q) });
+  expect(mode, q).not.toBeNull();
+  return answerKindOf(q, mode!);
+};
+
 describe('answerKindOf', () => {
+  it.each(FALSE_POSITIVES)('не справка и не счёт: %s', q => expect(kindWithPersons(q)).toEqual({ count: false, lookup: false }));
   it.each(COUNT)('счёт: %s', q => expect(kind(q).count).toBe(true));
   it.each(LOOKUP_NOT_COUNT)('справка, не счёт: %s', q => expect(kind(q)).toEqual({ count: false, lookup: true }));
   it.each(NEITHER)('совет и «почему» — ни то ни другое: %s', q => expect(kind(q)).toEqual({ count: false, lookup: false }));
