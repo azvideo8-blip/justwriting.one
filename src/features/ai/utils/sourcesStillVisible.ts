@@ -7,6 +7,10 @@ import { dialogueFacetVisible } from './dialogueFacetVisibility';
 interface AiSources {
   noteIds: Iterable<string>;
   dialogueIds?: Iterable<string>;
+  /** Разговоры, из которых извлечена память (аудит 12.12-2, Н-4). Как в
+   *  `dropDeadDialogueMemories`: удалён только разговор-надгробие; головы нет — не
+   *  ужесточаем (разговор мог не доехать, у ручной памяти головы нет вовсе). */
+  memoryDialogueIds?: Iterable<string>;
 }
 
 /**
@@ -24,6 +28,9 @@ export async function sourcesStillVisible(src: AiSources): Promise<boolean> {
     for (const id of src.noteIds) if (hidden.has(id)) return false;
     for (const id of src.dialogueIds ?? []) {
       if (!dialogueFacetVisible(await db.get('aiDialogues', id), hidden)) return false;
+    }
+    for (const id of src.memoryDialogueIds ?? []) {
+      if ((await db.get('aiDialogues', id))?.deletedAt) return false;
     }
     return true;
   } catch (e) {

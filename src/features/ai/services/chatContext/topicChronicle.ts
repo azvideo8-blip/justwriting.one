@@ -5,7 +5,7 @@ import { reportError } from '../../../../shared/errors/reportError';
 import { formatDateYYYYMMDD } from './corpusStats';
 import { loadAnalysedIds } from '../../utils/retrieval/docSnapshot';
 import { isExcludedFromAI } from '../../utils/isExcludedFromAI';
-import { ARCHIVE_TURN_MARK } from '../../../../shared/ai/archiveAnswerRule';
+import { ARCHIVE_COUNT_MARK, ARCHIVE_LOOKUP_MARK, ARCHIVE_TURN_MARK } from '../../../../shared/ai/archiveAnswerRule';
 
 /**
  * Хроника по вопросу (стенд ai-memory-base-fable-2026-11).
@@ -55,6 +55,42 @@ export function chronicleModeOf(text: string, signals?: { person?: boolean; peri
   for (const [mode, re] of MODE_PATTERNS) if (re.test(text)) return mode;
   if (!QUESTION_RE.test(text)) return null;
   return signals?.person || signals?.period || (PAST_VERB_RE.test(text) && !ADVICE_RE.test(text)) ? 'fact' : null;
+}
+
+// AQ-1/AQ-2 (аудит 12.12-2, Н-1): тип вопроса решается только по самому вопросу —
+// последнему предложению со знаком вопроса (или реплике, которая начинается с
+// вопросительного слова и не кончается «!»). Утверждение с вопросом в конце («Я стала
+// реже звонить маме. Это плохо?») и восклицание («Сколько раз я просила…!») — не счёт.
+// Граница фразы — знак, пробел и заглавная: точки в «01.11», «2025 г.», «т.е.» фразу не рвут.
+const SENTENCE_SPLIT_RE = /(?<=[.?!])\s+(?=[A-ZА-ЯЁ«"])/;
+function questionPart(text: string): string | null {
+  const asked = text.split(SENTENCE_SPLIT_RE).map(s => s.trim()).filter(s => s.endsWith('?'));
+  if (asked.length > 0) return asked[asked.length - 1]!;
+  if (/!\s*$/.test(text)) return null;
+  return QUESTION_RE.test(text) ? text.trim() : null;
+}
+// Счёт — только при вопросительном слове счёта: «сколько» с признаком суммы или периода,
+// либо «с кем / где / кого … чаще / реже». «Сколько дней прошло» и «на сколько месяцев» —
+// справка о сроке, не счёт.
+const COUNT_RE = new RegExp(`${B}сколько(?![а-яё])[^.?!]{0,40}(${B}(раз|всего|в сумме|в общей сложности|в среднем)(?![а-яё])|${B}за\\s+(эт[уо]т?|т[уо]т?|прошл[а-яё]+\\s+)?[а-яё0-9]|потрат|заплат|отлож|накопил|заработ)|${B}(с кем|кого|где|куда|когда|чего|что|как(ой|ую|ие|ое))(?![а-яё])[^.?!]{0,30}${B}(чаще|реже)(?![а-яё])`, 'i');
+// Справка — вопрос о дате, числе, имени, месте.
+const LOOKUP_START_RE = /^\s*(когда|в как(ой|ом|ую|ие)|как(ой|ая|ое|ие|ую|им)|сколько|где|куда|откуда|кто|кому|кого|с кем|как звали|на сколько|во сколько|по каким)(?![а-яё])/i;
+const LOOKUP_OR_RE = /\sили\s[^.?!]*\?\s*$/i;
+// Вопрос о смысле и вине — не справка и не счёт.
+const MEANING_RE = /(?:^|[^а-яё])(почему|зачем|что со мной|что (это )?значит|как (ты )?думаешь|разбер|может,? я)(?![а-яё])|(?:^|[^а-яё])(неправ|виноват)/i;
+// Обзор «какие записи / все заметки про …» с названным человеком хроника видит как `fact`.
+const OVERVIEW_RE = /(?:^|[^а-яё])(как(ие|ую|ой)|вс[её]|все)(?![а-яё])[^.?!]{0,20}(запис|замет|упоминани)/i;
+
+/** Тип вопроса для строк правила хода (AQ-1/AQ-2). Обзор и «как менялось» — ни то ни другое. */
+export function answerKindOf(text: string, mode: ChronicleMode): { count: boolean; lookup: boolean } {
+  const none = { count: false, lookup: false };
+  if (mode === 'all' || mode === 'evolution') return none;
+  const q = questionPart(text);
+  if (!q || OVERVIEW_RE.test(q) || MEANING_RE.test(q) || ADVICE_RE.test(q)) return none;
+  return {
+    count: COUNT_RE.test(q),
+    lookup: mode === 'first' || mode === 'decision' || LOOKUP_START_RE.test(q) || LOOKUP_OR_RE.test(q),
+  };
 }
 
 export interface ChronicleNote {
@@ -155,8 +191,10 @@ export function buildTopicChronicle(input: {
   withFocus: boolean;
   /** Вторая версия подачи; без неё блок как в 0.11.10, кроме отрывков ленты (длина и сшивка кусков — общие). */
   v2?: boolean | undefined;
+  /** Флаг `answer_lookup_rule` (AQ-2): метка справки. Строка счёта (AQ-1) — всем с v2. */
+  lookupRule?: boolean | undefined;
 }): ChronicleResult | null {
-  const { text, mode, turnEmb, notes, corpus, forcedIds, skipFocusIds, withFocus, v2 } = input;
+  const { text, mode, turnEmb, notes, corpus, forcedIds, skipFocusIds, withFocus, v2, lookupRule } = input;
   const stems = queryStems(text);
   const scored = notes.map(n => {
     let score = -1;
@@ -262,7 +300,12 @@ export function buildTopicChronicle(input: {
     }
   }
   if (parts.length === 0) return null;
-  if (v2) parts.unshift(ARCHIVE_TURN_MARK);
+  if (v2) {
+    // Метки типа — в том же абзаце, что метка хода. Обрезка длинного контекста режет
+    // с начала и потерянные метки возвращает в начало (useAIChat, аудит 12.12-2 Н-3).
+    const kind = answerKindOf(text, mode);
+    parts.unshift([ARCHIVE_TURN_MARK, kind.count ? ARCHIVE_COUNT_MARK : null, kind.lookup && lookupRule ? ARCHIVE_LOOKUP_MARK : null].filter(Boolean).join('\n'));
+  }
   const shown = [...focus, ...timeline];
   return {
     block: parts.join('\n\n'),
@@ -287,8 +330,10 @@ export async function buildTopicChronicleBlock(deps: {
   nameRegexes?: RegExp[] | undefined;
   /** Флаг `answer_chronicle_v2`. Спрашивается только когда хроника нужна; сбой чтения — false. */
   v2Enabled?: (() => Promise<boolean>) | undefined;
+  /** Флаг `answer_lookup_rule` (AQ-2). Сбой чтения — false. */
+  lookupEnabled?: (() => Promise<boolean>) | undefined;
 }): Promise<ChronicleResult | null> {
-  const { text, turnEmb, db, minTime, maxTime, performedFullSearch, injectedDocumentIds, nameRegexes, allEmbeddings, v2Enabled } = deps;
+  const { text, turnEmb, db, minTime, maxTime, performedFullSearch, injectedDocumentIds, nameRegexes, allEmbeddings, v2Enabled, lookupEnabled } = deps;
   const mode = chronicleModeOf(text, {
     person: (nameRegexes?.length ?? 0) > 0,
     period: minTime !== undefined || maxTime !== undefined,
@@ -296,10 +341,11 @@ export async function buildTopicChronicleBlock(deps: {
   if (!mode || !turnEmb) return null;
   if (mode === 'fact' && performedFullSearch) return null;
   try {
-    const [allEmb, docs, v2] = await Promise.all([
+    const [allEmb, docs, v2, lookupRule] = await Promise.all([
       allEmbeddings ?? AIEmbeddingService.getAll(),
       db.getAll('documents'),
       v2Enabled ? v2Enabled().catch(() => false) : false,
+      lookupEnabled ? lookupEnabled().catch(() => false) : false,
     ]);
     const analysed = await loadAnalysedIds(); // TR-9
     const live = docs.filter(d => {
@@ -328,6 +374,7 @@ export async function buildTopicChronicleBlock(deps: {
       skipFocusIds: new Set(injectedDocumentIds),
       withFocus: !performedFullSearch,
       v2,
+      lookupRule,
     });
     if (result) injectedDocumentIds.push(...result.ids);
     return result;

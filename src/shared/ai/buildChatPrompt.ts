@@ -5,7 +5,7 @@
 // and 500s the whole /api/chat endpoint. Vite resolves the .js → .ts for the SPA.
 import { z } from 'zod';
 import { PERSONA_PROMPTS, TOPIC_GUARD, NOTES_GUARD_BASE, NOTES_GUARD_STRICT, NOTES_SEARCH_GUARD, OPEN_QUESTION_POOL, REFLECTION_GUIDE, REFLECTION_GUIDE_NOTE, leanReflectionGuide, SAFETY_GUIDE, EDITOR_PROMPT_BODY, EDITOR_EVAL_TAIL, EDITOR_LIST_TAIL } from './prompts.js';
-import { ARCHIVE_TURN_MARK, archiveAnswerRule } from './archiveAnswerRule.js';
+import { ARCHIVE_COUNT_MARK, ARCHIVE_LOOKUP_MARK, ARCHIVE_TURN_MARK, archiveAnswerRule } from './archiveAnswerRule.js';
 import { HYPOTHESIS_PERSONAS, HYPOTHESIS_TURN_MARK, HYPOTHESIS_RULE, HYPOTHESIS_DIRECT_MARK, HYPOTHESIS_RULE_DIRECT, HYPOTHESIS_LIGHT_MARK, HYPOTHESIS_RULE_LIGHT, HYPOTHESIS_BODY_LINE, hasDayBodyState, hypothesisRuleFor } from './hypothesisRule.js';
 import { INSIGHT_RECALL_MARK, INSIGHT_RECALL_RULE } from './insightRecall.js';
 import { TA_STEP_LINES, taStepOf, type TaStep } from './taRule.js';
@@ -301,7 +301,7 @@ export function buildChatSystemPrompt(params: ChatPromptParams): string {
   // неё (флаг выключен, старый клиент) промпт побайтно прежний. У редактора свой
   // формат (пост), строгий ход по заметке хронику не получает.
   if (documentContent && !strictNote && personaId !== 'editor' && crisis !== true && documentContent.includes(ARCHIVE_TURN_MARK)) {
-    base += `\n\n---\n${archiveAnswerRule(responseLength)}`;
+    base += `\n\n---\n${archiveAnswerRule(responseLength, { count: documentContent.includes(ARCHIVE_COUNT_MARK), lookup: documentContent.includes(ARCHIVE_LOOKUP_MARK) })}`;
   }
 
   // Осторожная гипотеза (флаг chat_hypotheses): метку ставит клиент, когда в ходе

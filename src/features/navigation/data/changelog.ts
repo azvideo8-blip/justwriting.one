@@ -24,6 +24,29 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.53',
+    date: '2026-12-12',
+    announce: false,
+    items: [
+      better(
+        'На вопрос «сколько раз» или «сколько всего» ИИ сначала выписывает по датам то, что идёт в счёт, а итог называет после списка — счёт по записям стал точнее.',
+        'For “how many times” or “how much in total” questions, the AI first lists what counts, by date, and gives the total after the list — counting across your entries is more accurate.',
+      ),
+      better(
+        'Вопрос о количестве или сумме сам идёт с рассуждением, пока не кончился дневной лимит рассуждений.',
+        'A question about a count or a total now uses reasoning on its own while your daily reasoning limit lasts.',
+      ),
+      better(
+        'На вопрос-справку — дата, имя, сумма, что решено — ИИ отвечает фактом и не задаёт встречного вопроса в конце.',
+        'For a lookup question — a date, a name, an amount, what was decided — the AI answers with the fact and does not end with a counter-question.',
+      ),
+      fix(
+        '«Обновить профиль» останавливается, если в это время удалили разговор, из которого ИИ запомнил твоё пожелание.',
+        '“Refresh profile” stops if the conversation the AI learned your preference from is deleted while it runs.',
+      ),
+    ],
+  },
+  {
     version: '0.11.52',
     date: '2026-12-12',
     announce: false,

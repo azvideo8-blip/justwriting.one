@@ -34,9 +34,28 @@ export const ARCHIVE_ANSWER_RULE = 'ЭТОТ ХОД — ВОПРОС О ЗАПИ
  * на «объёмно» ответ оставался коротким. Потолок теперь от `responseLength`;
  * «нормально» (и без настройки) — прежний текст побайтно (стенд мерил его).
  */
-export function archiveAnswerRule(responseLength?: 'short' | 'standard' | 'detailed' | null): string {
-  if (responseLength === 'short' || responseLength === 'detailed') {
-    return ARCHIVE_ANSWER_RULE.slice(0, -LENGTH_LINE.standard.length) + LENGTH_LINE[responseLength];
-  }
-  return ARCHIVE_ANSWER_RULE;
+export function archiveAnswerRule(
+  responseLength?: 'short' | 'standard' | 'detailed' | null,
+  kind?: { count?: boolean; lookup?: boolean },
+): string {
+  const extra = [kind?.count ? COUNT_RULE : null, kind?.lookup ? LOOKUP_RULE : null].filter(Boolean).map(l => `${l}\n`).join('');
+  const length = responseLength === 'short' || responseLength === 'detailed' ? responseLength : 'standard';
+  if (!extra && length === 'standard') return ARCHIVE_ANSWER_RULE;
+  return ARCHIVE_ANSWER_RULE.slice(0, -LENGTH_LINE.standard.length) + extra + LENGTH_LINE[length];
 }
+
+/**
+ * Стенд качества ответа (Fable 12.12, REPORT-ai-answer-quality-fable-2026-12, AQ-1/AQ-2).
+ * Тип вопроса решает клиент и кладёт метку второй строкой после ARCHIVE_TURN_MARK;
+ * сервер по ней ставит строку правила перед строкой о длине. Метки нет — правило
+ * побайтно прежнее. На обзор («что я писала про…») строки не ставятся: с ними модель
+ * тащит в обзор ещё больше записей не по вопросу (74 % → 92 %).
+ */
+export const ARCHIVE_COUNT_MARK = '[Вопрос о количестве или сумме]';
+export const ARCHIVE_LOOKUP_MARK = '[Вопрос-справка]';
+
+/** Счёт и сумма: 71 % → 88–90 % верных. Правило первой фразы велело назвать число до подсчёта. */
+export const COUNT_RULE = '— Вопрос о количестве или сумме («сколько раз», «сколько всего», «сколько в сумме») — исключение из правила первой фразы: сначала выпиши по датам то, что идёт в счёт, по строке на запись, с числом и ссылкой; итог назови после списка одной фразой и сверь его со списком. В счёт бери только то, что в записи действительно произошло: намерение, отмену, брошенное и купленное впрок не считай, а коротко назови отдельно.';
+
+/** Справка: встречный вопрос в конце был у 93 % ответов, со строкой — 0; точность та же. */
+export const LOOKUP_RULE = '— На вопрос-справку (дата, день недели, число, сумма, имя, что решено) ответ кончается фактом: встречного вопроса в конце не задавай и продолжить разговор не предлагай. Вопрос в конце уместен, только когда человек спросил о смысле, причинах или попросил разобрать.';
