@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.53 — 2026-12-12
+
+- **[RU]** На вопрос «сколько раз» или «сколько всего» ИИ сначала выписывает по датам то, что идёт в счёт, а итог называет после списка — счёт по записям стал точнее.
+- **[EN]** For “how many times” or “how much in total” questions, the AI first lists what counts, by date, and gives the total after the list — counting across your entries is more accurate.
+- **[RU]** Вопрос о количестве или сумме сам идёт с рассуждением, пока не кончился дневной лимит рассуждений.
+- **[EN]** A question about a count or a total now uses reasoning on its own while your daily reasoning limit lasts.
+- **[RU]** На вопрос-справку — дата, имя, сумма, что решено — ИИ отвечает фактом и не задаёт встречного вопроса в конце.
+- **[EN]** For a lookup question — a date, a name, an amount, what was decided — the AI answers with the fact and does not end with a counter-question.
+- **[RU]** «Обновить профиль» останавливается, если в это время удалили разговор, из которого ИИ запомнил твоё пожелание.
+- **[EN]** “Refresh profile” stops if the conversation the AI learned your preference from is deleted while it runs.
+
 ## 0.11.52 — 2026-12-12
 
 - **[RU]** Удалённый разговор больше не уходит ИИ, пока идёт «Проверить грани», и его пересказ не попадает в следующие пачки.

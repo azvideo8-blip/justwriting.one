@@ -61,9 +61,10 @@ export function chronicleModeOf(text: string, signals?: { person?: boolean; peri
 // последнему предложению со знаком вопроса (или реплике, которая начинается с
 // вопросительного слова и не кончается «!»). Утверждение с вопросом в конце («Я стала
 // реже звонить маме. Это плохо?») и восклицание («Сколько раз я просила…!») — не счёт.
-const QUESTION_PART_RE = /[^.?!]+[.?!]*/g;
+// Граница фразы — знак, пробел и заглавная: точки в «01.11», «2025 г.», «т.е.» фразу не рвут.
+const SENTENCE_SPLIT_RE = /(?<=[.?!])\s+(?=[A-ZА-ЯЁ«"])/;
 function questionPart(text: string): string | null {
-  const asked = (text.match(QUESTION_PART_RE) ?? []).map(s => s.trim()).filter(s => s.endsWith('?'));
+  const asked = text.split(SENTENCE_SPLIT_RE).map(s => s.trim()).filter(s => s.endsWith('?'));
   if (asked.length > 0) return asked[asked.length - 1]!;
   if (/!\s*$/.test(text)) return null;
   return QUESTION_RE.test(text) ? text.trim() : null;

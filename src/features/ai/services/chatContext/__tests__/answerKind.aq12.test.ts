@@ -71,7 +71,15 @@ const kindWithPersons = (q: string) => {
   return answerKindOf(q, mode!);
 };
 
+// Ревью 0.11.53: точка внутри даты или сокращения — не конец фразы.
+// Мутация: делить фразы по любой точке → красный.
+const DOTTED_COUNT = [
+  'Сколько раз я ходила в бассейн с 01.11 по 30.11?',
+  'Сколько я потратила на такси, т.е. всего за осень?',
+];
+
 describe('answerKindOf', () => {
+  it.each(DOTTED_COUNT)('счёт с точкой внутри фразы: %s', q => expect(answerKindOf(q, 'fact').count).toBe(true));
   it.each(FALSE_POSITIVES)('не справка и не счёт: %s', q => expect(kindWithPersons(q)).toEqual({ count: false, lookup: false }));
   it.each(COUNT)('счёт: %s', q => expect(kind(q).count).toBe(true));
   it.each(LOOKUP_NOT_COUNT)('справка, не счёт: %s', q => expect(kind(q)).toEqual({ count: false, lookup: true }));
