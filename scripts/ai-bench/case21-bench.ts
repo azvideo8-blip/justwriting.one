@@ -30,6 +30,7 @@ import { assembleChatPromptParams, buildChatSystemPrompt } from '../../src/share
 import { DEFAULT_AI_CHAT_MODEL } from '../../src/shared/ai/requestConfig';
 import { NOTES_GUARD_BASE } from '../../src/shared/ai/prompts';
 import { AI_WRITTEN_LINE, formatRefTag } from '../../src/features/ai/utils/attachedNoteFormat';
+import { qoderAsk, QODER_MODEL } from './qoderAsk';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 type Arm = 'base' | 'fix';
@@ -163,13 +164,16 @@ const RUNS = Number(arg('--runs', '8'));
 const ONLY = arg('--only')?.split(',');
 const PERSONAS = (arg('--personas', 'group_psychology,cbt,coach') ?? '').split(',');
 const OUT = arg('--out', '/tmp/case21-bench.json')!;
-const MODEL = process.env.CASE21_MODEL ?? DEFAULT_AI_CHAT_MODEL;
+// --via qoder: через Qoder CLI (подписка), без ключа поставщика.
+const VIA_QODER = arg('--via') === 'qoder';
+const MODEL = VIA_QODER ? `qoder:${QODER_MODEL}` : process.env.CASE21_MODEL ?? DEFAULT_AI_CHAT_MODEL;
 const KEY = process.env.OPENROUTER_API_KEY;
 const BASE = process.env.CASE21_BASE_URL ?? 'https://openrouter.ai/api/v1';
 const RESCORE = arg('--rescore');
-if (!KEY && !RESCORE) throw new Error('нужен OPENROUTER_API_KEY');
+if (!KEY && !RESCORE && !VIA_QODER) throw new Error('нужен OPENROUTER_API_KEY (или --via qoder)');
 
 async function ask(system: string, messages: Msg[]): Promise<{ text: string; cost: number }> {
+  if (VIA_QODER) return qoderAsk(system, messages);
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await fetch(`${BASE}/chat/completions`, {
