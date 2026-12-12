@@ -2,7 +2,7 @@ import { getLocalDb } from '../../../core/storage/localDb';
 import type { AIProfileFacet } from '../../../core/storage/localDb';
 import { AIProfileFacetBuilder, type FacetBuildProgress, type FacetBuildResult } from './AIProfileFacetBuilder';
 import { AIProfileFacetSummarizer } from './AIProfileFacetSummarizer';
-import { isExcludedFromAI, isPastedAttachmentId } from '../utils/isExcludedFromAI';
+import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
 import { dialogueFacetVisible } from '../utils/dialogueFacetVisibility';
 import { reportError } from '../../../shared/errors/reportError';
@@ -40,16 +40,8 @@ export const AIProfileFacetService = {
     // скрыта заметка-тема, — не источник видимой грани. Не прочитался список
     // диалогов («нет ответа») — грань с `dialogueIds` не видна; грань без них
     // остаётся на своём месте, страж не прячет всё подряд.
-    const hiddenIdsRaw = hiddenNoteIdsFromDocs(docs);
-    // S-63: «вставленный текст» живёт под id `pasted-<ts>`, строки в `documents`
-    // у него нет и не будет — правило «заметки нет — нельзя» к нему не относится
-    // (тот же вырез, что у истории чата `aiChatTransport.ts:278` и у
-    // `attachedNoteAppendix`). Без него тема или цитата вставленного текста
-    // прятала бы грань навсегда: пересборка — только по действию человека.
-    const hiddenIds = {
-      has: (id: string) => !isPastedAttachmentId(id) && hiddenIdsRaw.has(id),
-      size: hiddenIdsRaw.size,
-    };
+    // S-63 (вставленный текст) учтён в самом dialogueFacetVisible.
+    const hiddenIds = hiddenNoteIdsFromDocs(docs);
     // Чтение списка диалогов нужно только если хоть одна грань на них ссылается:
     // при выключенном ff_dialogues_in_facets их не несёт ни одна, а `aiDialogues`
     // — самое большое ИИ-хранилище (замер: 300 диалогов ≈ 2,6 МБ).

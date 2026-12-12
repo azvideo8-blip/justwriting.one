@@ -12,7 +12,6 @@ import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncServ
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 import { dialogueFacetVisible } from '../utils/dialogueFacetVisibility';
 import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
-import { isPastedAttachmentId } from '../utils/isExcludedFromAI';
 
 const MIN_FACET_NOTES = 2;
 const MAX_EXCERPTS = 14;
@@ -108,8 +107,7 @@ export const AIProfileFacetBuilder = {
         const dialogueEventsAll = await db.getAll('aiDialogueEvents');
         try {
           const docsForVis = await db.getAll('documents');
-          const hiddenRaw = hiddenNoteIdsFromDocs(docsForVis);
-          const hiddenIds = { has: (id: string) => !isPastedAttachmentId(id) && hiddenRaw.has(id), size: hiddenRaw.size };
+          const hiddenIds = hiddenNoteIdsFromDocs(docsForVis);
           const dialogues = new Map((await db.getAll('aiDialogues')).map(d => [d.id, d]));
           dialogueEvents = dialogueEventsAll.filter(e => dialogueFacetVisible(dialogues.get(e.dialogueId), hiddenIds));
         } catch (e) {

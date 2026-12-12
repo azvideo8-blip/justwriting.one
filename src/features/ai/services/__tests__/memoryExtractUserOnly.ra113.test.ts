@@ -17,7 +17,15 @@ vi.mock('../../utils/aiDegradationReporter', () => ({ reportAIDegradation: vi.fn
 import { AIChatMemoryService } from '../AIChatMemoryService';
 
 describe('RA1-13: память извлекается только из реплик человека', () => {
-  beforeEach(() => extractChatMemory.mockClear());
+  // Н-2 (12.12): извлечение идёт только по сохранённому живому разговору — на
+  // проде ход сохранён до вызова (useAIChat), здесь головы кладутся заранее.
+  beforeEach(async () => {
+    extractChatMemory.mockClear();
+    const { getLocalDb } = await import('../../../../core/storage/localDb');
+    const db = await getLocalDb();
+    await db.put('aiDialogues', { id: 'd13', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
+    await db.put('aiDialogues', { id: 'd13b', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
+  });
 
   it('факт, сказанный только ИИ, в извлечение не попадает', async () => {
     const aiOnlyFact = 'ты ненавидишь утренние созвоны и хочешь уйти с работы в марте';

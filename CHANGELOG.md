@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.52 — 2026-12-12
+
+- **[RU]** Удалённый разговор больше не уходит ИИ, пока идёт «Проверить грани», и его пересказ не попадает в следующие пачки.
+- **[EN]** A deleted conversation is no longer sent to the AI while “Check facets” is running, and its summary does not reach later batches.
+- **[RU]** Из удалённого разговора не извлекается память, а память, дописанная в момент удаления, ИИ не получает.
+- **[EN]** Memory is no longer extracted from a deleted conversation, and memory written at the moment of deletion is not given to the AI.
+- **[RU]** «Обновить профиль» останавливается, если заметку скрыли от ИИ в другой вкладке или на другом устройстве, и такой портрет не сохраняется.
+- **[EN]** “Refresh profile” stops if a note is hidden from the AI in another tab or on another device, and such a portrait is not saved.
+- **[RU]** Грань, связанная с разговором о вставленном тексте, больше не пропускается при проверке граней.
+- **[EN]** A facet tied to a conversation about pasted text is no longer skipped when facets are checked.
+
 ## 0.11.51 — 2026-12-11
 
 - **[RU]** ИИ не выдаёт выдуманную фразу за слова из твоей записи, даже если подводит её словами «я спросил»: в ответе по записям такая фраза удаляется.

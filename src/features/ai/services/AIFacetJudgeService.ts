@@ -7,7 +7,7 @@ import type { CallAiOptions } from '../../../core/ai/callAi';
 import { getCurrentUser } from '../../../core/auth';
 import { isDayLimitError } from '../types/aiErrors';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
-import { dialogueCitesHidden } from '../utils/dialogueFacetVisibility';
+import { dialogueFacetVisible } from '../utils/dialogueFacetVisibility';
 import { hiddenNoteIdsFromDocs } from '../utils/hiddenNoteIds';
 import { reportError } from '../../../shared/errors/reportError';
 
@@ -110,8 +110,7 @@ export const AIFacetJudgeService = {
     const summaries = (await db.getAll('aiSummaries')) as SummaryRow[];
     const analysedIds = new Set(summaries.map(s => s.documentId));
     const embeddings = await AIEmbeddingService.getAll();
-    const dialogueEvents = await db.getAll('aiDialogueEvents');
-    const dialogueEventMap = new Map(dialogueEvents.map(e => [e.dialogueId, e]));
+    const dialogueEventMap = new Map((await db.getAll('aiDialogueEvents')).map(e => [e.dialogueId, e]));
 
     // Аудит 02.12 (H-1): заметку могут скрыть посреди прохода (он идёт минуты) —
     // видимость читается заново перед каждой отправкой, как в сборщике граней;
@@ -120,8 +119,12 @@ export const AIFacetJudgeService = {
     // Скрытые от ИИ (скрыта, в корзине, нет на устройстве) — отдельно от «видимых»
     // (там ещё и TR-9: неразобранная не видна, но её грань не отравлена).
     let hidden = hiddenNoteIdsFromDocs(await db.getAll('documents'));
-    const dialogues = await db.getAll('aiDialogues');
-    const hiddenDialoguesOf = () => new Set(dialogues.filter(d => dialogueCitesHidden(d, hidden)).map(d => d.id));
+    // Аудит 12.12 (Н-1): головы разговоров — не снимок на весь проход: разговор
+    // удаляют посреди него, и пересказ ушёл бы следующей пачкой. Перечитываются в
+    // recheckVisible. Правило getAll (DY6-3): нет на устройстве, надгробие или
+    // ведёт на скрытую заметку — не виден, и грань с ним не уходит вовсе.
+    let dialogues = new Map((await db.getAll('aiDialogues')).map(d => [d.id, d]));
+    const hiddenDialoguesOf = () => new Set(facets.flatMap(f => f.dialogueIds ?? []).filter(id => !dialogueFacetVisible(dialogues.get(id), hidden)));
     let hiddenDialogues = hiddenDialoguesOf();
     // Грань держит замок граней, и уборка скрытой заметки ждёт конца прохода. Текст
     // грани, у которой заметка или разговор скрыты от ИИ, не уходит вовсе — скрыли
@@ -133,7 +136,9 @@ export const AIFacetJudgeService = {
     const recheckVisible = async (): Promise<boolean> => {
       try {
         visible = await loadVisibleNoteKeys();
-        hidden = hiddenNoteIdsFromDocs(await (await getLocalDb()).getAll('documents'));
+        const fresh = await getLocalDb();
+        hidden = hiddenNoteIdsFromDocs(await fresh.getAll('documents'));
+        dialogues = new Map((await fresh.getAll('aiDialogues')).map(d => [d.id, d]));
         hiddenDialogues = hiddenDialoguesOf();
         return true;
       } catch (e) {

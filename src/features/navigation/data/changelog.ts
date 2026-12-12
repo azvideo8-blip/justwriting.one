@@ -24,6 +24,29 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.52',
+    date: '2026-12-12',
+    announce: false,
+    items: [
+      fix(
+        'Удалённый разговор больше не уходит ИИ, пока идёт «Проверить грани», и его пересказ не попадает в следующие пачки.',
+        'A deleted conversation is no longer sent to the AI while “Check facets” is running, and its summary does not reach later batches.',
+      ),
+      fix(
+        'Из удалённого разговора не извлекается память, а память, дописанная в момент удаления, ИИ не получает.',
+        'Memory is no longer extracted from a deleted conversation, and memory written at the moment of deletion is not given to the AI.',
+      ),
+      fix(
+        '«Обновить профиль» останавливается, если заметку скрыли от ИИ в другой вкладке или на другом устройстве, и такой портрет не сохраняется.',
+        '“Refresh profile” stops if a note is hidden from the AI in another tab or on another device, and such a portrait is not saved.',
+      ),
+      fix(
+        'Грань, связанная с разговором о вставленном тексте, больше не пропускается при проверке граней.',
+        'A facet tied to a conversation about pasted text is no longer skipped when facets are checked.',
+      ),
+    ],
+  },
+  {
     version: '0.11.51',
     date: '2026-12-11',
     announce: false,

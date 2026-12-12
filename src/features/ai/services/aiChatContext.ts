@@ -868,8 +868,7 @@ export function useAIChatContext(personaId: string): {
             const hiddenForDialogues = async () => {
               if (hiddenIdsCache) return hiddenIdsCache;
               const snap = await (docsSnap ??= loadDocumentSnapshot());
-              const hiddenRaw = hiddenNoteIdsFromDocs([...snap.values()]);
-              hiddenIdsCache = { has: (id: string) => !isPastedAttachmentId(id) && hiddenRaw.has(id), size: hiddenRaw.size };
+              hiddenIdsCache = hiddenNoteIdsFromDocs([...snap.values()]);
               return hiddenIdsCache;
             };
             for (const f of facetsCacheRef.current.facets) {
