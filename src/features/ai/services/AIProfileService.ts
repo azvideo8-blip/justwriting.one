@@ -13,6 +13,7 @@ import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 import { AIProfileFacetService } from './AIProfileFacetService';
 import { usableMemories } from './AIChatMemoryService';
+import { sourcesStillVisible } from '../utils/sourcesStillVisible';
 import { AIBackgroundBudget } from './AIBackgroundBudget';
 import { reportError } from '../../../shared/errors/reportError';
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
@@ -246,7 +247,7 @@ export const AIProfileService = {
       // скрыт или неизвестен (старая непросмотренная) — в промпт не идёт.
       const rawMemories = await db.getAll('aiChatMemory');
       const docsAll = await db.getAll('documents');
-      const chatMemories = usableMemories(rawMemories, docsAll);
+      const chatMemories = usableMemories(rawMemories, docsAll, await db.getAll('aiDialogues'));
       const preferences = chatMemories
         .filter(m => m.kind === 'preference')
         .map(m => `- ${m.text}`)
@@ -366,9 +367,23 @@ export const AIProfileService = {
       // Аудит 02.12 (H-1): разделы уходят модели по одному, проход идёт минуты. Скрытие
       // или удаление заметки поднимает эпоху портрета — следующий раздел (с темами и
       // выводами той заметки) уже не отправляется, проход сдаётся до записи.
+      // Аудит 12.12 (Н-3): эпоха — счётчик одной вкладки, скрытие в соседней или с
+      // другого устройства её не поднимает. Источники входов перечитываются из общей
+      // базы перед каждым разделом и перед записью.
+      const sources = {
+        noteIds: new Set([
+          ...allDocs.map(d => d.id),
+          ...facets.flatMap(f => f.noteIds),
+          // В промпт из памяти идут только предпочтения.
+          ...chatMemories.filter(m => m.kind === 'preference').flatMap(m => m.sourceDocumentIds ?? []),
+        ]),
+        dialogueIds: new Set(facets.flatMap(f => f.dialogueIds ?? [])),
+      };
+      const stillValid = async (): Promise<boolean> =>
+        getPortraitEpoch() === startEpoch && await sourcesStillVisible(sources);
       let invalidated = false;
       const callSection = async (sec: (typeof sections)[number]): Promise<string | null> => {
-        if (getPortraitEpoch() !== startEpoch) { invalidated = true; return null; }
+        if (!(await stillValid())) { invalidated = true; return null; }
         const result = await AIService.chat({
           personaId: 'custom',
           callType: 'system_task',
@@ -448,7 +463,7 @@ export const AIProfileService = {
       }
 
       // Пока шёл проход, удалили заметку — портрет мог опираться на неё (R3-009).
-      if (invalidated || getPortraitEpoch() !== startEpoch) {
+      if (invalidated || !(await stillValid())) {
         return { ok: false, error: 'invalidated_during_generation' };
       }
 

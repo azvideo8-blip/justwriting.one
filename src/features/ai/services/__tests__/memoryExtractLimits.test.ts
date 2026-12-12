@@ -25,7 +25,14 @@ import { AIChatMemoryService } from '../AIChatMemoryService';
 const msg = (role: string, content: string, type?: string) => ({ role, content, type });
 
 describe('извлечение памяти укладывается в контракт сервера', () => {
-  beforeEach(() => extractChatMemory.mockClear());
+  // Н-2 (12.12): извлечение идёт только по сохранённому живому разговору — на
+  // проде ход сохранён до вызова (useAIChat), здесь головы кладутся заранее.
+  beforeEach(async () => {
+    extractChatMemory.mockClear();
+    const { getLocalDb } = await import('../../../../core/storage/localDb');
+    const db = await getLocalDb();
+    await db.put('aiDialogues', { id: 'd1', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
+  });
 
   it('длинный диалог обрезается до предела схемы, а не до 40', async () => {
     const many = Array.from({ length: 60 }, (_, i) =>

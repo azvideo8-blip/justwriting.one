@@ -40,7 +40,11 @@ function docsById(docs: ReadonlyArray<CitableNoteDoc>): Map<string, CitableNoteD
  * них скрыт, в корзине или удалён. Память без источников — накопленная до
  * 0.10.4: не отдаётся, пока человек её не просмотрит (решение владельца, «в»).
  */
-function memorySourcesVisible(memory: AIChatMemory, byId: Map<string, CitableNoteDoc>): boolean {
+function memorySourcesVisible(memory: AIChatMemory, byId: Map<string, CitableNoteDoc>, dead: ReadonlySet<string>): boolean {
+  // Аудит 12.12 (Н-2): удаление разговора стирает его память, но надгробие ставится
+  // после (removeDialogueTraces ждёт замок граней), и извлечение могло дописать
+  // память в это окно. Память разговора-надгробия ИИ не получает.
+  if (memory.sourceDialogueId && dead.has(memory.sourceDialogueId)) return false;
   const ids = memory.sourceDocumentIds;
   // Решение владельца 2026-10-20 (AP-2, «в»): источник неизвестен (память до
   // 0.10.4) — ИИ её не получает, пока человек не вернул её в контекст.
@@ -51,15 +55,25 @@ function memorySourcesVisible(memory: AIChatMemory, byId: Map<string, CitableNot
   });
 }
 
+/** Разговоры-надгробия (S-58): их память ИИ не отдаётся. */
+function deadDialogueIds(dialogues: ReadonlyArray<Pick<AIDialogue, 'id' | 'deletedAt'>>): Set<string> {
+  return new Set(dialogues.filter(d => d.deletedAt).map(d => d.id));
+}
+
 /** Память без источника, ещё не просмотренная человеком (не уходит ИИ). */
 export function isUnreviewedLegacyMemory(memory: AIChatMemory): boolean {
   return memory.sourceDocumentIds === undefined && memory.reviewedAt === undefined;
 }
 
 /** Память, которую можно отдать ИИ: источники видимы, старая — просмотрена. */
-export function usableMemories(memories: ReadonlyArray<AIChatMemory>, docs: ReadonlyArray<CitableNoteDoc>): AIChatMemory[] {
+export function usableMemories(
+  memories: ReadonlyArray<AIChatMemory>,
+  docs: ReadonlyArray<CitableNoteDoc>,
+  dialogues: ReadonlyArray<Pick<AIDialogue, 'id' | 'deletedAt'>>,
+): AIChatMemory[] {
   const byId = docsById(docs);
-  return memories.filter(m => memorySourcesVisible(m, byId));
+  const dead = deadDialogueIds(dialogues);
+  return memories.filter(m => memorySourcesVisible(m, byId, dead));
 }
 
 export const AIChatMemoryService = {
@@ -71,13 +85,11 @@ export const AIChatMemoryService = {
       const db = await getLocalDb();
       const docs = await db.getAll('documents');
       const byId = docsById(docs);
-      let dialogue: AIDialogue | undefined;
-      try {
-        const stored = await db.get('aiDialogues', dialogueId);
-        dialogue = stored ? withMessageIds(stored) : undefined;
-      } catch {
-        // non-fatal if dialogue lookup fails in test or detached mode
-      }
+      // Аудит 12.12 (Н-2): разговор удалён (надгробие) или его нет — реплики модели
+      // не уходят. Сбой чтения — «нет ответа», не «можно».
+      const head = await db.get('aiDialogues', dialogueId);
+      if (!head || head.deletedAt) return;
+      const dialogue = withMessageIds(head);
       // EC-11 (владелец 03.12): разговор о скрытой заметке — память не извлекается.
       // Реплики человека о ней рассказывают о самой заметке; итог и выводы такого
       // разговора уже не строятся (M-2), память была последним путём к модели.
@@ -93,12 +105,12 @@ export const AIChatMemoryService = {
       // записи совпадают, — после слияния это не так, и уже извлечённое
       // уходило в модель второй раз.
       const OVERLAP = 2;
-      const legacyIdx = dialogue?.lastExtractedIdx ?? 0;
-      const cursorId = dialogue?.lastExtractedMessageId
-        ?? dialogue?.messages[legacyIdx]?.id
+      const legacyIdx = dialogue.lastExtractedIdx ?? 0;
+      const cursorId = dialogue.lastExtractedMessageId
+        ?? dialogue.messages[legacyIdx]?.id
         ?? undefined;
       const inWindow = cursorId ? messages.findIndex(m => m.id === cursorId) : -1;
-      const storedAt = cursorId && dialogue ? dialogue.messages.findIndex(m => m.id === cursorId) : -1;
+      const storedAt = cursorId ? dialogue.messages.findIndex(m => m.id === cursorId) : -1;
       const startIdx = inWindow >= 0
         ? Math.max(0, inWindow - OVERLAP)
         : storedAt >= 0
@@ -178,37 +190,35 @@ export const AIChatMemoryService = {
         return;
       }
 
-      if (dialogue) {
-        // S-35: запись перечитывается после вызова модели в одной транзакции, и
-        // правится только курсор. Запись целиком из снимка «до вызова» уносила
-        // ход, дописанный за время вызова, и возвращала удалённую реплику.
-        // Курсор — последняя реально отправленная реплика: по id, если окно его
-        // несёт, иначе по тексту (свежий вопрос в окне ещё без id).
-        const lastSent = [...bounded].reverse().find(m => m.role === 'user' || m.role === 'assistant')!;
-        const tx = db.transaction('aiDialogues', 'readwrite');
-        const stored = await tx.store.get(dialogueId);
-        // M-4: курсор извлечения не пишется в надгробие — удалённый диалог
-        // оставался бы в облаке живой записью с новой отметкой.
-        if (stored && !stored.deletedAt) {
-          const fresh = withMessageIds(stored);
-          const byId = lastSent.id && fresh.messages.some(m => m.id === lastSent.id) ? lastSent.id : undefined;
-          const cursor = byId ?? [...fresh.messages].reverse().find(m =>
-            m.role === lastSent.role && (m.content === lastSent.content || toApiContent(m.content, API_MSG_CAP, parseOpts) === lastSent.content))?.id;
-          if (cursor) {
-            fresh.lastExtractedMessageId = cursor;
-            delete fresh.lastExtractedIdx;
-          } else {
-            // Пока сохранённый диалог не содержит переданного (detached-режим,
-            // тесты), курсор остаётся позиционным.
-            fresh.lastExtractedIdx = messages.length;
-          }
-          await tx.store.put(fresh);
-          // И в выгрузку строку ставит тот же писатель: надгробие без единого
-          // изменения уезжало в облако на каждом извлечении памяти.
-          LocalStoreSyncService.scheduleStoreSync('aiDialogues', dialogueId);
-        }
-        await tx.done;
+      // S-35: запись перечитывается после вызова модели в одной транзакции, и
+      // правится только курсор. Запись целиком из снимка «до вызова» уносила
+      // ход, дописанный за время вызова, и возвращала удалённую реплику.
+      // Курсор — последняя реально отправленная реплика: по id, если окно его
+      // несёт, иначе по тексту (свежий вопрос в окне ещё без id).
+      const lastSent = [...bounded].reverse().find(m => m.role === 'user' || m.role === 'assistant')!;
+      const tx = db.transaction('aiDialogues', 'readwrite');
+      const stored = await tx.store.get(dialogueId);
+      // M-4: курсор извлечения не пишется в надгробие — удалённый диалог
+      // оставался бы в облаке живой записью с новой отметкой. Аудит 12.12 (Н-2):
+      // и память удалённого за время вызова разговора не пишется.
+      if (!stored || stored.deletedAt) { await tx.done; return; }
+      const fresh = withMessageIds(stored);
+      const sentId = lastSent.id && fresh.messages.some(m => m.id === lastSent.id) ? lastSent.id : undefined;
+      const cursor = sentId ?? [...fresh.messages].reverse().find(m =>
+        m.role === lastSent.role && (m.content === lastSent.content || toApiContent(m.content, API_MSG_CAP, parseOpts) === lastSent.content))?.id;
+      if (cursor) {
+        fresh.lastExtractedMessageId = cursor;
+        delete fresh.lastExtractedIdx;
+      } else {
+        // Пока сохранённый диалог не содержит переданного (detached-режим,
+        // тесты), курсор остаётся позиционным.
+        fresh.lastExtractedIdx = messages.length;
       }
+      await tx.store.put(fresh);
+      // И в выгрузку строку ставит тот же писатель: надгробие без единого
+      // изменения уезжало в облако на каждом извлечении памяти.
+      LocalStoreSyncService.scheduleStoreSync('aiDialogues', dialogueId);
+      await tx.done;
 
       if (result.memories.length === 0) return;
       const now = Date.now();
@@ -347,12 +357,13 @@ export const AIChatMemoryService = {
     const all = await db.getAll('aiChatMemory');
     if (all.length === 0) return [];
     const byId = docsById(await db.getAll('documents'));
+    const dead = deadDialogueIds(await db.getAll('aiDialogues'));
 
     return all
       // DI-3: вывод в общий блок памяти не идёт (вспоминание — своим путём, DI-7).
       .filter(m => m.kind !== 'conclusion')
       .filter(m => m.vector)
-      .filter(m => memorySourcesVisible(m, byId))
+      .filter(m => memorySourcesVisible(m, byId, dead))
       .map(m => ({ m, sim: cosineSimilarity(queryVector, m.vector!) }))
       .sort((a, b) => b.sim - a.sim)
       .slice(0, k)
@@ -421,7 +432,8 @@ export const AIChatMemoryService = {
 
   /** DI-3: выводы, которые можно отдать ИИ: опора не скрыта, не в корзине, не удалена. */
   async getUsableConclusions(docs: ReadonlyArray<CitableNoteDoc>): Promise<AIChatMemory[]> {
-    return usableMemories(await AIChatMemoryService.getConclusions(), docs);
+    const dialogues = await (await getLocalDb()).getAll('aiDialogues');
+    return usableMemories(await AIChatMemoryService.getConclusions(), docs, dialogues);
   },
 
   // AX-8: Always retrieve preference-type memories (not by similarity) so 👍/👎
@@ -430,9 +442,10 @@ export const AIChatMemoryService = {
     const db = await getLocalDb();
     const all = await db.getAll('aiChatMemory');
     const byId = docsById(await db.getAll('documents'));
+    const dead = deadDialogueIds(await db.getAll('aiDialogues'));
     return all
       .filter(m => m.kind === 'preference')
-      .filter(m => memorySourcesVisible(m, byId))
+      .filter(m => memorySourcesVisible(m, byId, dead))
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 5);
   },

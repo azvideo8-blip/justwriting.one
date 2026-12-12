@@ -16,7 +16,16 @@ import { AIChatMemoryService } from '../AIChatMemoryService';
 const MODEL_PHRASE = 'ты откладываешь разговор с начальником, потому что боишься услышать отказ';
 
 describe('К28-3: извлечение памяти вычитает слова модели из реплик человека', () => {
-  beforeEach(() => extractChatMemory.mockClear());
+  // Н-2 (12.12): извлечение идёт только по сохранённому живому разговору — на
+  // проде ход сохранён до вызова (useAIChat), здесь головы кладутся заранее.
+  beforeEach(async () => {
+    extractChatMemory.mockClear();
+    const { getLocalDb } = await import('../../../../core/storage/localDb');
+    const db = await getLocalDb();
+    await db.put('aiDialogues', { id: 'dk28', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
+    await db.put('aiDialogues', { id: 'dk28b', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
+    await db.put('aiDialogues', { id: 'dk28c', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
+  });
 
   it('реплика = фраза модели в кавычках + «похоже» — в запрос уходит только «похоже»', async () => {
     await AIChatMemoryService.extractFromDialogue('dk28', [

@@ -76,6 +76,8 @@ describe('AP-2: цитаты скрытой заметки не идут из и
       { role: 'assistant', content: hiddenAnswer, id: 'm4' },
     ];
 
+    // Н-2 (12.12): извлечение идёт только по сохранённому живому разговору.
+    await db.put('aiDialogues', { id: 'd_ap2', title: 't', personaId: 'coach', personaName: 'Coach', personaEmoji: '🎯', messages: [], createdAt: 1, updatedAt: 1 });
     await AIChatMemoryService.extractFromDialogue('d_ap2', messages);
 
     const sent = JSON.stringify(extract.mock.calls[0]?.[0] ?? {});
