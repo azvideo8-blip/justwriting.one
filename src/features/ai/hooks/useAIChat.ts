@@ -50,7 +50,8 @@ import { extractCitationIds } from '../services/chatContext/citations';
 import { sanitizeFirstSeenDates } from '../utils/dateGuard';
 import { fixCitedDates, hypothesisCitedDates } from '../utils/citedDateGuard';
 import { normalizeQuoteText, quoteMaterialsText, unquoteAbsent, dropFabricatedSentences } from '../../../shared/ai/quoteGuard';
-import { ARCHIVE_TURN_MARK } from '../../../shared/ai/archiveAnswerRule';
+import { ARCHIVE_COUNT_MARK, ARCHIVE_TURN_MARK } from '../../../shared/ai/archiveAnswerRule';
+import { answerCountReasoningEnabled } from '../../../core/sync/syncFlags';
 import { notesClaimWithoutRef } from '../../../shared/ai/notesRefRule';
 import { CITATION_RE, isRecognisedCitation, extractSearchRequest, toolCallToSearchMarker } from '../shared/citationPatterns';
 import { setAIStage } from '../store/useAIStageStore';
@@ -786,6 +787,13 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       const quoteMaterials = turnMode === 'note' ? quoteMaterialsText({ ...quoteInput, strict: true }) : undefined;
       // Ход «вопрос о записях»: метку в блок записей кладёт клиент с флагом answer_chronicle_v2.
       const archiveTurn = Boolean(searchContext?.includes(ARCHIVE_TURN_MARK));
+      // AQ-4 (владелец 12.12): вопрос о количестве или сумме сам идёт с рассуждением —
+      // 42 из 42 верных против 30 из 42. Списание из лимита рассуждений; он кончился,
+      // флаг выключен или не прочитан — обычный ход со строкой счёта (88–90 %).
+      const turnReasoning = effectiveReasoning || (
+        Boolean(searchContext?.includes(ARCHIVE_COUNT_MARK)) && reasoningRemaining > 0
+        && await answerCountReasoningEnabled(getCurrentUser()?.uid)
+      );
 
       const customSystemPrompt = customPersona;
       const effectivePersonaId = customPersona ? 'custom' : personaId;
@@ -796,7 +804,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       let streamCut = false;
 
       if (Date.now() < _streamUnavailableUntil) {
-        fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: effectiveReasoning, crisis, hypoStats, signal: controller.signal });
+        fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: turnReasoning, crisis, hypoStats, signal: controller.signal });
       } else {
         try {
           fullText = await streamChat({
@@ -810,7 +818,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
             noteScope,
             authorGender,
             responseLength: effectiveResponseLength,
-            reasoning: effectiveReasoning,
+            reasoning: turnReasoning,
             crisis,
             hypoStats,
             signal: controller.signal,
@@ -865,7 +873,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
               // с ошибкой потока.
               if (!(await retryStillVisible(turnSources, () => localDb.getAll('documents')))) throw e;
               // DY10-6: кризисный флаг — и в запасном пути, как в стриме и прямом callable.
-              fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: effectiveReasoning, crisis, hypoStats, signal: controller.signal });
+              fullText = await callableChat({ personaId: effectivePersonaId, customSystemPrompt, messages: turnMessages, documentContent: searchContext, userPortrait: safePortrait, memoryContext, noteScope, authorGender, responseLength: effectiveResponseLength, reasoning: turnReasoning, crisis, hypoStats, signal: controller.signal });
             }
             // RSN-4: Parse reasoning and answer unconditionally from callable fallback
             const cleanReasoning = extractReasoning(fullText);
@@ -907,7 +915,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
         throw new Error('EMPTY_RESPONSE');
       }
 
-      incrementDailyUsage(effectiveReasoning);
+      incrementDailyUsage(turnReasoning);
       startCooldown();
 
       const wasNew = !dialogueId;
@@ -932,7 +940,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       let savedReasoning = rawReasoning ? clean(rawReasoning, true) : rawReasoning;
 
       // Log the mismatch if reasoning markers arrived when reasoning mode was off (once per session)
-      if (!effectiveReasoning && savedReasoning) {
+      if (!turnReasoning && savedReasoning) {
         if (!reasoningMismatchReportedRef.current) {
           reasoningMismatchReportedRef.current = true;
           reportError(
@@ -949,7 +957,7 @@ export function useAIChat(dialogueId: string | null, personaId: string, response
       // "Мы получили два запроса… Я должен…" ending mid-word. Keep the
       // deliberation where it belongs and say plainly that no answer came.
       const hasAnswerSection = /<answer>|<\/think>|<\/reasoning>|(?:^|\n)ОТВЕТ:\s*/im.test(fullText);
-      if (effectiveReasoning && !hasAnswerSection && fullText.trim()) {
+      if (turnReasoning && !hasAnswerSection && fullText.trim()) {
         savedReasoning = clean(fullText, true).trim();
         savedText = 'Ответ не дошёл: я потратил весь лимит на рассуждение и оборвался на полуслове. Ход мысли сохранён ниже. Попробуй переспросить короче или выключить режим рассуждений.';
       }

@@ -108,7 +108,9 @@ describe('answer_chronicle_v2 включён', () => {
     // у длинной заметки — лучший кусок и второй по близости, в порядке заметки
     expect(sc).toContain('Середина: разговор с начальником о смене работы и о сроках.\nКонец: решила вернуться к этому в мае, записала сумму 120 000.');
     expect(sc.split('[Возможно релевантные заметки]').length - 1).toBe(1);
-    expect(prompt.endsWith(archiveAnswerRule('detailed'))).toBe(true);
+    // AQ-2: «когда впервые» — справка; флаг answer_lookup_rule здесь тоже включён.
+    expect(rpc).toHaveBeenCalledWith('feature_enabled', { flag: 'answer_lookup_rule' });
+    expect(prompt.endsWith(archiveAnswerRule('detailed', { lookup: true }))).toBe(true);
   });
 
   it('совет «что мне делать с этой тревогой?» идёт как раньше: без хроники, метки и правила', async () => {

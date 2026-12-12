@@ -32,7 +32,7 @@ import { buildProactiveBlock } from './chatContext/proactive';
 import { buildTemporalBlocks } from './chatContext/temporalBlocks';
 import { buildLiteRetrievalBlock } from './chatContext/liteRetrieval';
 import { buildTopicChronicleBlock } from './chatContext/topicChronicle';
-import { answerChronicleV2Enabled, chatHypothesesEnabled, chatInsightsEnabled } from '../../../core/sync/syncFlags';
+import { answerChronicleV2Enabled, answerLookupRuleEnabled, chatHypothesesEnabled, chatInsightsEnabled } from '../../../core/sync/syncFlags';
 import { getChatExtrasEnabled } from '../../../core/ai/chatExtrasPreference';
 import { HYPOTHESIS_LIGHT_MARK, HYPOTHESIS_PERSONAS } from '../../../shared/ai/hypothesisRule';
 import { insightRecallBlock } from '../../../shared/ai/insightRecall';
@@ -1312,6 +1312,7 @@ export function useAIChatContext(personaId: string): {
           allEmbeddings,
           nameRegexes: detectPersonMentions(text, { selfName: getCurrentUser()?.displayName ?? undefined }).map(p => p.pattern),
           v2Enabled: () => answerChronicleV2Enabled(uid),
+          lookupEnabled: () => answerLookupRuleEnabled(uid),
         });
         if (chronicle) {
           chronicleBuilt = true;

@@ -52,6 +52,26 @@ export async function answerChronicleV2Enabled(uid: string | undefined): Promise
 }
 
 /**
+ * AQ-2 (отчёт Fable 12.12): ответ на вопрос-справку кончается фактом, без встречного
+ * вопроса. Решение владельца 12.12 — включить, не понравится — выключить строкой в базе.
+ * Нет строки, гость или сбой чтения — выключено.
+ */
+export async function answerLookupRuleEnabled(uid: string | undefined): Promise<boolean> {
+  if (!uid) return false;
+  return flagEnabled('answer_lookup_rule', uid, false, 'featureFlag_answerLookupRule');
+}
+
+/**
+ * AQ-4: на вопрос о количестве или сумме ход сам идёт с рассуждением (42 из 42 верных
+ * против 30 из 42), списание — из лимита рассуждений. Нет строки, гость или сбой
+ * чтения — выключено.
+ */
+export async function answerCountReasoningEnabled(uid: string | undefined): Promise<boolean> {
+  if (!uid) return false;
+  return flagEnabled('answer_count_reasoning', uid, false, 'featureFlag_answerCountReasoning');
+}
+
+/**
  * Осторожная гипотеза в разговоре (стенд ai-hypotheses-fable-2026-11): записи
  * разных дней в ходе и правило гипотезы вне ограды данных. Выключено, нет строки
  * в `feature_flags`, гость или сбой чтения — ход идёт как в 0.11.16.
