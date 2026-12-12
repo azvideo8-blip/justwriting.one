@@ -53,7 +53,10 @@ vi.mock('@/features/ai/services/AIService', () => ({
 vi.mock('@/features/ai/services/AIProfileFacetService', () => ({
   AIProfileFacetService: { getAll: vi.fn(async () => facetsRows) },
 }));
-vi.mock('@/features/ai/services/AIChatMemoryService', () => ({ usableMemories: () => memoryRows }));
+vi.mock('@/features/ai/services/AIChatMemoryService', () => ({
+  usableMemories: () => memoryRows,
+  dropDeadDialogueMemories: async (m: unknown[]) => m,
+}));
 vi.mock('@/core/services/LocalVersionService', () => ({
   LocalVersionService: { getLatestContent: vi.fn(async () => 'текст заметки для метрик стиля') },
 }));

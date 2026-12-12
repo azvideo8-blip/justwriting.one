@@ -1,4 +1,4 @@
-import { getLocalDb, type AIChatMemory, type AIDialogue, randomUUID } from '../../../core/storage/localDb';
+import { getLocalDb, type AIChatMemory, randomUUID } from '../../../core/storage/localDb';
 import { MEMORY_EXTRACT_MAX_MESSAGES, MEMORY_EXTRACT_MAX_MESSAGE_CHARS, INTERNAL_CALL_MAX_INPUT_CHARS } from '../../../shared/ai/aiPolicy';
 import { stripEchoedAssistantText } from '../../../shared/ai/memoryGrounding';
 import { AIService } from './AIService';
@@ -40,11 +40,7 @@ function docsById(docs: ReadonlyArray<CitableNoteDoc>): Map<string, CitableNoteD
  * них скрыт, в корзине или удалён. Память без источников — накопленная до
  * 0.10.4: не отдаётся, пока человек её не просмотрит (решение владельца, «в»).
  */
-function memorySourcesVisible(memory: AIChatMemory, byId: Map<string, CitableNoteDoc>, dead: ReadonlySet<string>): boolean {
-  // Аудит 12.12 (Н-2): удаление разговора стирает его память, но надгробие ставится
-  // после (removeDialogueTraces ждёт замок граней), и извлечение могло дописать
-  // память в это окно. Память разговора-надгробия ИИ не получает.
-  if (memory.sourceDialogueId && dead.has(memory.sourceDialogueId)) return false;
+function memorySourcesVisible(memory: AIChatMemory, byId: Map<string, CitableNoteDoc>): boolean {
   const ids = memory.sourceDocumentIds;
   // Решение владельца 2026-10-20 (AP-2, «в»): источник неизвестен (память до
   // 0.10.4) — ИИ её не получает, пока человек не вернул её в контекст.
@@ -55,9 +51,27 @@ function memorySourcesVisible(memory: AIChatMemory, byId: Map<string, CitableNot
   });
 }
 
-/** Разговоры-надгробия (S-58): их память ИИ не отдаётся. */
-function deadDialogueIds(dialogues: ReadonlyArray<Pick<AIDialogue, 'id' | 'deletedAt'>>): Set<string> {
-  return new Set(dialogues.filter(d => d.deletedAt).map(d => d.id));
+/**
+ * Аудит 12.12 (Н-2): удаление разговора стирает его память, но надгробие ставится
+ * после (removeDialogueTraces ждёт замок граней), и извлечение могло дописать
+ * память в это окно. Память разговора-надгробия ИИ не получает. Головы читаются
+ * по одной и только для отобранного (до `limit`): `aiDialogues` — самое большое
+ * ИИ-хранилище, целиком на каждый ход его не читаем. Головы нет — не ужесточаем.
+ */
+export async function dropDeadDialogueMemories(memories: ReadonlyArray<AIChatMemory>, limit = Infinity): Promise<AIChatMemory[]> {
+  const db = await getLocalDb();
+  const dead = new Map<string, boolean>();
+  const out: AIChatMemory[] = [];
+  for (const m of memories) {
+    if (out.length >= limit) break;
+    const id = m.sourceDialogueId;
+    if (id) {
+      if (!dead.has(id)) dead.set(id, !!(await db.get('aiDialogues', id))?.deletedAt);
+      if (dead.get(id)) continue;
+    }
+    out.push(m);
+  }
+  return out;
 }
 
 /** Память без источника, ещё не просмотренная человеком (не уходит ИИ). */
@@ -66,14 +80,9 @@ export function isUnreviewedLegacyMemory(memory: AIChatMemory): boolean {
 }
 
 /** Память, которую можно отдать ИИ: источники видимы, старая — просмотрена. */
-export function usableMemories(
-  memories: ReadonlyArray<AIChatMemory>,
-  docs: ReadonlyArray<CitableNoteDoc>,
-  dialogues: ReadonlyArray<Pick<AIDialogue, 'id' | 'deletedAt'>>,
-): AIChatMemory[] {
+export function usableMemories(memories: ReadonlyArray<AIChatMemory>, docs: ReadonlyArray<CitableNoteDoc>): AIChatMemory[] {
   const byId = docsById(docs);
-  const dead = deadDialogueIds(dialogues);
-  return memories.filter(m => memorySourcesVisible(m, byId, dead));
+  return memories.filter(m => memorySourcesVisible(m, byId));
 }
 
 export const AIChatMemoryService = {
@@ -357,17 +366,16 @@ export const AIChatMemoryService = {
     const all = await db.getAll('aiChatMemory');
     if (all.length === 0) return [];
     const byId = docsById(await db.getAll('documents'));
-    const dead = deadDialogueIds(await db.getAll('aiDialogues'));
 
-    return all
+    const ranked = all
       // DI-3: вывод в общий блок памяти не идёт (вспоминание — своим путём, DI-7).
       .filter(m => m.kind !== 'conclusion')
       .filter(m => m.vector)
-      .filter(m => memorySourcesVisible(m, byId, dead))
+      .filter(m => memorySourcesVisible(m, byId))
       .map(m => ({ m, sim: cosineSimilarity(queryVector, m.vector!) }))
       .sort((a, b) => b.sim - a.sim)
-      .slice(0, k)
       .map(({ m }) => m);
+    return dropDeadDialogueMemories(ranked, k);
   },
 
   async getAll(): Promise<AIChatMemory[]> {
@@ -432,8 +440,7 @@ export const AIChatMemoryService = {
 
   /** DI-3: выводы, которые можно отдать ИИ: опора не скрыта, не в корзине, не удалена. */
   async getUsableConclusions(docs: ReadonlyArray<CitableNoteDoc>): Promise<AIChatMemory[]> {
-    const dialogues = await (await getLocalDb()).getAll('aiDialogues');
-    return usableMemories(await AIChatMemoryService.getConclusions(), docs, dialogues);
+    return dropDeadDialogueMemories(usableMemories(await AIChatMemoryService.getConclusions(), docs));
   },
 
   // AX-8: Always retrieve preference-type memories (not by similarity) so 👍/👎
@@ -442,12 +449,11 @@ export const AIChatMemoryService = {
     const db = await getLocalDb();
     const all = await db.getAll('aiChatMemory');
     const byId = docsById(await db.getAll('documents'));
-    const dead = deadDialogueIds(await db.getAll('aiDialogues'));
-    return all
+    const prefs = all
       .filter(m => m.kind === 'preference')
-      .filter(m => memorySourcesVisible(m, byId, dead))
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 5);
+      .filter(m => memorySourcesVisible(m, byId))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return dropDeadDialogueMemories(prefs, 5);
   },
 
   /** «Вернуть в контекст»: человек просмотрел старую память без источника. */

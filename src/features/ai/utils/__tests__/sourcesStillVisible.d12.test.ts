@@ -27,6 +27,7 @@ beforeEach(() => {
     { id: 'live', messages: [{ role: 'user', content: 'привет' }] },
     { id: 'dead', messages: [], deletedAt: 5 },
     { id: 'leak', messages: [{ role: 'assistant', content: 'см. [#n2]' }] },
+    { id: 'pasted', documentId: 'pasted-1700000000000', messages: [{ role: 'assistant', content: 'см. [#pasted-1700000000000]' }] },
   ];
 });
 
@@ -46,5 +47,8 @@ describe('sourcesStillVisible', () => {
   it('сбой чтения — нет', async () => {
     fail = true;
     expect(await sourcesStillVisible({ noteIds: ['n1'] })).toBe(false);
+  });
+  it('разговор о вставленном тексте (S-63, строки в documents нет) — да', async () => {
+    expect(await sourcesStillVisible({ noteIds: [], dialogueIds: ['pasted'] })).toBe(true);
   });
 });

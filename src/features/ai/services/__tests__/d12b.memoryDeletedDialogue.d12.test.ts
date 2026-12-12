@@ -10,6 +10,7 @@ const extractMock = vi.fn();
 const embedMock = vi.fn();
 const putMock = vi.fn(async (..._a: unknown[]) => 'ok');
 let headReadFails = false;
+let memRows: Row[] = [];
 
 const MARKER = 'MARKER_DAILY_2026_12_12';
 
@@ -55,7 +56,7 @@ const window = () => [
 vi.mock('@/core/storage/localDb', () => ({
   randomUUID: () => 'mem-1',
   getLocalDb: vi.fn(async () => ({
-    getAll: vi.fn(async (store: string) => (store === 'documents' ? docs : [])),
+    getAll: vi.fn(async (store: string) => (store === 'documents' ? docs : store === 'aiChatMemory' ? memRows : [])),
     get: vi.fn(async (store: string) => {
       if (store === 'aiDialogues' && headReadFails) throw new Error('idb read failed');
       return store === 'aiDialogues' ? dialogueRow : undefined;
@@ -81,7 +82,7 @@ vi.mock('@/core/auth', () => ({ getCurrentUser: () => undefined }));
 vi.mock('@/core/ai/indexingConsent', () => ({ hasIndexingConsent: () => false }));
 vi.mock('@/features/ai/utils/aiDegradationReporter', () => ({ reportAIDegradation: vi.fn() }));
 
-import { AIChatMemoryService, usableMemories } from '@/features/ai/services/AIChatMemoryService';
+import { AIChatMemoryService, dropDeadDialogueMemories } from '@/features/ai/services/AIChatMemoryService';
 
 const sentToModel = () => extractMock.mock.calls.map(c => JSON.stringify(c[0]));
 
@@ -167,10 +168,30 @@ describe('d12b: удалённый разговор — реплики не ух
     expect(extractMock).not.toHaveBeenCalled();
   });
 
-  it('память разговора-надгробия не отдаётся ИИ (окно до надгробия при удалении)', () => {
+  it('память разговора-надгробия не отдаётся ИИ (окно до надгробия при удалении)', async () => {
     const mem = { id: 'x', kind: 'fact', text: MARKER, sourceDialogueId: 'd1', sourceDocumentIds: [], createdAt: 1, updatedAt: 1 } as never;
-    expect(usableMemories([mem], [], [tombstone()])).toEqual([]);
-    expect(usableMemories([mem], [], [liveDialogue()]), 'контроль: живой разговор').toHaveLength(1);
-    expect(usableMemories([mem], [], []), 'головы нет (не доехала) — не ужесточаем').toHaveLength(1);
+    dialogueRow = tombstone();
+    expect(await dropDeadDialogueMemories([mem])).toEqual([]);
+    dialogueRow = liveDialogue();
+    expect(await dropDeadDialogueMemories([mem]), 'контроль: живой разговор').toHaveLength(1);
+    dialogueRow = undefined;
+    expect(await dropDeadDialogueMemories([mem]), 'головы нет (не доехала) — не ужесточаем').toHaveLength(1);
+  });
+  it('getPreferences, getRelevant, getUsableConclusions не отдают память разговора-надгробия', async () => {
+    const base = { sourceDialogueId: 'd1', sourceDocumentIds: [], createdAt: 1, updatedAt: 1, vector: [1, 0] };
+    memRows = [
+      { id: 'p', kind: 'preference', text: MARKER, ...base },
+      { id: 'f', kind: 'fact', text: MARKER, ...base },
+      { id: 'c', kind: 'conclusion', text: MARKER, ...base },
+    ];
+    dialogueRow = tombstone();
+    expect(await AIChatMemoryService.getPreferences()).toEqual([]);
+    expect(await AIChatMemoryService.getRelevant([1, 0])).toEqual([]);
+    expect(await AIChatMemoryService.getUsableConclusions([])).toEqual([]);
+    dialogueRow = liveDialogue();
+    expect(await AIChatMemoryService.getPreferences(), 'контроль').toHaveLength(1);
+    expect(await AIChatMemoryService.getRelevant([1, 0]), 'контроль: факт и предпочтение').toHaveLength(2);
+    expect(await AIChatMemoryService.getUsableConclusions([]), 'контроль').toHaveLength(1);
+    memRows = [];
   });
 });

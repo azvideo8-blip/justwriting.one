@@ -12,7 +12,7 @@ import { analyzeWritingStyle } from '../utils/styleAnalyzer';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 import { AIProfileFacetService } from './AIProfileFacetService';
-import { usableMemories } from './AIChatMemoryService';
+import { dropDeadDialogueMemories, usableMemories } from './AIChatMemoryService';
 import { sourcesStillVisible } from '../utils/sourcesStillVisible';
 import { AIBackgroundBudget } from './AIBackgroundBudget';
 import { reportError } from '../../../shared/errors/reportError';
@@ -247,7 +247,7 @@ export const AIProfileService = {
       // скрыт или неизвестен (старая непросмотренная) — в промпт не идёт.
       const rawMemories = await db.getAll('aiChatMemory');
       const docsAll = await db.getAll('documents');
-      const chatMemories = usableMemories(rawMemories, docsAll, await db.getAll('aiDialogues'));
+      const chatMemories = await dropDeadDialogueMemories(usableMemories(rawMemories, docsAll));
       const preferences = chatMemories
         .filter(m => m.kind === 'preference')
         .map(m => `- ${m.text}`)
