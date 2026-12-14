@@ -24,6 +24,8 @@ test('меню «⋯» строки — «Сохранить как…» → Mar
   // строки пересоздаются, и открытое к тому моменту меню «⋯» пропадает (CI 48242504722).
   await openVaultFromBanner(page, account.password);
   await expect(page.getByText('Сохранение десктоп').first()).toBeVisible({ timeout: 20_000 });
+  // Подтяжка после перехода перерисовывает список посреди клика; меню не должно от этого
+  // закрываться (CI 49075400782 — закрывалось на любую прокрутку окна). Сеть не ждём.
   await page.getByRole('button', { name: 'Действия с заметкой' }).first().click();
   await page.getByRole('menu', { name: 'Действия с заметкой' }).getByRole('menuitem', { name: /Сохранить как/ }).click();
   const formats = page.getByRole('menu', { name: /Сохранить как/ });

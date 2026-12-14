@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.54 — 2026-12-14
+
+- **[RU]** Стёртое через «Удалить разбор», «Удалить все данные ИИ» или скрытие заметки не возвращается ответом ИИ, досчитанным позже.
+- **[EN]** Data deleted with “Delete analysis”, “Delete all AI data” or by hiding a note no longer comes back from an AI answer that finishes later.
+- **[RU]** Код восстановления и новый пароль сейфа не затирают правку из другой вкладки.
+- **[EN]** The recovery code and a new vault password no longer overwrite a change from another tab.
+- **[RU]** Меню строки архива не закрывается само при синхронизации.
+- **[EN]** The archive row menu no longer closes by itself during sync.
+- **[RU]** Исправлены мелкие недоработки синхронизации разговоров и распознавания вопросов о количестве.
+- **[EN]** Fixed minor issues in conversation sync and in recognising count questions.
+
 ## 0.11.53 — 2026-12-12
 
 - **[RU]** На вопрос «сколько раз» или «сколько всего» ИИ сначала выписывает по датам то, что идёт в счёт, а итог называет после списка — счёт по записям стал точнее.

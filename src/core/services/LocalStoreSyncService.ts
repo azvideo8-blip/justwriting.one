@@ -1431,7 +1431,8 @@ export class LocalStoreSyncManager {
     // Остаток сносится, и решение уходит в путь SF-4 («страницы → одна строка»),
     // где вставка идёт с проверкой отсутствия.
     if (cloud !== null && DataProvider.deleteLocalStoreExactRecord && await baseRowIsLeftover(uid, store, key, cloud.stampedAt)) {
-      await DataProvider.deleteLocalStoreExactRecord(uid, store, key);
+      // Аудит 13.12 (подозрение 1): сносим только ту версию, что сочли остатком.
+      await DataProvider.deleteLocalStoreExactRecord(uid, store, key, cloud.stampedAt ?? undefined);
       await this.uploadScalarOverPages(uid, db, store, key, payload, localJson, base);
       return;
     }
@@ -1571,6 +1572,8 @@ export class LocalStoreSyncManager {
     }
 
     const toDelete: string[] = [];
+    // Аудит 13.12 (Н-3): отметка, по которой решали, — удаляется только эта версия.
+    const decidedStamps = new Map<string, number>();
     // R7Q-007: окна, оставленные именно из-за grace. Без повтора они не уйдут
     // никогда: следующий проход случается только если тронуть диалог, а
     // надгробие к этому больше не вернётся.
@@ -1606,6 +1609,7 @@ export class LocalStoreSyncManager {
         continue;
       }
       toDelete.push(candKey);
+      decidedStamps.set(candKey, segStamp);
     }
 
     if (unknownStamp.length > 0) {
@@ -1614,7 +1618,7 @@ export class LocalStoreSyncManager {
 
     if (toDelete.length > 0) {
       try {
-        await DataProvider.deleteLocalStoreRecordsByKeys(uid, 'aiDialogues', toDelete);
+        await DataProvider.deleteLocalStoreRecordsByKeys(uid, 'aiDialogues', toDelete, decidedStamps);
       } catch (e) {
         logger.warn('LocalStoreSyncService', `Failed to delete orphan segments: ${String(e)}`);
       }

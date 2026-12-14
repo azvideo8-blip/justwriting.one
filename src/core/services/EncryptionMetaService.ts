@@ -19,7 +19,7 @@ const VERIFICATION_PLAINTEXT = 'justwriting-verify-v1';
 
 export { VERIFICATION_PLAINTEXT };
 
-export async function saveEncryptionMeta(uid: string, meta: EncryptionMeta): Promise<void> {
+function metaRecord(meta: EncryptionMeta): Record<string, unknown> {
   const encryptionMeta: Record<string, unknown> = {
     salt: meta.salt,
     version: meta.version,
@@ -38,14 +38,47 @@ export async function saveEncryptionMeta(uid: string, meta: EncryptionMeta): Pro
   if (meta.autoCreated !== undefined) {
     encryptionMeta.autoCreated = meta.autoCreated;
   }
+  return encryptionMeta;
+}
+
+export async function saveEncryptionMeta(uid: string, meta: EncryptionMeta): Promise<void> {
   await DataProvider.saveEncryptionMeta(uid, {
-    encryptionMeta: encryptionMeta as unknown as EncryptionMeta,
+    encryptionMeta: metaRecord(meta) as unknown as EncryptionMeta,
   });
+}
+
+/**
+ * Аудит 13.12 (Н-2): запись меты поверх той, что прочитана, — условием по версии
+ * строки. `change(latest)` строит новую мету из свежей или возвращает null — не писать.
+ * Строку записали между чтением и записью (другая вкладка, восстановление, сведение
+ * D-28, любая запись в users) — перечитываем и решаем заново. Результат — записанная
+ * мета или null.
+ */
+export async function updateEncryptionMetaIf(
+  uid: string,
+  change: (latest: EncryptionMeta | null) => EncryptionMeta | null,
+): Promise<EncryptionMeta | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = await DataProvider.getEncryptionMetaVersioned(uid);
+    if (!row) {
+      if (change(null)) throw new Error('VAULT_META_ROW_MISSING');
+      return null;
+    }
+    const next = change(parseMeta(row.data));
+    if (!next) return null;
+    if (await DataProvider.saveEncryptionMetaIfVersion(uid, row.version, {
+      encryptionMeta: metaRecord(next) as unknown as EncryptionMeta,
+    })) return next;
+  }
+  throw new Error('VAULT_META_CONFLICT');
 }
 
 export async function getEncryptionMeta(uid: string): Promise<EncryptionMeta | null> {
   const data = await DataProvider.getEncryptionMeta(uid);
-  if (!data) return null;
+  return data ? parseMeta(data) : null;
+}
+
+function parseMeta(data: Record<string, unknown>): EncryptionMeta | null {
   const rawMeta = data.encryptionMeta;
   if (!rawMeta || typeof rawMeta !== 'object') return null;
   const meta = rawMeta as Record<string, unknown>;

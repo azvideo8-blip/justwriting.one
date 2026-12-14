@@ -8,6 +8,7 @@ import { cloudSyncEnabled } from '../../../core/sync/cloudSyncEnabled';
 import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
+import type { DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
 import { readEmbeddingIndex, getCachedEmbedding, invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 
 
@@ -94,7 +95,7 @@ function roundVectors(vectors: number[][]): number[][] {
   return vectors.map(chunk => chunk.map(v => Math.round(v * 1e6) / 1e6));
 }
 
-export async function saveEmbeddingToCloud(userId: string, emb: AIDocumentEmbedding): Promise<{ skipped: boolean }> {
+export async function saveEmbeddingToCloud(userId: string, emb: AIDocumentEmbedding, guard?: DerivedWriteGuard): Promise<{ skipped: boolean }> {
   // Заметка снята с облака — вектор остаётся на устройстве. Отказ отдельной
   // меткой: вызывающие не пишут его в журнал и не держат запись в очереди.
   const doc = await (await getLocalDb(userId)).get('documents', emb.documentId);
@@ -135,6 +136,8 @@ export async function saveEmbeddingToCloud(userId: string, emb: AIDocumentEmbedd
     return { skipped: true };
   }
 
+  // Аудит 13.12 (Н-1): уборка прошла, пока шифровали, — в облако не пишем.
+  if (guard?.current && !guard.current()) return { skipped: true };
   await DataProvider.saveEmbedding(userId, canonicalId, encrypted);
   return { skipped: false };
 }
@@ -248,14 +251,15 @@ export const AIEmbeddingService = {
     return undefined;
   },
 
-  async save(emb: AIDocumentEmbedding): Promise<void> {
+  async save(emb: AIDocumentEmbedding, guard?: DerivedWriteGuard): Promise<void> {
+    const stale = () => Boolean(guard?.current && !guard.current());
     const db = await getLocalDb();
     // Ревью AP2: проверка видимости и запись — одной транзакцией. Заметку,
     // скрытую, пока шёл вызов провайдера, clear() уже вычистил; без этого
     // вектор и чанки её текста ложились бы после него и уходили в облако.
     const tx = db.transaction(['documents', 'aiEmbeddings'], 'readwrite');
     const doc = await tx.objectStore('documents').get(emb.documentId);
-    if (isExcludedFromAI(doc)) { await tx.done; return; }
+    if (isExcludedFromAI(doc) || stale()) { await tx.done; return; }
     // Populate documentUuid from the document for future reattach by uuid.
     const withUuid = doc?.uuid ? { ...emb, documentUuid: doc.uuid } : emb;
     await tx.objectStore('aiEmbeddings').put(withUuid);
@@ -272,7 +276,8 @@ export const AIEmbeddingService = {
         // withUuid везде, а не emb: иначе запись обратно затирает documentUuid,
         // проставленный строкой выше, и привязка по каноничному id теряется
         // ровно тогда, когда выгрузка удалась.
-        const { skipped } = await saveEmbeddingToCloud(uid, withUuid);
+        const { skipped } = await saveEmbeddingToCloud(uid, withUuid, guard);
+        if (stale()) return;
         if (skipped) {
           await db.put('aiEmbeddings', { ...withUuid, cloudSkipped: true });
           markCloudFresh(withUuid.documentId);
@@ -281,6 +286,7 @@ export const AIEmbeddingService = {
           markCloudFresh(withUuid.documentId);
         }
       } catch (e) {
+        if (stale()) return;
         const msg = e instanceof Error ? e.message : String(e);
         if (isOversizedError(msg)) {
           await db.put('aiEmbeddings', { ...withUuid, cloudSkipped: true });

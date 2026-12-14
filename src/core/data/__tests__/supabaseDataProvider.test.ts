@@ -15,6 +15,8 @@ interface MockQueryBuilder {
   order: ReturnType<typeof vi.fn>;
   limit: ReturnType<typeof vi.fn>;
   gt: ReturnType<typeof vi.fn>;
+  gte: ReturnType<typeof vi.fn>;
+  lt: ReturnType<typeof vi.fn>;
   contains: ReturnType<typeof vi.fn>;
   is: ReturnType<typeof vi.fn>;
   maybeSingle: ReturnType<typeof vi.fn>;
@@ -47,6 +49,8 @@ describe('SupabaseDataProvider', () => {
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
       gt: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lt: vi.fn().mockReturnThis(),
       contains: vi.fn().mockResolvedValue({ data: [], error: null }),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
       range: vi.fn().mockImplementation(() => Promise.resolve({ data: [], error: null })),
@@ -479,15 +483,27 @@ describe('SupabaseDataProvider', () => {
       expect(mockQueryBuilder.like).toHaveBeenCalledWith('key', 'a\\_b@%');
     });
 
-    it('M-5: deleteLocalStoreRecordsByKeys удаляет ровно названные строки, пустой список — ноль запросов', async () => {
-      await SupabaseDataProvider.deleteLocalStoreRecordsByKeys('user-1', 'aiDialogues', ['k@seg1-aa', 'k@seg2-bb']);
+    it('M-5 / аудит 13.12 Н-3: удаляет ровно названные строки той версии, что видела уборка; без отметки — не удаляет', async () => {
+      const at = Date.UTC(2026, 11, 13, 5, 0, 0);
+      mockQueryBuilder.in.mockReturnValueOnce(mockQueryBuilder);
+      await SupabaseDataProvider.deleteLocalStoreRecordsByKeys('user-1', 'aiDialogues', ['k@seg1-aa', 'k@seg2-bb'], new Map([['k@seg1-aa', at]]));
 
       expect(mockQueryBuilder.delete).toHaveBeenCalledTimes(1);
-      expect(mockQueryBuilder.in).toHaveBeenCalledWith('key', ['k@seg1-aa', 'k@seg2-bb']);
+      expect(mockQueryBuilder.in).toHaveBeenCalledWith('key', ['k@seg1-aa']);
+      expect(mockQueryBuilder.gte).toHaveBeenCalledWith('stamped_at', new Date(at).toISOString());
+      expect(mockQueryBuilder.lt).toHaveBeenCalledWith('stamped_at', new Date(at + 1).toISOString());
+
+      // Ревью 0.11.54: окна одной попытки (одна отметка) — одним запросом.
+      // Мутация: запрос на каждый ключ → красный.
+      mockQueryBuilder.delete.mockClear();
+      mockQueryBuilder.in.mockReturnValueOnce(mockQueryBuilder);
+      await SupabaseDataProvider.deleteLocalStoreRecordsByKeys('user-1', 'aiDialogues', ['k@seg1-aa', 'k@seg2-bb'], new Map([['k@seg1-aa', at], ['k@seg2-bb', at]]));
+      expect(mockQueryBuilder.delete).toHaveBeenCalledTimes(1);
+      expect(mockQueryBuilder.in).toHaveBeenLastCalledWith('key', ['k@seg1-aa', 'k@seg2-bb']);
 
       mockQueryBuilder.delete.mockClear();
-      await SupabaseDataProvider.deleteLocalStoreRecordsByKeys('user-1', 'aiDialogues', []);
-      expect(mockQueryBuilder.delete, '.in(key, []) сносит условие, а не выбирает «ничего»').not.toHaveBeenCalled();
+      await SupabaseDataProvider.deleteLocalStoreRecordsByKeys('user-1', 'aiDialogues', [], new Map());
+      expect(mockQueryBuilder.delete).not.toHaveBeenCalled();
     });
 
     it('M-5: getLocalStoreRecordsByKeyPrefix берёт строки по префиксу и экранирует джокеры', async () => {

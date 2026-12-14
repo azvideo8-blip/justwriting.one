@@ -127,11 +127,32 @@ describe('G-6: Menu — прокрутка, Tab, фокус, группа', () =
   // Меню с 4+ метками на низком экране само прокручивается (overflow-y-auto).
   // Слушатель на window с capture ловил и эту прокрутку — меню закрывалось
   // под пальцем, и до нижних пунктов было не добраться.
-  it('прокрутка внутри меню его не закрывает, прокрутка страницы — закрывает', () => {
+  it('прокрутка внутри меню его не закрывает, прокрутка страницы со сдвигом кнопки — закрывает', () => {
     render(<Harness entries={items} />);
     fireEvent.scroll(screen.getByRole('menu'));
     expect(onClose).not.toHaveBeenCalled();
+    const trigger = screen.getByRole('button', { name: 'trigger' });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 40, 24, 24));
     fireEvent.scroll(document);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // Подтяжка синхронизации перерисовывает список, браузер подстраивает прокрутку,
+  // а строка с кнопкой остаётся на месте — меню закрывалось само (CI 49075400782).
+  // Мутация: убрать проверку triggerStill в onScroll → красный.
+  it('прокрутка, которая не сдвинула кнопку, меню не закрывает; кнопка исчезла — закрывает', () => {
+    render(<Harness entries={items} />);
+    fireEvent.scroll(document);
+    expect(onClose).not.toHaveBeenCalled();
+    screen.getByRole('button', { name: 'trigger' }).remove();
+    fireEvent.scroll(document);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // Ревью 0.11.54. Мутация: resize снова через onScroll (кнопка на месте) → красный.
+  it('смена размера окна закрывает меню, даже если кнопка не сдвинулась', () => {
+    render(<Harness entries={items} />);
+    fireEvent(window, new Event('resize'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

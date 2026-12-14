@@ -54,7 +54,7 @@ async function sentReasoning(opts: { ctx: string; flag?: boolean; reasoningLeft?
   return (await sendTurn(opts)).sent.at(-1);
 }
 
-async function sendTurn(opts: { ctx: string; flag?: boolean; reasoningLeft?: number; userReasoning?: boolean; serverRefuses?: boolean }) {
+async function sendTurn(opts: { ctx: string; flag?: boolean; reasoningLeft?: number; userReasoning?: boolean; serverRefuses?: boolean; streamOff?: boolean }) {
   searchContext = opts.ctx;
   flagOn = opts.flag ?? true;
   useAiLimitStore.setState({
@@ -64,8 +64,10 @@ async function sendTurn(opts: { ctx: string; flag?: boolean; reasoningLeft?: num
   // Запасной вызов после отказа потока — callableChat.
   vi.spyOn(transport, 'callableChat').mockImplementation(async (params) => {
     sent.push(params.reasoning);
+    if (params.reasoning && opts.serverRefuses && opts.streamOff) throw new Error('REASONING_LIMIT');
     return 'Один раз [#a1].';
   });
+  if (opts.streamOff) transport._markStreamUnavailable();
   vi.spyOn(transport, 'streamChat').mockImplementation(async (params) => {
     sent.push(params.reasoning);
     if (params.reasoning && opts.serverRefuses) throw new Error('REASONING_LIMIT');
@@ -112,6 +114,16 @@ describe('AQ-4: вопрос о счёте идёт с рассуждением'
   // Аудит 12.12-2, Н-2. Мутация: убрать повтор в plainOnReasoningLimit → красный.
   it('сервер отказал по лимиту рассуждений на авто-ходу — ход повторяется обычным, отказа нет', async () => {
     const r = await sendTurn({ ctx: COUNT_CTX, serverRefuses: true });
+    expect(r.sent).toEqual([true, false]);
+    expect(r.error).toBeNull();
+    expect(r.id).not.toBeNull();
+  });
+
+  // Аудит 13.12 выпуска 0.11.53: второй вход — поток недоступен (после 404), ход идёт
+  // прямым вызовом. Мутация: в этой ветке не брать отказ (`throw e` вместо
+  // takeAutoReasoningRefusal) → красный.
+  it('поток недоступен: отказ по лимиту рассуждений на авто-ходу — ход повторяется обычным', async () => {
+    const r = await sendTurn({ ctx: COUNT_CTX, serverRefuses: true, streamOff: true });
     expect(r.sent).toEqual([true, false]);
     expect(r.error).toBeNull();
     expect(r.id).not.toBeNull();

@@ -1,0 +1,65 @@
+/**
+ * Аудит 13.12 (правило 5, Н-1/Н-5): производное ИИ (сводка, вектор, дайджест месяца),
+ * начатое до уборки, не пишется после неё. Ответ модели идёт секунды; за это время
+ * человек нажимает «Удалить разбор» или «Удалить все данные ИИ», скрывает заметку —
+ * и старый ответ возвращал строку локально и в облако.
+ *
+ * Писатель берёт отметку (`derivedStamp`) ДО вызова модели и сверяет её перед каждой
+ * записью — локальной и облачной. Поднимают: уборка заметки (`purgeNoteDerivatives` —
+ * скрытие, корзина, удаление, «Удалить разбор») и стирание всех данных ИИ.
+ *
+ * В localStorage — соседняя вкладка видит; плюс копия в памяти — сбой записи в
+ * хранилище не делает отметку прежней в этой вкладке.
+ */
+interface Gen { all: number; notes: Record<string, number> }
+
+const mem: Gen = { all: 0, notes: {} };
+
+const key = (uid: string | null | undefined) => `ai_derived_gen_${uid ?? 'guest'}`;
+
+function read(uid: string | null | undefined): Gen {
+  try {
+    const g = JSON.parse(localStorage.getItem(key(uid)) ?? 'null') as Partial<Gen> | null;
+    return { all: Number(g?.all) || 0, notes: g?.notes && typeof g.notes === 'object' ? g.notes : {} };
+  } catch {
+    return { all: 0, notes: {} };
+  }
+}
+
+/** Уборка одной заметки (`noteId`) или всех данных ИИ (без него). */
+export function bumpDerivedGeneration(uid: string | null | undefined, noteId?: string): void {
+  const g = read(uid);
+  // Стирание всего сбрасывает счётчики заметок: отметка заметки включает `all`.
+  if (noteId) {
+    g.notes[noteId] = Math.max(g.notes[noteId] ?? 0, mem.notes[noteId] ?? 0) + 1;
+    mem.notes[noteId] = g.notes[noteId];
+  } else {
+    g.all = Math.max(g.all, mem.all) + 1;
+    g.notes = {};
+    mem.all = g.all;
+  }
+  try { localStorage.setItem(key(uid), JSON.stringify(g)); } catch { /* намеренно: в этой вкладке держит mem */ }
+}
+
+/** Отметка до вызова модели; `noteIds` — заметки, из которых собрано производное. */
+export function derivedStamp(uid: string | null | undefined, noteIds: readonly string[]): string {
+  const g = read(uid);
+  return JSON.stringify([
+    Math.max(g.all, mem.all),
+    ...noteIds.map(id => Math.max(g.notes[id] ?? 0, mem.notes[id] ?? 0)),
+  ]);
+}
+
+/** `false` — с отметки была уборка: результат не пишется. */
+export function derivedStampCurrent(uid: string | null | undefined, noteIds: readonly string[], stamp: string): boolean {
+  return derivedStamp(uid, noteIds) === stamp;
+}
+
+/** Аудит 13.12 (Н-1): передаётся писателю; `current()` — `false`, если с начала
+ *  разбора была уборка: ничего не пишем ни локально, ни в облако. */
+export interface DerivedWriteGuard { current?: () => boolean }
+
+export function derivedWriteGuard(uid: string | null | undefined, noteIds: readonly string[]): Required<DerivedWriteGuard> {
+  const stamp = derivedStamp(uid, noteIds);
+  return { current: () => derivedStampCurrent(uid, noteIds, stamp) };
+}

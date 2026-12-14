@@ -19,6 +19,10 @@ export let _streamUnavailableUntil = 0;
 export function _resetStreamUnavailable(): void {
   _streamUnavailableUntil = 0;
 }
+/** Для тестов: поток «недоступен», как после 404 — ход идёт прямым вызовом. */
+export function _markStreamUnavailable(): void {
+  _streamUnavailableUntil = Date.now() + 60_000;
+}
 export const CONTEXT_WINDOW = 14;
 
 // Detect "search my notes" intent. Regex-based (not a fixed phrase list) so

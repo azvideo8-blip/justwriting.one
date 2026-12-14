@@ -13,6 +13,7 @@ import { localDayKey } from '../../../core/utils/dateUtils';
 import { persistPendingAnalysisDelete, forgetPendingAnalysisDelete } from './pendingAnalysisDeletes';
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
 import { purgeNoteDerivatives, type PurgeDerivativesResult } from '../../../core/services/noteDerivativePurge';
+import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
 
 /**
  * Разбор одной заметки — по явному нажатию, и только по нему.
@@ -168,6 +169,9 @@ export const NoteAnalysisService = {
     if (!content || content.trim().length === 0) return { ok: false, error: 'NO_CONTENT' };
     if (content.length < MIN_CONTENT_CHARS) return { ok: false, error: 'TOO_SHORT' };
 
+    // Аудит 13.12 (Н-1): «Удалить разбор», «Удалить все данные ИИ» или скрытие, пока
+    // ждём модель, — старый ответ не возвращает сводку ни сюда, ни в облако.
+    const guard = derivedWriteGuard(getCurrentUser()?.uid, [documentId]);
     const res = await AIService.summarize({
       content: content.slice(0, MAX_CONTENT_CHARS),
       ...(doc?.mood !== undefined ? { mood: doc.mood } : {}),
@@ -193,13 +197,16 @@ export const NoteAnalysisService = {
     if (res.summary.eventDate !== undefined) summary.eventDate = res.summary.eventDate;
     const beforeSave = await db.get('documents', documentId);
     if (!beforeSave || isExcludedFromAI(beforeSave)) return { ok: false, error: 'EXCLUDED' };
-    await AISummaryService.save(summary);
+    // ponytail: разбор отменён уборкой — ABORTED; одиночный разбор покажет общий тост сбоя.
+    if (!guard.current()) return { ok: false, error: 'ABORTED' };
+    await AISummaryService.save(summary, guard);
+    if (!guard.current()) return { ok: false, error: 'ABORTED' };
 
     const tx = db.transaction('documents', 'readwrite');
     const fresh = await tx.store.get(documentId);
-    if (!fresh || isExcludedFromAI(fresh)) {
+    if (!fresh || isExcludedFromAI(fresh) || !guard.current()) {
       await tx.done;
-      return { ok: false, error: 'EXCLUDED' };
+      return { ok: false, error: fresh && !isExcludedFromAI(fresh) ? 'ABORTED' : 'EXCLUDED' };
     }
     await tx.store.put({ ...fresh, aiProcessed: true });
     await tx.done;
@@ -353,7 +360,7 @@ export const NoteAnalysisService = {
       } else if (res.error === 'AI_CONSENT_REQUIRED') {
         result.stopped = 'consent';
         break;
-      } else if (res.error === 'NO_CONTENT' || res.error === 'TOO_SHORT' || res.error === 'EXCLUDED') {
+      } else if (res.error === 'NO_CONTENT' || res.error === 'TOO_SHORT' || res.error === 'EXCLUDED' || res.error === 'ABORTED') {
         // Ничего не потрачено: до поставщика такая заметка не доходит.
         result.skipped++;
       } else {

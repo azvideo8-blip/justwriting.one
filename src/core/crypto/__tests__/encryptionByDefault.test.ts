@@ -46,6 +46,15 @@ describe('Encryption by default & Recovery Code (D4.10 Acceptance Tests)', { tim
     vi.spyOn(DataProvider, 'saveEncryptionMeta').mockImplementation(async (uid: string, data: any) => {
       mockStorage.set(uid, { encryptionMeta: data.encryptionMeta });
     });
+    // Аудит 13.12 (Н-2): условная запись меты; гонок в этих тестах нет — версия всегда та.
+    vi.spyOn(DataProvider, 'getEncryptionMetaVersioned').mockImplementation(async (uid: string) => {
+      const data = mockStorage.get(uid);
+      return (data?.encryptionMeta ? { data: { encryptionMeta: data.encryptionMeta }, version: '1' } : null) as any;
+    });
+    vi.spyOn(DataProvider, 'saveEncryptionMetaIfVersion').mockImplementation(async (uid: string, _v: string, data: any) => {
+      mockStorage.set(uid, { encryptionMeta: data.encryptionMeta });
+      return true;
+    });
   });
 
   it('Acceptance 2: registration / initialization produces a vault and a recovery code, and BOTH wrappings unwrap to the SAME data key', async () => {

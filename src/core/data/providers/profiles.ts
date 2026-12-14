@@ -179,6 +179,38 @@ export async function saveEncryptionMeta(userId: string, data: ProviderRecord): 
   if (error != null) throw error;
 }
 
+/**
+ * Аудит 13.12 (Н-2): мета сейфа с версией строки — системной `xmin`, как у меток
+ * (LB-1). Досылка смены пароля и код восстановления пишут только поверх той меты,
+ * которую прочитали. null — строки нет.
+ */
+export async function getEncryptionMetaVersioned(userId: string): Promise<{ data: ProviderRecord; version: string } | null> {
+  const { data, error } = await getSupabase()
+    .from('users')
+    .select('uid,encryption_meta,xmin')
+    .eq('uid', userId)
+    .maybeSingle();
+  if (error != null) throw error;
+  if (!ownRow(data, userId, 'uid')) return null;
+  const row = data as { xmin: unknown };
+  if (row.xmin === null || row.xmin === undefined || row.xmin === '') throw new Error('PROFILE_VERSION_MISSING');
+  return { data: fromDb(USER_REV, data as Record<string, unknown>), version: String(row.xmin) };
+}
+
+/** Условная запись меты сейфа: false — строку с тех пор записали (перечитать). */
+export async function saveEncryptionMetaIfVersion(userId: string, version: string, data: ProviderRecord): Promise<boolean> {
+  const payload = toDb(USER_FIELDS, data);
+  delete payload.uid;
+  const { data: rows, error } = await getSupabase()
+    .from('users')
+    .update({ ...payload, encryption_salt: null, encrypted_data_key: null })
+    .eq('uid', userId)
+    .eq('xmin', version)
+    .select('uid');
+  if (error != null) throw error;
+  return rows?.length === 1;
+}
+
 export async function hasLegacyKey(userId: string): Promise<boolean> {
   const profile = await getProfile(userId);
   if (!profile) return false;

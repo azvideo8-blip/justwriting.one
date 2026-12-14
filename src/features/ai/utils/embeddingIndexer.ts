@@ -7,6 +7,7 @@ import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { isDayLimitError } from '../types/aiErrors';
 import { isExcludedFromAI } from './isExcludedFromAI';
 import { isEmbeddingDownloadPending } from '../services/embeddingRestoreState';
+import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
 
 // docs/plan-2026-09-19-local-embeddings.md: embeddings moved off RouterAI to a
 // local CPU server (chat is unaffected, still RouterAI) — BAAI/bge-m3 is
@@ -73,6 +74,9 @@ export async function indexDocument(documentId: string, force = false): Promise<
     return 'skip';
   }
 
+  // Аудит 13.12 (Н-1): уборка или «Удалить все данные ИИ», пока считается вектор, —
+  // старый ответ не пишется ни сюда, ни в облако.
+  const guard = derivedWriteGuard(uid, [documentId]);
   const content = await LocalVersionService.getLatestContent(documentId);
   if (!content || content.trim().length === 0) return 'skip';
 
@@ -97,7 +101,7 @@ export async function indexDocument(documentId: string, force = false): Promise<
       processedAt: Date.now(),
       schemaV: CURRENT_EMBED_SCHEMA,
       cloudSkipped: true,
-    });
+    }, guard);
     return 'skip';
   }
 
@@ -121,7 +125,7 @@ export async function indexDocument(documentId: string, force = false): Promise<
         processedAt: Date.now(),
         schemaV: CURRENT_EMBED_SCHEMA,
         cloudSkipped: true,
-      });
+      }, guard);
       return 'skip';
     }
     return 'error';
@@ -129,7 +133,7 @@ export async function indexDocument(documentId: string, force = false): Promise<
 
   // Аудит 02.12 (L-8): заметку могли скрыть, пока считался вектор, — уборка уже
   // прошла, и запись после неё вернула бы производное скрытой заметки.
-  if (isExcludedFromAI(await (await getLocalDb()).get('documents', documentId))) return 'skip';
+  if (isExcludedFromAI(await (await getLocalDb()).get('documents', documentId)) || !guard.current()) return 'skip';
   await AIEmbeddingService.save({
     documentId,
     vectors: result.vectors,
@@ -139,7 +143,7 @@ export async function indexDocument(documentId: string, force = false): Promise<
     contentHash: hash,
     processedAt: Date.now(),
     schemaV: CURRENT_EMBED_SCHEMA,
-  });
+  }, guard);
   return 'ok';
 }
 

@@ -50,6 +50,8 @@ export function accountScopedLocalStorageKeys(uid: string): string[] {
     // таксономия и лог судьи граней AI (LS-1)
     `ai_taxonomy_${uid}`,
     `ai_judge_log_${uid}`,
+    // поколение производных ИИ: опоздавшая запись после стирания/«Удалить разбор» (аудит 13.12)
+    `ai_derived_gen_${uid}`,
     // троттлинг проверки облака при восстановлении (LS-3)
     `last_restore_listing_ts_${uid}`,
     // согласие и запрос облачной синхронизации (LS-2)

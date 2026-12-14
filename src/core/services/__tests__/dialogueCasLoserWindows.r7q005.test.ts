@@ -204,8 +204,10 @@ describe('R7Q-005: проигравший CAS не сносит окна, наз
     //    копию.
     onAfterSavePages = async (writtenKeys) => {
       expect(writtenKeys.length, 'L записал хотя бы одно свежее окно').toBeGreaterThan(0);
-      winnerKeys = [w1, ...writtenKeys];
-      loserKey = writtenKeys[0]!;
+      // Аудит 13.12 (Н-3): принятую сироту W1 проигравший тоже переписывает.
+      const fresh = writtenKeys.filter(k => k !== w1);
+      winnerKeys = [w1, ...fresh];
+      loserKey = fresh[0]!;
       cloud.set(rowKey('aiDialogues', DLG_ID), {
         store: 'aiDialogues',
         key: DLG_ID,

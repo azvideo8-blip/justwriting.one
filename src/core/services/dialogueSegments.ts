@@ -256,7 +256,9 @@ export function planDialogue(
       messages: w,
     };
     segments.push(seg);
-    if (orphan === undefined) toWrite.push(seg);
+    // Аудит 13.12 (Н-3): принятую сироту переписываем — серверная отметка строки
+    // меняется, и уборка, решившая удалить её по прежней отметке, проходит мимо.
+    if (exact === undefined) toWrite.push(seg);
   }
   const refs: SegmentRef[] = segments.map(s => ({
     key: s.key, firstAt: s.firstAt, lastAt: s.lastAt, updatedAt: s.updatedAt,

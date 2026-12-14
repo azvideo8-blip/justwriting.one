@@ -6,6 +6,8 @@ import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncServ
 
 
 import type { CallAiOptions } from '../../../core/ai/callAi';
+import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { getCurrentUser } from '../../../core/auth';
 
 // Дедупликация одновременной пересборки одного месяца. Единственный вызов —
 // обновление профиля по нажатию человека (AIProfileRefreshService), но оно идёт
@@ -89,6 +91,9 @@ async function generateForMonthInner(month: string, opts?: CallAiOptions): Promi
       return false;
     }
 
+    // Аудит 13.12 (Н-5): заметку месяца скрыли или убрали, пока ждём модель, — уборка
+    // уже удалила дайджест; старый ответ его не возвращает и не отменяет удаление в облаке.
+    const guard = derivedWriteGuard(getCurrentUser()?.uid, entries.map(e => e.documentId));
     const result = await AIService.summarizeFacet({
       notes: notesInput,
       focus: `${month} дневник`,
@@ -144,6 +149,7 @@ async function generateForMonthInner(month: string, opts?: CallAiOptions): Promi
       generatedAt: Date.now(),
     };
 
+    if (!guard.current()) return true;
     await db.put('aiMonthlyDigest', digest);
     LocalStoreSyncService.scheduleStoreSync('aiMonthlyDigest', digest.month);
     return true;

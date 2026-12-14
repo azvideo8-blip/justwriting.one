@@ -424,7 +424,7 @@ describe('M-5: выгрузка head’ом и сегментами', () => {
     expect(cloudKeys(d.id), `после удаления остались строки: ${cloudKeys(d.id).join(', ')}`).toEqual([]);
   });
 
-  it('обрыв после тела: окна легли, head не подписан — повтор принимает их и дописывает указатель', async () => {
+  it('обрыв после тела: окна легли, head не подписан — повтор принимает их под теми же ключами и дописывает указатель', async () => {
     const a = new Device();
     switchTo(a);
     at('09:00');
@@ -441,8 +441,8 @@ describe('M-5: выгрузка head’ом и сегментами', () => {
     ops.length = 0;
     const r2 = await flushRaw();
     expect(r2.failed).toBe(0);
-    // Ключевое: повтор НЕ переписывает те же байты вторично.
-    expect(ops.filter(o => o.startsWith('pages:')), `повтор переписал готовые окна: ${ops.join(', ')}`).toEqual([]);
+    // Аудит 13.12 (Н-3): принятые окна переписываются под теми же ключами (отметка
+    // сервера меняется — уборка по прежней не снесёт их), новых ключей нет.
     expect(ops.some(o => o.startsWith(`cas:${d.id}`)), 'head не дописан').toBe(true);
     const named = new Set(headPayload(d.id).segments.map(s => s.key));
     expect([...named].sort()).toEqual(orphans);

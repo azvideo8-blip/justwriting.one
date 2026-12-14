@@ -10,6 +10,7 @@ import { localDayKey, localMonthKey } from '../../../core/utils/dateUtils';
 import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
+import type { DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
 
 // summary стоит первым не случайно: это пересказ заметки своими словами —
 // «автор размышляет о разводе и долгах» — то есть её суть в сжатом виде. Он не
@@ -36,7 +37,7 @@ const ARRAY_FIELDS_LIST: string[] = [...ARRAY_FIELDS];
  * ровно в одном браузере. Ровно эта ошибка была починена для векторов в 0.8.22
  * и только для них: сводки ходят своей дорогой и остались с локальным номером.
  */
-export async function saveSummaryToCloud(userId: string, summary: AIDocumentSummary): Promise<void> {
+export async function saveSummaryToCloud(userId: string, summary: AIDocumentSummary, guard?: DerivedWriteGuard): Promise<void> {
   // Заметку читаем всегда: снятую с облака выгружать нельзя, даже если номер
   // у сводки уже есть.
   const db = await getLocalDb(userId);
@@ -49,6 +50,7 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
   if (!canUploadDerivatives(doc) || (doc && isExcludedFromAI(doc))) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${docId}`);
   // Старые строки писались до появления documentUuid — постоянный номер
   // берём у самой заметки и запоминаем, чтобы следующий проход не искал заново.
+  if (guard?.current && !guard.current()) return;
   if (!summary.documentUuid && doc?.uuid) await db.put('aiSummaries', { ...summary, documentUuid: doc.uuid });
   const canonicalId = canonicalDocumentId(summary, doc);
   if (!canonicalId) {
@@ -64,6 +66,7 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
     ARRAY_FIELDS_LIST,
     userId,
   );
+  if (guard?.current && !guard.current()) return;
   await DataProvider.saveSummary(userId, canonicalId, encrypted);
 }
 
@@ -143,11 +146,11 @@ export const AISummaryService = {
     return undefined;
   },
 
-  async save(summary: AIDocumentSummary): Promise<'saved' | 'skipped'> {
+  async save(summary: AIDocumentSummary, guard?: DerivedWriteGuard): Promise<'saved' | 'skipped'> {
     const db = await getLocalDb();
     const tx = db.transaction(['documents', 'aiSummaries', 'aiTimeline'], 'readwrite');
     const doc = await tx.objectStore('documents').get(summary.documentId);
-    if (!doc || isExcludedFromAI(doc)) {
+    if (!doc || isExcludedFromAI(doc) || (guard?.current && !guard.current())) {
       await tx.done;
       // NB-17 №8: пропуск назван — вызывающий не ставит aiProcessed и не зеленеет.
       return 'skipped';
@@ -190,7 +193,7 @@ export const AISummaryService = {
 
         // Upsert commitments
 
-        if (summary.commitments && summary.commitments.length > 0) {
+        if (summary.commitments && summary.commitments.length > 0 && (!guard?.current || guard.current())) {
           try {
             const { AICommitmentService } = await import('./AICommitmentService');
             await AICommitmentService.upsertCommitments(summary.documentId, summary.commitments, dateStr);
@@ -208,7 +211,7 @@ export const AISummaryService = {
     const uid = getCurrentUser()?.uid;
     // SEC-8: Background write-time upload respects cloudSyncEnabled switch
     if (uid && cloudSyncEnabled(uid)) {
-      await saveSummaryToCloud(uid, withUuid).catch(e => {
+      await saveSummaryToCloud(uid, withUuid, guard).catch(e => {
         // Заметка снята с облака — сводка остаётся здесь, это не сбой.
         if (e instanceof Error && e.message.startsWith(LOCAL_ONLY_DOCUMENT)) return;
         reportError(e, { action: 'ai_summary_cloud_save' });

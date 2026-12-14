@@ -105,6 +105,10 @@ export const AIProfileService = {
       const allSummaries = await db.getAll('aiSummaries');
       const generatedAtDelta = allSummaries.length;
       const builtAt = Date.now();
+      // Аудит 13.12 (Н-4): уборка прошла, пока читали сводки, — портрет не возвращается
+      // ни сюда, ни (через очередь) в облако. Проверка и put — в одном такте: удаление
+      // уборки встанет в IndexedDB после этой записи.
+      if (getPortraitEpoch() !== epochAtSave) return false;
       await db.put('aiPortrait', {
         id: 'singleton',
         portrait: portraitMarkdown,
@@ -380,8 +384,10 @@ export const AIProfileService = {
         dialogueIds: new Set(facets.flatMap(f => f.dialogueIds ?? [])),
         memoryDialogueIds: new Set(chatMemories.filter(m => m.kind === 'preference').flatMap(m => m.sourceDialogueId ? [m.sourceDialogueId] : [])),
       };
+      // Ревью 0.11.54: эпоха — после чтения источников. Стирание, пришедшее, пока они
+      // читались, иначе не видно: savePortrait берёт уже новую эпоху и пишет портрет.
       const stillValid = async (): Promise<boolean> =>
-        getPortraitEpoch() === startEpoch && await sourcesStillVisible(sources);
+        await sourcesStillVisible(sources) && getPortraitEpoch() === startEpoch;
       let invalidated = false;
       const callSection = async (sec: (typeof sections)[number]): Promise<string | null> => {
         if (!(await stillValid())) { invalidated = true; return null; }

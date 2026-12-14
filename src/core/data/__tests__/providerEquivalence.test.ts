@@ -165,6 +165,9 @@ const SCENARIOS: Array<{ name: string; run: (p: Provider) => Promise<unknown> }>
   { name: 'saveAIProfile', run: p => p['saveAIProfile']!('u1', { nickname: 'n' }) },
   { name: 'getEncryptionMeta', run: p => p['getEncryptionMeta']!('u1') },
   { name: 'saveEncryptionMeta', run: p => p['saveEncryptionMeta']!('u1', { encryptionMeta: { a: 1 } }) },
+  // Аудит 13.12 (Н-2): мета сейфа с версией строки (xmin) и запись под условием по ней.
+  { name: 'getEncryptionMetaVersioned', run: p => p['getEncryptionMetaVersioned']!('u1') },
+  { name: 'saveEncryptionMetaIfVersion', run: p => p['saveEncryptionMetaIfVersion']!('u1', '4711', { encryptionMeta: { a: 1 } }) },
   { name: 'hasLegacyKey', run: p => p['hasLegacyKey']!('u1') },
   { name: 'getMigrationDrafts', run: p => p['getMigrationDrafts']!('u1') },
   { name: 'executeMigrationBatch', run: p => p['executeMigrationBatch']!([

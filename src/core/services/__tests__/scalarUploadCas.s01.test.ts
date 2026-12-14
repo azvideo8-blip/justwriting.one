@@ -50,6 +50,8 @@ let beforeInsert: (() => void) | undefined;
  *  перечитывания после «оставить моё» (SF3-6). */
 let afterUpsert: (() => void) | undefined;
 let stampTick = 0;
+/** Исполняется перед удалением — чужая запись между решением «остаток» и DELETE. */
+let beforeDelete: (() => void) | undefined;
 
 /** Отметка сервера: доля миллисекунды в микросекундах — не кратна 1000, иначе
  *  усечённый iso совпал бы случайно. Формат как у PostgREST: `…+00:00`, 6 цифр. */
@@ -205,6 +207,7 @@ class Q {
       }
       beforeInsert?.();
       beforeInsert = undefined;
+    beforeDelete = undefined;
     afterUpsert = undefined;
       const clash = table.find((r) => r.store === one.store && r.key === one.key);
       if (clash) {
@@ -221,6 +224,7 @@ class Q {
       return Promise.resolve({ data: this.single ? inserted : [inserted], error: null });
     }
 
+    if (this.del) { beforeDelete?.(); beforeDelete = undefined; }
     let hits = this.find();
     if (this.del) {
       const doomed = new Set(hits.map((r) => `${r.store}|${r.key}`));
@@ -297,6 +301,7 @@ describe('SF2-7: побочные эффекты точной отметки и 
     ops = [];
     table = [];
     beforeInsert = undefined;
+    beforeDelete = undefined;
     afterUpsert = undefined;
     stampTick = 0;
     localStorage.clear();
@@ -369,6 +374,36 @@ describe('SF2-7: побочные эффекты точной отметки и 
     expect(cloudSummary(), 'облако держит нашу правку одной строкой').toBe('моя-правка');
     expect(getDeadStoreUpserts(UID), 'запись не умерла').toEqual([]);
   });
+
+  // Аудит 13.12 (подозрение 1): между решением «остаток» и удалением другое
+  // устройство переписало строку. Удаление — только той версии, что сочли остатком.
+  // Мутация: удалять без отметки (deleteLocalStoreExactRecord без stampedAt) → красный.
+  it('чужая правка строки между решением «остаток» и удалением не сносится', async () => {
+    const baseStamp = SERVER_BASE;
+    const pagesStamp = SERVER_BASE + HOUR;
+    table = [
+      {
+        user_id: UID, store: 'aiPortrait', key: 'singleton',
+        payload: { data: portraitJson('остаток-старой-строки'), updatedAt: baseStamp },
+        stamped_at: serverStamp(baseStamp),
+      },
+      {
+        user_id: UID, store: 'aiPortrait', key: 'singleton#0',
+        payload: { data: portraitJson('версия-страницами'), updatedAt: pagesStamp, page: 0, totalPages: 1 },
+        stamped_at: serverStamp(pagesStamp),
+      },
+    ];
+    beforeDelete = () => {
+      const row = table.find(r => r.key === 'singleton')!;
+      row.payload = { data: portraitJson('чужая-правка'), updatedAt: pagesStamp + HOUR };
+      row.stamped_at = serverStamp(pagesStamp + HOUR);
+    };
+    await localPortrait('моя-правка', pagesStamp);
+    LocalStoreSyncService.scheduleStoreSync('aiPortrait', 'singleton');
+    await LocalStoreSyncService.flushPending(true);
+
+    expect(cloudSummary(), 'чужая правка жива').toBe('чужая-правка');
+  });
 });
 
 describe('SF3-6: «оставить моё» не присваивает ряд, вклинившийся в окно перечитки', () => {
@@ -377,6 +412,7 @@ describe('SF3-6: «оставить моё» не присваивает ряд,
     ops = [];
     table = [];
     beforeInsert = undefined;
+    beforeDelete = undefined;
     afterUpsert = undefined;
     stampTick = 0;
     localStorage.clear();
@@ -427,6 +463,7 @@ describe('S0-1: выгрузка скаляра — условная запис�
     ops = [];
     table = [];
     beforeInsert = undefined;
+    beforeDelete = undefined;
     afterUpsert = undefined;
     stampTick = 0;
     localStorage.clear();

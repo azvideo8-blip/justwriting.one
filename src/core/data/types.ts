@@ -131,6 +131,10 @@ export interface IDataProvider {
   // --- Encryption Meta & Legacy Keys ---
   getEncryptionMeta(userId: string): Promise<ProviderRecord | null>;
   saveEncryptionMeta(userId: string, data: ProviderRecord): Promise<void>;
+  /** Аудит 13.12 (Н-2): мета сейфа с версией строки (xmin); null — строки нет. */
+  getEncryptionMetaVersioned(userId: string): Promise<{ data: ProviderRecord; version: string } | null>;
+  /** Аудит 13.12 (Н-2): запись меты, только если версия строки та же; false — строку уже записали. */
+  saveEncryptionMetaIfVersion(userId: string, version: string, data: ProviderRecord): Promise<boolean>;
   hasLegacyKey(userId: string): Promise<boolean>;
 
   // applySyncChanges удалён (#50): мёртвый метод, сломанный by design
@@ -157,7 +161,7 @@ export interface IDataProvider {
   getLocalStoreRecordsByKeyPrefix(userId: string, store: string, prefix: string): Promise<LocalStoreRecordRow[]>;
   countLocalStoreRecords(userId: string, stores: readonly string[]): Promise<number>;
   deleteLocalStoreRecord(userId: string, store: string, key: string): Promise<void>;
-  deleteLocalStoreExactRecord?(userId: string, store: string, key: string): Promise<void>;
+  deleteLocalStoreExactRecord?(userId: string, store: string, key: string, stampedAt?: number): Promise<void>;
   /** SYS-5: удаление версии `baseStampedAt`; чужая версия — `conflict`. Необязателен ради тестовых заглушек. */
   deleteLocalStoreRecordIfStamped?(userId: string, store: string, key: string, baseStampedAt: number): Promise<{ result: 'deleted' } | { result: 'conflict'; stampedAt: number | null }>;
   deleteLocalStorePagedRecords?(userId: string, store: string, key: string, keepPages?: number): Promise<void>;
@@ -165,7 +169,7 @@ export interface IDataProvider {
   deleteLocalStoreRecordsByStores(userId: string, stores: string[]): Promise<void>;
   /** M-5: снести ровно названные строки — осиротевшие сегменты, которые head
    *  больше не перечисляет, и строки проигравшей попытки. */
-  deleteLocalStoreRecordsByKeys(userId: string, store: string, keys: string[]): Promise<void>;
+  deleteLocalStoreRecordsByKeys(userId: string, store: string, keys: string[], stampedAt: ReadonlyMap<string, number>): Promise<void>;
   deleteAllLocalStoreRecords?(userId: string): Promise<void>;
 
   // --- Migration ---

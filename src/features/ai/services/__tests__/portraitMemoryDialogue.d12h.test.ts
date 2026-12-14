@@ -29,6 +29,20 @@ function seed() {
   memoryRows = [{ id: 'm1', kind: 'preference', text: PREF, sourceDocumentIds: ['uuid-n2'], sourceDialogueId: 'd9' }];
 }
 
+// Ревью 0.11.54: крючок внутри проверки источников — стирание посреди неё.
+let onSourcesCheck: (() => void) | null = null;
+vi.mock('@/features/ai/utils/sourcesStillVisible', async (orig) => {
+  const real = await orig<typeof import('@/features/ai/utils/sourcesStillVisible')>();
+  return {
+    ...real,
+    sourcesStillVisible: async (s: Parameters<typeof real.sourcesStillVisible>[0]) => {
+      const r = await real.sourcesStillVisible(s);
+      onSourcesCheck?.();
+      return r;
+    },
+  };
+});
+
 vi.mock('@/core/storage/localDb', () => ({
   getLocalDb: vi.fn(async () => ({
     getAll: vi.fn(async (store: string) => state[store] ?? []),
@@ -68,6 +82,7 @@ vi.mock('@/core/services/LocalStoreSyncService', () => ({
 }));
 
 import { AIProfileService } from '@/features/ai/services/AIProfileService';
+import { invalidatePortrait } from '@/core/ai/portraitEpoch';
 
 const payloads = () => chatMock.mock.calls.map(c => JSON.stringify(c[0]));
 
@@ -97,6 +112,23 @@ describe('d12h: разговор-источник предпочтения уд�
       'текст предпочтения удалённого разговора ушёл поставщику',
     ).toBe(false);
     expect(res).toEqual({ ok: false, error: 'invalidated_during_generation' });
+  });
+
+  // Ревью 0.11.54. Мутация: в stillValid сверять эпоху до await sourcesStillVisible → красный.
+  it('«Удалить все данные ИИ» во время последней проверки источников — портрет и кэш разделов не пишутся', async () => {
+    localStorage.clear();
+    seed();
+    let calls = 0;
+    chatMock.mockReset();
+    chatMock.mockImplementation(async () => { calls++; return { ok: true, text: 'три предложения раздела без заголовков.' }; });
+    onSourcesCheck = () => { if (calls >= 5) invalidatePortrait(); };
+    try {
+      const res = await AIProfileService.generate();
+      expect(res).toEqual({ ok: false, error: 'invalidated_during_generation' });
+      expect(Object.keys(localStorage).filter(k => k.startsWith('ai_portrait_sections') || k.startsWith('ai_user_portrait'))).toEqual([]);
+    } finally {
+      onSourcesCheck = null;
+    }
   });
 
   it('контроль: разговор не удалён — предпочтение в разделе есть (тест не слепой)', async () => {

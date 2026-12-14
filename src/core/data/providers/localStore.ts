@@ -202,17 +202,29 @@ export async function getLocalStoreRecordsByKeyPrefix(userId: string, store: str
 }
 
 /** M-5: снести ровно названные строки — осиротевшие сегменты, которые head больше
- *  не перечисляет. Пустой список — ноль запросов: `.in('key', [])` под PostgREST
- *  сносит условие, а не выбирает «ничего». */
-export async function deleteLocalStoreRecordsByKeys(userId: string, store: string, keys: string[]): Promise<void> {
-  if (keys.length === 0) return;
-  const { error } = await getSupabase()
-    .from('local_store_records')
-    .delete()
-    .eq('user_id', userId)
-    .eq('store', store)
-    .in('key', keys);
-  if (error != null) throw error;
+ *  не перечисляет. Пустой список — ноль запросов.
+ *  Аудит 13.12 (Н-3): удаление — только той версии строки, которую видела уборка
+ *  (`stampedAt`, серверная отметка 0037). Писатель, принявший сироту в свой head,
+ *  переписывает её строку — отметка меняется, и удаление проходит мимо. */
+export async function deleteLocalStoreRecordsByKeys(userId: string, store: string, keys: string[], stampedAt: ReadonlyMap<string, number>): Promise<void> {
+  // Запрос на отметку, а не на ключ: окна одной попытки записаны одной транзакцией
+  // и несут одну отметку. Отметки нет — версию не знаем: не удаляем.
+  const byStamp = new Map<number, string[]>();
+  for (const key of keys) {
+    const at = stampedAt.get(key);
+    if (at !== undefined) byStamp.set(at, [...(byStamp.get(at) ?? []), key]);
+  }
+  for (const [at, group] of byStamp) {
+    const { error } = await getSupabase()
+      .from('local_store_records')
+      .delete()
+      .eq('user_id', userId)
+      .eq('store', store)
+      .in('key', group)
+      .gte('stamped_at', new Date(at).toISOString())
+      .lt('stamped_at', new Date(at + 1).toISOString());
+    if (error != null) throw error;
+  }
 }
 
 /** T-8: только ключи и серверные отметки строк — без нагрузки. Для «Отправить всё». */
@@ -352,13 +364,19 @@ export async function deleteLocalStoreRecordIfStamped(
   return { result: 'deleted' };
 }
 
-export async function deleteLocalStoreExactRecord(userId: string, store: string, key: string): Promise<void> {
-  const { error } = await getSupabase()
+/** С `stampedAt` удаляется только эта версия строки (аудит 13.12, подозрение 1):
+ *  решение «остаток» принято по чтению, и чужая запись между ними должна выжить. */
+export async function deleteLocalStoreExactRecord(userId: string, store: string, key: string, stampedAt?: number): Promise<void> {
+  let q = getSupabase()
     .from('local_store_records')
     .delete()
     .eq('user_id', userId)
     .eq('store', store)
     .eq('key', key);
+  if (stampedAt !== undefined) {
+    q = q.gte('stamped_at', new Date(stampedAt).toISOString()).lt('stamped_at', new Date(stampedAt + 1).toISOString());
+  }
+  const { error } = await q;
   if (error != null) throw error;
 }
 

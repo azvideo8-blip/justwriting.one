@@ -1,6 +1,15 @@
 import { getLocalDb } from '../../../core/storage/localDb';
 import { writeFacetStore } from '../../../core/services/facetLock';
 import { clearAiDerivedLocalCaches } from './accountScopedKeys';
+import { bumpDerivedGeneration } from '../../../core/ai/derivedGeneration';
+import { invalidatePortrait } from '../../../core/ai/portraitEpoch';
+
+/** Аудит 13.12 (Н-1/Н-4): начатые сводка, вектор, дайджест и портрет после стирания
+ *  не пишутся ни локально, ни в облако. Зовётся до первого удаления. */
+export function stopInFlightAiWrites(uid: string): void {
+  bumpDerivedGeneration(uid);
+  invalidatePortrait();
+}
 
 /**
  * «Удалить все данные ИИ» на этом устройстве: все ИИ-сторы IndexedDB (сводки, векторы,
@@ -10,6 +19,7 @@ import { clearAiDerivedLocalCaches } from './accountScopedKeys';
  * память оставались и уходили модели (ревью 03.12, M2).
  */
 export async function wipeLocalAiData(uid: string): Promise<void> {
+  stopInFlightAiWrites(uid);
   const db = await getLocalDb(uid);
   const aiStores = Array.from(db.objectStoreNames).filter(name => name.startsWith('ai') || name === 'lifeStory');
   for (const store of aiStores) {

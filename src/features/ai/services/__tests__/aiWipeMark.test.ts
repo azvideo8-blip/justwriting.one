@@ -11,15 +11,16 @@ import 'fake-indexeddb/auto';
  * Мутации: убрать стирание в applyAiWipeMark → красный 1; не сравнивать с увиденной
  * → красный 2; вернуть true на сбое чтения головы → красный 3; убрать сверку в
  * syncAllDerivedData → красный 4; стирать на B только сводки и векторы (как до ревью
- * 03.12, M2) → красный 5; убрать перечитку записи в цикле выгрузки (M1) → красный 6.
+ * 03.12, M2) → красный 5; убрать перечитку записи в цикле выгрузки (M1) → красный 6; не передавать
+ * страж в saveSummaryToCloud (аудит 13.12, подозрение 2) → красный 7.
  */
 
-const h = vi.hoisted(() => ({ head: vi.fn(), saveSummary: vi.fn() }));
+const h = vi.hoisted(() => ({ head: vi.fn(), saveSummary: vi.fn(), onEncrypt: undefined as undefined | (() => Promise<void>) }));
 vi.mock('../../../../core/sync/syncHead', () => ({ fetchSyncHead: (...a: unknown[]) => h.head(...a) }));
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('../../../../core/auth', () => ({ getCurrentUser: () => ({ uid: UID }) }));
 vi.mock('../../../../core/crypto/cryptoHelpers', () => ({
-  maybeEncrypt: async (p: Record<string, unknown>) => p,
+  maybeEncrypt: async (p: Record<string, unknown>) => { await h.onEncrypt?.(); return p; },
   maybeDecrypt: async (p: Record<string, unknown>) => p,
   getEncryptionEnabled: () => false,
   DecryptionError: class extends Error {},
@@ -52,6 +53,7 @@ async function seed() {
 describe('отметка «данные ИИ стёрты» на другом устройстве (0054)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    h.onEncrypt = undefined;
     localStorage.clear();
     const db = await getLocalDb(UID);
     for (const s of ['documents', 'aiSummaries', 'aiEmbeddings', 'aiPortrait', 'aiChatMemory'] as const) await db.clear(s);
@@ -118,5 +120,17 @@ describe('отметка «данные ИИ стёрты» на другом у
     h.saveSummary.mockImplementationOnce(async () => { await db.clear('aiSummaries'); });
     await AIDerivedDataSyncService.syncAllSummaries(UID);
     expect(h.saveSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('7. стёрто, пока строка шифруется перед отправкой, — в облако она не уходит', async () => {
+    await seed();
+    await (await getLocalDb(UID)).put('aiSummaries', { documentId: 'n1', documentUuid: 'aaaaaaaa-bbbb-4ccc-8ddd-000000000001', summary: 'синтетика' } as never);
+    h.head.mockResolvedValue(head(MARK));
+    h.onEncrypt = async () => {
+      h.onEncrypt = undefined;
+      await applyAiWipeMark(UID);   // быстрая полоса увидела отметку посреди отправки
+    };
+    await AIDerivedDataSyncService.syncAllSummaries(UID);
+    expect(h.saveSummary).not.toHaveBeenCalled();
   });
 });

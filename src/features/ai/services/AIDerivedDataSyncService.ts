@@ -13,6 +13,7 @@ import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 import { applyAiWipeMark } from './aiWipeMark';
+import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
 
 export interface DerivedSyncProgress {
   phase: 'summaries' | 'embeddings' | 'stores';
@@ -129,7 +130,8 @@ export const AIDerivedDataSyncService = {
       // сверила отметку). Стёртое здесь не выгружается.
       try {
         if (!(await db.get('aiSummaries', summary.documentId))) continue;
-        await saveSummaryToCloud(userId, summary);
+        // Аудит 13.12 (подозрение 2): стирание пришло, пока строка шифруется и едет.
+        await saveSummaryToCloud(userId, summary, derivedWriteGuard(userId, [summary.documentId]));
         synced++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -184,7 +186,9 @@ export const AIDerivedDataSyncService = {
       // сверила отметку). Стёртое здесь не выгружается.
       try {
         if ((await db.getKey('aiEmbeddings', emb.documentId)) === undefined) continue;
-        const { skipped } = await saveEmbeddingToCloud(userId, emb);
+        const guard = derivedWriteGuard(userId, [emb.documentId]);
+        const { skipped } = await saveEmbeddingToCloud(userId, emb, guard);
+        if (!guard.current()) continue;   // аудит 13.12: стёрто в пути — отметку «выгружен» не ставим
         if (skipped) {
           await db.put('aiEmbeddings', { ...emb, cloudSkipped: true });
         } else {

@@ -33,6 +33,14 @@ export type MenuAnchor =
   | { kind: 'trigger'; rect: MenuRect; trigger: HTMLElement | null }
   | { kind: 'point'; x: number; y: number };
 
+/** Кнопка меню на месте и там же, где была при открытии (меньше пикселя). */
+function triggerStill(anchor: Extract<MenuAnchor, { kind: 'trigger' }>): boolean {
+  const el = anchor.trigger;
+  if (!el?.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  return Math.abs(r.top - anchor.rect.top) < 1 && Math.abs(r.left - anchor.rect.left) < 1;
+}
+
 const EDGE = 8;
 const GAP = 4;
 
@@ -119,15 +127,20 @@ export function Menu({
       // Длинное меню прокручивается само (overflow-y-auto); слушатель стоит на
       // window с capture и ловит и эту прокрутку — закрываться по ней нельзя.
       if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      // Прокрутка, которая не сдвинула кнопку меню, его не закрывает: подтяжка
+      // перерисовывает список, браузер подстраивает прокрутку — строка на месте, а
+      // меню закрывалось у человека под рукой (трасса CI 49075400782).
+      if (anchor.kind === 'trigger' && triggerStill(anchor)) return;
       onClose();
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', onScroll);
+    // Ревью 0.11.54: смена размера окна закрывает всегда — место меню считалось по старому окну.
+    window.addEventListener('resize', onClose);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onClose);
     };
   }, [anchor, onClose]);
 

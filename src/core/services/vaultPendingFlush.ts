@@ -3,7 +3,7 @@
 // тянет за собой большой кусок, а досылка нужна только после сбоя смены пароля. Модуль
 // не импортирует EncryptionService: иначе `import()` в стартовом чанке несёт его список
 // предзагрузки (CI пакета 0.11.44: +246 байт gzip стартового чанка).
-import { getEncryptionMeta, saveEncryptionMeta, ENCRYPTION_META_VERSION } from './EncryptionMetaService';
+import { updateEncryptionMetaIf, ENCRYPTION_META_VERSION } from './EncryptionMetaService';
 import { clearPendingLoginPassword } from '../crypto/pendingLoginPassword';
 import { VAULT_PASSWORD_CONVERGED_EVENT } from '../crypto/vaultEvents';
 import { STORAGE_KEYS } from '../../shared/constants/storageKeys';
@@ -35,27 +35,40 @@ export async function flushVaultPasswordPending(userId: string): Promise<boolean
     return false;
   }
   try {
-    const latest = await getEncryptionMeta(userId);
-    if (latest && latest.salt === next.salt && latest.wrappedDataKey === next.wrappedDataKey) {
-      clearPending(userId);   // уже дошла (другая вкладка)
+    // Аудит 13.12 (Н-2): сверка с `basedOn` и запись — одним условием по версии строки;
+    // мету переписали между чтением и записью — решаем заново по свежей.
+    let outcome = 'stale' as 'written' | 'arrived' | 'stale';
+    await updateEncryptionMetaIf(userId, latest => {
+      if (latest && latest.salt === next.salt && latest.wrappedDataKey === next.wrappedDataKey) {
+        outcome = 'arrived';   // уже дошла (другая вкладка)
+        return null;
+      }
+      if (!latest || latest.salt !== basedOn.salt || latest.wrappedDataKey !== basedOn.wrappedDataKey) {
+        outcome = 'stale';
+        return null;
+      }
+      outcome = 'written';
+      // Из перечитанной меты: код восстановления и autoCreated переживают досылку.
+      return {
+        salt: next.salt,
+        version: latest.version ?? ENCRYPTION_META_VERSION,
+        wrappedDataKey: next.wrappedDataKey,
+        verification: latest.verification || next.verification,
+        recoveryWrappedDataKey: latest.recoveryWrappedDataKey,
+        recoverySalt: latest.recoverySalt,
+        autoCreated: latest.autoCreated,
+        iterations: next.iterations,
+      };
+    });
+    if (outcome === 'arrived') {
+      clearPending(userId);
       return true;
     }
-    if (!latest || latest.salt !== basedOn.salt || latest.wrappedDataKey !== basedOn.wrappedDataKey) {
+    if (outcome === 'stale') {
       reportError(new Error('vault meta changed before pending rewrap'), { action: 'vaultPendingRewrap_stale', userId }, 'warning');
       try { localStorage.removeItem(STORAGE_KEYS.VAULT_PENDING_REWRAP(userId)); } catch { /* приватный режим */ }
       return false;
     }
-    // Из перечитанной меты: код восстановления и autoCreated переживают досылку.
-    await saveEncryptionMeta(userId, {
-      salt: next.salt,
-      version: latest.version ?? ENCRYPTION_META_VERSION,
-      wrappedDataKey: next.wrappedDataKey,
-      verification: latest.verification || next.verification,
-      recoveryWrappedDataKey: latest.recoveryWrappedDataKey,
-      recoverySalt: latest.recoverySalt,
-      autoCreated: latest.autoCreated,
-      iterations: next.iterations,
-    });
   } catch (e) {
     reportError(e, { action: 'vaultPendingRewrap_flush', userId }, 'warning');
     return false;

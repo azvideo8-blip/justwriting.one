@@ -16,7 +16,7 @@ import { Section } from './SettingsHelpers';
 import { Button } from '../../../shared/components/Button';
 import { useLanguage } from '../../../shared/i18n';
 import { SUPPORTED_LOCAL_STORES } from '../../../core/services/LocalStoreSyncService';
-import { wipeLocalAiData } from '../../auth/services/aiLocalWipe';
+import { stopInFlightAiWrites, wipeLocalAiData } from '../../auth/services/aiLocalWipe';
 import { markAiWipeSeen } from '../../../core/ai/aiWipeSeen';
 
 interface AccountAISectionProps {
@@ -162,6 +162,8 @@ export function AccountAISection({ userId, onIndexPending }: AccountAISectionPro
       // увидев её, стирает свои копии и больше их не выгружает; поставленная после,
       // она оставляла окно, в котором его выгрузка возвращала только что стёртое.
       // Сбой здесь — ничего не тронуто; дальше — «частично», кнопка повторяема.
+      // Аудит 13.12 (Н-1): начатые разбор и индексация не возвращают стёртое.
+      stopInFlightAiWrites(userId);
       const wipedAt = await DataProvider.updateAiWipeMark();
       progressed = true;
       // 1. Server-side deletes FIRST (S-16): embeddings, summaries, mirrored local stores, and profile portrait

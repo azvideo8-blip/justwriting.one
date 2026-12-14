@@ -70,13 +70,12 @@ describe('BR-9: очередь метаданных и заметка из от�
     } as unknown as ArchiveSession;
 
     await updateArchiveField(session, 'tags', ['важное'], { uid: userId } as AppUser, userId);
-    // `queueMetadataRetry` улетает fire-and-forget (void в .catch) — даём ему
-    // дойти, иначе проверка читала бы очередь раньше постановки задачи.
-    await new Promise(r => setTimeout(r, 20));
+    // `queueMetadataRetry` улетает fire-and-forget (void в .catch). Ждём саму задачу,
+    // а не 20 мс: под нагрузкой (свип, полный vitest) пауза не успевала, и тест моргал.
+    await vi.waitFor(async () => expect(await queueDocIds(userId)).toContain(localId), { timeout: 5_000 });
 
     const guest = await queueDocIds(null);
     expect(guest, 'задача retries уехала в гостевую базу').toHaveLength(0);
-    expect(await queueDocIds(userId)).toContain(localId);
   });
 
   // Тот же класс, но про сами записи: правка метаданных без владельца

@@ -6,19 +6,44 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import 'fake-indexeddb/auto';
 
-const st = vi.hoisted(() => ({ meta: null as Record<string, unknown> | null, saves: 0, failSavesFrom: Infinity, failReads: false }));
+const st = vi.hoisted(() => ({ meta: null as Record<string, unknown> | null, saves: 0, failSavesFrom: Infinity, failReads: false, version: 0, afterRead: undefined as undefined | (() => void) }));
+
+/** Другая вкладка пишет мету сразу после нашего чтения — один раз. */
+function raceAfterRead() {
+  const h = st.afterRead;
+  st.afterRead = undefined;
+  h?.();
+}
 
 vi.mock('@/core/data', () => ({
   DataProvider: {
     getProfile: vi.fn(async () => (st.meta ? { encryptionMeta: st.meta } : null)),
     getEncryptionMeta: vi.fn(async () => {
       if (st.failReads) throw new TypeError('Failed to fetch');
-      return st.meta ? { encryptionMeta: st.meta } : null;
+      const snap = st.meta ? { encryptionMeta: { ...st.meta } } : null;
+      raceAfterRead();
+      return snap;
     }),
     saveEncryptionMeta: vi.fn(async (_u: string, d: { encryptionMeta: Record<string, unknown> }) => {
       st.saves++;
       if (st.saves >= st.failSavesFrom) throw new TypeError('Failed to fetch');
       st.meta = d.encryptionMeta;
+      st.version++;
+    }),
+    // Аудит 13.12 (Н-2): версия строки — счётчик записей, как xmin.
+    getEncryptionMetaVersioned: vi.fn(async () => {
+      if (st.failReads) throw new TypeError('Failed to fetch');
+      const snap = st.meta ? { data: { encryptionMeta: { ...st.meta } }, version: String(st.version) } : null;
+      raceAfterRead();
+      return snap;
+    }),
+    saveEncryptionMetaIfVersion: vi.fn(async (_u: string, version: string, d: { encryptionMeta: Record<string, unknown> }) => {
+      st.saves++;
+      if (st.saves >= st.failSavesFrom) throw new TypeError('Failed to fetch');
+      if (String(st.version) !== version) return false;
+      st.meta = d.encryptionMeta;
+      st.version++;
+      return true;
     }),
   },
 }));
@@ -33,7 +58,7 @@ vi.mock('@/core/auth', async (orig) => ({
 vi.mock('@/shared/errors/reportError', () => ({ reportError: vi.fn() }));
 
 import {
-  initializeEncryption, changePassword, unlockVault, recoverVaultWithCode,
+  initializeEncryption, changePassword, unlockVault, recoverVaultWithCode, generateRecoveryCodeForExistingVault,
   VaultPasswordPendingError, WrongPasswordError,
 } from '@/core/services/EncryptionService';
 import { flushVaultPasswordPending } from '@/core/services/vaultPendingFlush';
@@ -60,7 +85,7 @@ async function failedChangeThenReload() {
 }
 
 beforeEach(async () => {
-  st.meta = null; st.saves = 0; st.failSavesFrom = Infinity; st.failReads = false;
+  st.meta = null; st.saves = 0; st.failSavesFrom = Infinity; st.failReads = false; st.version = 0; st.afterRead = undefined;
   sessionStorage.clear(); localStorage.clear();
   clearPendingLoginPassword();
   updateUserPassword.mockReset().mockResolvedValue(undefined);
@@ -142,5 +167,35 @@ describe('Н-3: флаг «сейф на прежнем пароле» посл�
     await recoverVaultWithCode(U, CODE, NEW);
     expect(updateUserPassword).toHaveBeenCalledWith(NEW);
     expect(sessionStorage.getItem(FLAG)).toBeNull();
+  }, 60_000);
+});
+
+// Аудит 13.12 (правило 5, Н-2): чтение меты и запись — не одно действие. Другая вкладка
+// пишет мету между ними; запись по старому снимку стирала её правку. Теперь запись
+// идёт условием по версии строки и при расхождении перечитывает.
+// Мутация: вернуть безусловную запись (saveEncryptionMeta по снимку) → оба красные.
+describe('аудит 13.12 Н-2: мету переписали между чтением и записью', () => {
+  it('досылка смены пароля не стирает код восстановления, выданный другой вкладкой', async () => {
+    await failedChangeThenReload();
+    st.afterRead = () => {
+      st.meta = { ...st.meta!, recoveryWrappedDataKey: 'other-tab-recovery', recoverySalt: 'other-tab-salt' };
+      st.version++;
+    };
+    expect(await flushVaultPasswordPending(U)).toBe(true);
+    expect(st.meta!.recoveryWrappedDataKey).toBe('other-tab-recovery');
+    expect(st.meta!.recoverySalt).toBe('other-tab-salt');
+    await expect(unlockVault(U, NEW)).resolves.toBeUndefined();
+  }, 60_000);
+
+  it('новый код восстановления не возвращает прежнюю обёртку пароля', async () => {
+    await unlockVault(U, OLD);
+    st.afterRead = () => {
+      st.meta = { ...st.meta!, salt: 'other-tab-salt', wrappedDataKey: 'other-tab-wrap' };
+      st.version++;
+    };
+    await generateRecoveryCodeForExistingVault(U, OLD);
+    expect(st.meta!.wrappedDataKey).toBe('other-tab-wrap');
+    expect(st.meta!.salt).toBe('other-tab-salt');
+    expect(st.meta!.recoveryWrappedDataKey).toBeTruthy();
   }, 60_000);
 });

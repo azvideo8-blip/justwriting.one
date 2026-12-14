@@ -125,14 +125,18 @@ describe('M-5 plan: разбиение и стабильность закрыт�
     expect(retry.toWrite[0]!.key).not.toBe(plan1.head.segments[0]!.key);
   });
 
-  it('осиротевшую строку того же окна принимаем, а не пишем дубликат тех же байтов', () => {
+  // Аудит 13.12 (Н-3): сироту принимаем под её же ключом (не второй экземпляр) и
+  // переписываем строку — серверная отметка меняется, уборка по прежней отметке мимо.
+  // Мутация: не писать принятую сироту (`orphan === undefined`) → красный.
+  it('осиротевшую строку того же окна принимаем под её ключом и переписываем', () => {
     const messages = Array.from({ length: 20 }, (_, i) => msg(`m${i}`, big(30_000, `k${i}`), 1_000 + i));
     const plan1 = planDialogue(dialogue(messages));
     const orphan = plan1.toWrite.at(-1)!;
     // Head другой стороны этого окна не называет (оборванная попытка), строка жива.
     const c = { head: { ...plan1.head, segments: plan1.head.segments.slice(0, -1) }, segments: rowsOf(plan1) };
     const mergedIntoHead = planDialogue(dialogue(messages, { updatedAt: 9_000 }), c);
-    expect(mergedIntoHead.toWrite.map(s => s.key)).not.toContain(orphan.key);
+    expect(mergedIntoHead.toWrite.map(s => s.key)).toContain(orphan.key);
+    expect(new Set(mergedIntoHead.head.segments.map(s => s.key)).size, 'второго ключа того же окна нет').toBe(mergedIntoHead.head.segments.length);
     expect(mergedIntoHead.head.segments.map(s => s.key)).toContain(orphan.key);
     expect(mergedIntoHead.toDelete).toEqual([]);
   });

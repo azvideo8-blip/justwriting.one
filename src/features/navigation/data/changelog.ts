@@ -24,6 +24,17 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.54',
+    date: '2026-12-14',
+    announce: false,
+    items: [
+      fix('Стёртое через «Удалить разбор», «Удалить все данные ИИ» или скрытие заметки не возвращается ответом ИИ, досчитанным позже.', 'Data deleted with “Delete analysis”, “Delete all AI data” or by hiding a note no longer comes back from an AI answer that finishes later.'),
+      fix('Код восстановления и новый пароль сейфа не затирают правку из другой вкладки.', 'The recovery code and a new vault password no longer overwrite a change from another tab.'),
+      fix('Меню строки архива не закрывается само при синхронизации.', 'The archive row menu no longer closes by itself during sync.'),
+      fix('Исправлены мелкие недоработки синхронизации разговоров и распознавания вопросов о количестве.', 'Fixed minor issues in conversation sync and in recognising count questions.'),
+    ],
+  },
+  {
     version: '0.11.53',
     date: '2026-12-12',
     announce: false,

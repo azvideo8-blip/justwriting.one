@@ -44,6 +44,15 @@ describe('Key Vault Extractability and Recovery Code (AG-REC-1)', () => {
     vi.spyOn(DataProvider, 'saveEncryptionMeta').mockImplementation(async (uid: string, data: any) => {
       mockStorage.set(uid, { encryptionMeta: data.encryptionMeta });
     });
+    // Аудит 13.12 (Н-2): условная запись меты; гонок в этих тестах нет — версия всегда та.
+    vi.spyOn(DataProvider, 'getEncryptionMetaVersioned').mockImplementation(async (uid: string) => {
+      const data = mockStorage.get(uid);
+      return (data?.encryptionMeta ? { data: { encryptionMeta: data.encryptionMeta }, version: '1' } : null) as any;
+    });
+    vi.spyOn(DataProvider, 'saveEncryptionMetaIfVersion').mockImplementation(async (uid: string, _v: string, data: any) => {
+      mockStorage.set(uid, { encryptionMeta: data.encryptionMeta });
+      return true;
+    });
   });
 
   it('saveDeviceKey and loadDeviceKey strictly keep the stored device key non-extractable', async () => {

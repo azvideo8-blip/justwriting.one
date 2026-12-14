@@ -78,6 +78,12 @@ const LOOKUP_START_RE = /^\s*(когда|в как(ой|ом|ую|ие)|как(�
 const LOOKUP_OR_RE = /\sили\s[^.?!]*\?\s*$/i;
 // Вопрос о смысле и вине — не справка и не счёт.
 const MEANING_RE = /(?:^|[^а-яё])(почему|зачем|что со мной|что (это )?значит|как (ты )?думаешь|разбер|может,? я)(?![а-яё])|(?:^|[^а-яё])(неправ|виноват)/i;
+// Аудит выпуска 0.11.53 (13.12): упрёк и вопрос о самом разговоре — не к записям.
+// «Сколько раз я тебе говорила…», «ты помнишь?», «сколько мне ещё повторять», «сколько
+// можно». Второй круг класса ложного счёта (первый — Н-1 12.12-2): на третьем словарь не
+// дописывать — тип вопроса решать иначе.
+// Только при «сколько»: «Когда я тебе писала про переезд?» — справка (ревью 0.11.54).
+const RHETORIC_RE = /(?:^|[^а-яё])сколько(?![а-яё])(\s+можно|[^.?!]*(?:^|[^а-яё])(тебе|ты|ещё\s+(раз\s+)?[а-яё]+(ть|ться))(?![а-яё]))/i;
 // Обзор «какие записи / все заметки про …» с названным человеком хроника видит как `fact`.
 const OVERVIEW_RE = /(?:^|[^а-яё])(как(ие|ую|ой)|вс[её]|все)(?![а-яё])[^.?!]{0,20}(запис|замет|упоминани)/i;
 
@@ -86,7 +92,7 @@ export function answerKindOf(text: string, mode: ChronicleMode): { count: boolea
   const none = { count: false, lookup: false };
   if (mode === 'all' || mode === 'evolution') return none;
   const q = questionPart(text);
-  if (!q || OVERVIEW_RE.test(q) || MEANING_RE.test(q) || ADVICE_RE.test(q)) return none;
+  if (!q || OVERVIEW_RE.test(q) || MEANING_RE.test(q) || ADVICE_RE.test(q) || RHETORIC_RE.test(q)) return none;
   return {
     count: COUNT_RE.test(q),
     lookup: mode === 'first' || mode === 'decision' || LOOKUP_START_RE.test(q) || LOOKUP_OR_RE.test(q),

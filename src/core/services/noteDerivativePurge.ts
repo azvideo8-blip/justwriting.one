@@ -1,6 +1,7 @@
 import { getLocalDb } from '../storage/localDb';
 import { localMonthKey } from '../utils/dateUtils';
 import { invalidatePortrait, portraitBuiltHereKey } from '../ai/portraitEpoch';
+import { bumpDerivedGeneration } from '../ai/derivedGeneration';
 import { LocalStoreSyncService } from './LocalStoreSyncService';
 import { writeFacetStore } from './facetLock';
 import { reportError } from '../../shared/errors/reportError';
@@ -33,6 +34,9 @@ export async function purgeNoteDerivatives(
    *  иначе портрет стирался бы на каждом проходе, пока падает другая часть). */
   opts?: { assumeDerivatives?: boolean; only?: { digest?: boolean; facets?: boolean; portrait?: boolean }; portraitSince?: number },
 ): Promise<PurgeDerivativesResult> {
+  // Аудит 13.12 (Н-1/Н-5): сводка, вектор и дайджест, начатые до уборки, не пишутся
+  // после неё — поднимаем до первого await.
+  bumpDerivedGeneration(ownerId ?? getCurrentUser()?.uid, noteId);
   const db = await getLocalDb(ownerId);
   const result: PurgeDerivativesResult = { digestFailed: false, facetsFailed: false, portraitFailed: false, hadDerivatives: false };
   const part = (k: 'digest' | 'facets' | 'portrait') => !opts?.only || opts.only[k] === true;

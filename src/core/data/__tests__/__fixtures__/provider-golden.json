@@ -1004,6 +1004,74 @@
       }
     ]
   },
+  "getEncryptionMetaVersioned": {
+    "result": {
+      "data": {
+        "uid": "u1",
+        "email": "e@x",
+        "createdAt": 1767225600000,
+        "labels": [],
+        "xmin": "4242",
+        "id": "u1"
+      },
+      "version": "4242"
+    },
+    "calls": [
+      {
+        "table": "users",
+        "chain": [
+          "select([\"uid,encryption_meta,xmin\"])"
+        ],
+        "payload": "uid,encryption_meta,xmin"
+      },
+      {
+        "table": "users",
+        "chain": [
+          "select([\"uid,encryption_meta,xmin\"])",
+          "eq([\"uid\",\"u1\"])",
+          "maybeSingle([])"
+        ]
+      }
+    ]
+  },
+  "saveEncryptionMetaIfVersion": {
+    "result": true,
+    "calls": [
+      {
+        "table": "users",
+        "chain": [
+          "update([{\"encryption_meta\":{\"a\":1},\"encryption_salt\":null,\"encrypted_data_key\":null}])"
+        ],
+        "payload": {
+          "encryption_meta": {
+            "a": 1
+          },
+          "encryption_salt": null,
+          "encrypted_data_key": null
+        }
+      },
+      {
+        "table": "users",
+        "chain": [
+          "update([{\"encryption_meta\":{\"a\":1},\"encryption_salt\":null,\"encrypted_data_key\":null}])",
+          "eq([\"uid\",\"u1\"])",
+          "eq([\"xmin\",\"4711\"])",
+          "select([\"uid\"])"
+        ],
+        "payload": "uid"
+      },
+      {
+        "table": "users",
+        "chain": [
+          "update([{\"encryption_meta\":{\"a\":1},\"encryption_salt\":null,\"encrypted_data_key\":null}])",
+          "eq([\"uid\",\"u1\"])",
+          "eq([\"xmin\",\"4711\"])",
+          "select([\"uid\"])",
+          "<await>"
+        ]
+      }
+    ]
+  },
   "hasLegacyKey": {
     "result": false,
     "calls": [

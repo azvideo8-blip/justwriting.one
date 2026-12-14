@@ -28,6 +28,7 @@ import { SyncService } from './SyncService';
 import {
   saveEncryptionMeta,
   getEncryptionMeta,
+  updateEncryptionMetaIf,
   generateSalt,
   saltToBase64,
   saltFromBase64,
@@ -430,12 +431,15 @@ export async function generateRecoveryCodeForExistingVault(userId: string, passw
   const recoverySalt = generateSalt();
   const recoveryWrappedDataKey = await wrapDataKeyWithRecoveryCode(keyToWrap, recoveryCode, recoverySalt);
 
-  await saveEncryptionMeta(userId, {
-    ...meta,
-    version: ENCRYPTION_META_VERSION,
-    recoveryWrappedDataKey,
-    recoverySalt: saltToBase64(recoverySalt),
-  });
+  // Аудит 13.12 (Н-2): поверх свежей меты и условием по версии строки — только поля
+  // восстановления. Обёртка пароля могла смениться (досылка, сведение D-28): ключ данных
+  // тот же, код к нему подходит. Сейф пересоздан (другая проверка) — код не годится:
+  // отказ, а не код, который не откроет сейф.
+  const written = await updateEncryptionMetaIf(userId, latest =>
+    latest && latest.verification === meta.verification
+      ? { ...latest, version: ENCRYPTION_META_VERSION, recoveryWrappedDataKey, recoverySalt: saltToBase64(recoverySalt) }
+      : null);
+  if (!written) throw new Error('Vault changed while generating the recovery code');
 
   return recoveryCode;
 }
