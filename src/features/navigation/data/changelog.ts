@@ -24,6 +24,15 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.55',
+    date: '2026-12-15',
+    announce: false,
+    items: [
+      fix('«Удалить все данные ИИ» и «Удалить разбор» больше не возвращают память из разговора, планы из записей и векторы, которые досчитывались или выгружались в этот момент.', '“Delete all AI data” and “Delete analysis” no longer bring back conversation memory, plans from entries or vectors that were being computed or uploaded at that moment.'),
+      fix('Упрёк вроде «Я тебе сколько раз говорила…» не принимается за вопрос о количестве, а «Сколько раз я ходила в бассейн, пока ты был в отпуске?» снова считается по записям.', 'A reproach like “How many times have I told you…” is not taken for a count question, while “How many times did I swim while you were away?” is counted across entries again.'),
+    ],
+  },
+  {
     version: '0.11.54',
     date: '2026-12-14',
     announce: false,

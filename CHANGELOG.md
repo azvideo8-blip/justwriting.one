@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.55 — 2026-12-15
+
+- **[RU]** «Удалить все данные ИИ» и «Удалить разбор» больше не возвращают память из разговора, планы из записей и векторы, которые досчитывались или выгружались в этот момент.
+- **[EN]** “Delete all AI data” and “Delete analysis” no longer bring back conversation memory, plans from entries or vectors that were being computed or uploaded at that moment.
+- **[RU]** Упрёк вроде «Я тебе сколько раз говорила…» не принимается за вопрос о количестве, а «Сколько раз я ходила в бассейн, пока ты был в отпуске?» снова считается по записям.
+- **[EN]** A reproach like “How many times have I told you…” is not taken for a count question, while “How many times did I swim while you were away?” is counted across entries again.
+
 ## 0.11.54 — 2026-12-14
 
 - **[RU]** Стёртое через «Удалить разбор», «Удалить все данные ИИ» или скрытие заметки не возвращается ответом ИИ, досчитанным позже.
