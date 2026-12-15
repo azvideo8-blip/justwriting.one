@@ -150,4 +150,20 @@ describe('a54: память разговора после «Удалить вс�
     await run;
     expect(await db.count('aiCommitments')).toBe(0);
   });
+
+  // Ревью 0.11.55: цитата постоянным номером — страж всё равно по локальному (его поднимает уборка).
+  it('цитата по uuid: уборка заметки посреди извлечения — память не пишется', async () => {
+    const cited = [...messages.slice(0, 2), { id: 'm3', role: 'user', content: `Вторая реплика про [#u1] ${MARK}` }];
+    const embedStarted = deferred();
+    const embedRelease = deferred();
+    extractMock.mockResolvedValue({ ok: true, memories: [{ text: MARK, kind: 'fact' }] });
+    embedMock.mockImplementation(async () => { embedStarted.resolve(); await embedRelease.promise; return { ok: true, vectors: [[0.1]] }; });
+    const extraction = AIChatMemoryService.extractFromDialogue(DID, cited);
+    await embedStarted.promise;
+    bumpDerivedGeneration(UID, 'n1');
+    embedRelease.resolve();
+    await extraction;
+    const db = await getLocalDb(UID);
+    expect(await db.count('aiChatMemory')).toBe(0);
+  });
 });

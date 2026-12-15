@@ -186,7 +186,7 @@ export const AIChatMemoryService = {
         });
       // Аудит 15.12: «Удалить все данные ИИ» или уборка цитаты посреди вызова модели
       // и векторизации — память не пишется (поколение по локальным номерам, как поднимает уборка).
-      const guard = derivedWriteGuard(getCurrentUser()?.uid, visibleSourceIds);
+      const guard = derivedWriteGuard(getCurrentUser()?.uid, visibleSourceIds.map(id => byId.get(id)?.id ?? id));
       const sourceDocumentIds = visibleSourceIds
         // Приёмка ai-privacy (M-1): постоянный номер, а не локальный — на другом
         // устройстве у заметки свой локальный номер, и память по нему «теряла»
