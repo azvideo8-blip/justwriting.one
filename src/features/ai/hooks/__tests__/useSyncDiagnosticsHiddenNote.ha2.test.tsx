@@ -23,6 +23,7 @@ vi.mock('../../../../core/auth', async importOriginal => ({ ...(await importOrig
 
 import { useSyncDiagnostics } from '../useSyncDiagnostics';
 import { getLocalDb, resetDbInstance } from '../../../../core/storage/localDb';
+import { bumpDerivedGeneration } from '../../../../core/ai/derivedGeneration';
 
 const USER = 'u_diag_ha2';
 const TEXT = 'MARKER_HA2_DIAG_TEXT синтетическая запись достаточно длинная, чтобы её разрешили разбирать моделью.';
@@ -90,5 +91,16 @@ describe('HA-2: разбор в Диагностике и скрытая зам�
     expect(JSON.stringify(summarize.mock.calls[0])).toContain('MARKER_HA2_DIAG_TEXT');
     expect(showToast).not.toHaveBeenCalledWith('admin_sync_toast_ai_skipped', 'warning');
     expect(result.current.items.find(i => i.id === 'doc_v')?.hiddenFromAI).toBe(false);
+  });
+
+  // Аудит 15.12: «Удалить разбор»/стирание, пока модель отвечает, — разбор не возвращается.
+  it('уборка во время ответа модели — разбор не записан', async () => {
+    await seed('doc_w');
+    summarize.mockImplementationOnce(async () => {
+      bumpDerivedGeneration(USER, 'doc_w');
+      return { ok: true, summary: { tone: 't', frequentWords: [], insights: [], themes: [], extractedFacts: [] } };
+    });
+    await run('doc_w');
+    expect(await (await getLocalDb()).count('aiSummaries')).toBe(0);
   });
 });

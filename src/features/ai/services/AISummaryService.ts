@@ -196,7 +196,7 @@ export const AISummaryService = {
         if (summary.commitments && summary.commitments.length > 0 && (!guard?.current || guard.current())) {
           try {
             const { AICommitmentService } = await import('./AICommitmentService');
-            await AICommitmentService.upsertCommitments(summary.documentId, summary.commitments, dateStr);
+            await AICommitmentService.upsertCommitments(summary.documentId, summary.commitments, dateStr, guard);
           } catch (e) {
             console.warn('[AISummaryService] Failed to upsert commitments:', e);
           }

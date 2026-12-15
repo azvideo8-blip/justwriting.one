@@ -198,4 +198,16 @@ describe('аудит 13.12 Н-2: мету переписали между чте
     expect(st.meta!.salt).toBe('other-tab-salt');
     expect(st.meta!.recoveryWrappedDataKey).toBeTruthy();
   }, 60_000);
+
+  // Аудит 15.12 (Н-3): сейф пересоздан, пока делался код (другая проверка ключа), —
+  // код к старому ключу данных не записывается: он не открыл бы сейф.
+  it('сейф пересоздан во время выдачи кода — отказ, мета не тронута', async () => {
+    await unlockVault(U, OLD);
+    st.afterRead = () => {
+      st.meta = { ...st.meta!, verification: 'other-vault-verification', recoveryWrappedDataKey: 'other-vault-recovery' };
+      st.version++;
+    };
+    await expect(generateRecoveryCodeForExistingVault(U, OLD)).rejects.toThrow('Vault changed');
+    expect(st.meta!.recoveryWrappedDataKey).toBe('other-vault-recovery');
+  }, 60_000);
 });

@@ -6,11 +6,12 @@ import { LocalStoreSyncService, cloudBaseOf } from '../../../core/services/Local
 import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
+import type { DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 
 
 export const AICommitmentService = {
-  async upsertCommitments(documentId: string, commitments: string[], dateStr: string): Promise<void> {
+  async upsertCommitments(documentId: string, commitments: string[], dateStr: string, guard?: DerivedWriteGuard): Promise<void> {
     if (commitments.length === 0) return;
     try {
       const db = await getLocalDb();
@@ -21,7 +22,8 @@ export const AICommitmentService = {
       const canEmbed = uid ? hasIndexingConsent(uid) : false;
       // Ревью AP2: заметку могут скрыть посреди цикла — каждый вызов провайдера
       // и каждая запись идут только после свежей проверки.
-      const stillVisible = async () => !isExcludedFromAI(await db.get('documents', documentId));
+      // Аудит 15.12: и уборка/стирание данных ИИ с начала разбора (страж разбора).
+      const stillVisible = async () => (!guard?.current || guard.current()) && !isExcludedFromAI(await db.get('documents', documentId));
 
       for (const text of commitments) {
         if (!text.trim()) continue;
@@ -31,6 +33,7 @@ export const AICommitmentService = {
         // Get embedding for duplicate checking only if indexing consent is granted
         const embResult = canEmbed ? await AIService.embed({ content: trimmed }) : null;
         const vector = embResult?.ok && embResult.vectors[0] ? embResult.vectors[0] : undefined;
+        if (embResult && !(await stillVisible())) return;
 
         let isDuplicate = false;
         if (vector) {

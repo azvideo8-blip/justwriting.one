@@ -8,6 +8,7 @@ import { reportAIDegradation } from '../utils/aiDegradationReporter';
 import { LocalStoreSyncService, cloudBaseOf } from '../../../core/services/LocalStoreSyncService';
 import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
+import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
 import { withMessageIds } from '../../../core/storage/dialogueMerge';
 import { toApiContent, API_MSG_CAP, type AttachedParseOptions } from '../utils/aiChatTransport';
 import { extractCitationIds } from './chatContext/citations';
@@ -178,11 +179,15 @@ export const AIChatMemoryService = {
       // окно извлечения: скрытые от ИИ отсекаются фильтром ниже, заглушки в
       // тексте уже нет (BR-14: комментарий про «заменены заглушкой выше»
       // устарел со времён RA1-13).
-      const sourceDocumentIds = [...new Set(cappedRecent.flatMap(m => extractCitationIds(m.content)))]
+      const visibleSourceIds = [...new Set(cappedRecent.flatMap(m => extractCitationIds(m.content)))]
         .filter(id => {
           const doc = byId.get(id);
           return !!doc && !isExcludedFromAI(doc);
-        })
+        });
+      // Аудит 15.12: «Удалить все данные ИИ» или уборка цитаты посреди вызова модели
+      // и векторизации — память не пишется (поколение по локальным номерам, как поднимает уборка).
+      const guard = derivedWriteGuard(getCurrentUser()?.uid, visibleSourceIds);
+      const sourceDocumentIds = visibleSourceIds
         // Приёмка ai-privacy (M-1): постоянный номер, а не локальный — на другом
         // устройстве у заметки свой локальный номер, и память по нему «теряла»
         // источник и не отдавалась вовсе.
@@ -254,6 +259,7 @@ export const AIChatMemoryService = {
           }
           vector = embResult.ok && embResult.vectors[0] ? embResult.vectors[0] : undefined;
         }
+        if (!guard.current()) return;
 
         let isDuplicate = false;
         if (vector) {

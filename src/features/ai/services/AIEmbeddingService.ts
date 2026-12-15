@@ -8,7 +8,7 @@ import { cloudSyncEnabled } from '../../../core/sync/cloudSyncEnabled';
 import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
-import type { DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
 import { readEmbeddingIndex, getCachedEmbedding, invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 
 
@@ -349,6 +349,9 @@ export const AIEmbeddingService = {
       // или выбросить, пока выгружались предыдущие. Перечитка прямо перед выгрузкой;
       // не прочиталась — не выгружаем («нет ответа» ≠ «можно»).
       // Ревью 03.12 (M1): и сам вектор — его могла стереть сверка отметки 0054.
+      // Аудит 15.12: и посреди выгрузки — отметка поколения до первого ожидания,
+      // сверка перед каждой записью (второй вход — AIDerivedDataSyncService).
+      const guard = derivedWriteGuard(uid, [emb.documentId]);
       try {
         if (isExcludedFromAI(await db.get('documents', emb.documentId))) continue;
         if ((await db.getKey('aiEmbeddings', emb.documentId)) === undefined) continue;
@@ -367,6 +370,7 @@ export const AIEmbeddingService = {
         const doc = await db.get('documents', emb.documentId);
         if (doc?.uuid) {
           ready = { ...emb, documentUuid: doc.uuid };
+          if (!guard.current()) continue;
           // Сохраняем, чтобы не разрешать заново на каждом проходе.
           await db.put('aiEmbeddings', ready);
         } else {
@@ -384,7 +388,8 @@ export const AIEmbeddingService = {
       }
 
       try {
-        const { skipped } = await saveEmbeddingToCloud(uid, ready);
+        const { skipped } = await saveEmbeddingToCloud(uid, ready, guard);
+        if (!guard.current()) continue;   // стёрто в пути — вектор не возвращаем
         if (skipped) {
           await db.put('aiEmbeddings', { ...ready, cloudSkipped: true });
           markCloudFresh(ready.documentId);
@@ -396,6 +401,7 @@ export const AIEmbeddingService = {
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (isOversizedError(msg)) {
+          if (!guard.current()) continue;
           await db.put('aiEmbeddings', { ...emb, cloudSkipped: true });
           markCloudFresh(emb.documentId);
         } else if (msg.includes('ENCRYPT_REQUIRED')) {

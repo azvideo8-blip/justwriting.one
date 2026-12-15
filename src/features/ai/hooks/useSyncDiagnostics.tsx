@@ -21,6 +21,8 @@ import { getSessionKey } from '../../../core/crypto/encrypt';
 import { encryptSingleDocument } from '../../../core/crypto/encryptMigration';
 import { reportError } from '../../../shared/errors/reportError';
 import { getSyncRevDeferred } from '../../../core/sync/revCursor';
+import { getCurrentUser } from '../../../core/auth';
+import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
 
 export interface DiagnosticItem {
   id: string;
@@ -405,6 +407,8 @@ export function useSyncDiagnostics({ userId }: { userId: string }) {
         showToast(t('admin_sync_toast_ai_skipped'), 'warning');
         return;
       }
+      // Аудит 15.12: уборка или «Удалить все данные ИИ», пока модель отвечала, — разбор не пишется.
+      const guard = derivedWriteGuard(getCurrentUser()?.uid, [item.localId]);
       const result = await AIService.summarize({ content });
       if (result.ok) {
         const summary: AIDocumentSummary = {
@@ -416,7 +420,7 @@ export function useSyncDiagnostics({ userId }: { userId: string }) {
           extractedFacts: result.summary.extractedFacts ?? [],
           processedAt: Date.now(),
         };
-        const saved = await AISummaryService.save(summary);
+        const saved = await AISummaryService.save(summary, guard);
         // NB-17 №8: заметка исключена из ИИ — разбора нет, зелёное «завершено» ложь.
         if (saved === 'skipped') {
           showToast(t('admin_sync_toast_ai_skipped'), 'warning');
