@@ -923,7 +923,9 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
             }
           : value);
         const writeLocal = async (value: unknown) => {
-          if (!run.current()) throw RUN_STALE;
+          // Ревью 0.11.56: план привязан к заметке — и уборка этой заметки за время прохода.
+          const planNote = store === 'aiCommitments' ? (value as { documentId?: unknown } | null)?.documentId : undefined;
+          if (!run.current(typeof planNote === 'string' ? [planNote] : [])) throw RUN_STALE;
           if (store === 'aiProfileFacets') await writeFacetStore(s => s.put(value as AIProfileFacet));
           else await putRecord(value);
         };

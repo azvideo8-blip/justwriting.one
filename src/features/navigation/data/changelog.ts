@@ -24,6 +24,16 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.56',
+    date: '2026-12-15',
+    announce: false,
+    items: [
+      fix('Стёртое через «Удалить все данные ИИ» или скрытие заметки не возвращается фоновой загрузкой из облака, кнопкой «Не то» в чате и списком открытых планов.', 'Data erased with “Delete all AI data” or by hiding a note no longer comes back through background cloud download, the “Not this” button in chat or the open plans list.'),
+      fix('Вопрос «Сколько раз…» считается по записям, когда в нём есть период или предмет («в ноябре», «в бассейн»); без них — это вопрос о самом разговоре.', 'A “How many times…” question is counted across entries when it names a period or a subject (“in November”, “to the pool”); without them it is treated as being about the conversation itself.'),
+      fix('Исправлены мелкие недоработки памяти разговора.', 'Fixed minor issues in conversation memory.'),
+    ],
+  },
+  {
     version: '0.11.55',
     date: '2026-12-15',
     announce: false,

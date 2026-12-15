@@ -210,6 +210,9 @@ export const AIChatMemoryService = {
       // embedding made all items share one vector, breaking per-memory
       // retrieval and dedup. Extraction is throttled to every 3rd turn, so
       // these few small embeds are cheap (and limit-exempt).
+      // Ревью 0.11.56: разговор удалён за время вызова модели — векторы не считаем впустую.
+      const before = result.memories.length > 0 ? await db.get('aiDialogues', dialogueId) : undefined;
+      if (result.memories.length > 0 && (!before || before.deletedAt)) return;
       const vectors: Array<number[] | undefined> = [];
       for (const mem of result.memories) {
         let vector: number[] | undefined;

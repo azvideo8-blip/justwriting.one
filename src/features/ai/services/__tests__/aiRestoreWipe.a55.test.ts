@@ -27,12 +27,13 @@ import { getLocalDb } from '@/core/storage/localDb';
 import { restoreAIDataFromCloud } from '@/features/ai/services/AIRestoreService';
 import { wipeLocalAiData } from '@/features/auth/services/aiLocalWipe';
 import { purgeNoteDerivatives } from '@/core/services/noteDerivativePurge';
+import { bumpDerivedGeneration } from '@/core/ai/derivedGeneration';
 
 beforeEach(async () => {
   localStorage.clear(); h.onDecrypt = undefined;
   const db = await getLocalDb(UID);
   h.rows = [];
-  for (const s of ['documents', 'aiSummaries', 'aiTimeline', 'aiChatMemory'] as const) await db.clear(s);
+  for (const s of ['documents', 'aiSummaries', 'aiTimeline', 'aiChatMemory', 'aiCommitments'] as const) await db.clear(s);
   await db.put('documents', { id: 'n1', uuid: 'u1', title: 't', currentVersion: 1, tags: [], lastSessionAt: 1 } as never);
   h.summaries = [{ id: 'u1', documentUuid: 'u1', documentId: 'n1', summary: 'синтетика', processedAt: 5, stampedAt: 5000 }];
 });
@@ -70,5 +71,19 @@ describe('aud 15.12-2: забор разборов против стирания
     expect(await (await getLocalDb(UID)).count('aiChatMemory'), 'стёртая память вернулась забором').toBe(0);
     expect(res.maxUpdatedAt, 'отказ держит курсор').toBeLessThan(3000);
     expect(res.failed, 'стирание — не сбой записи').toBe(0);
+  });
+
+  // Ревью 0.11.56: план скрытой посреди забора заметки не возвращается.
+  // Мутация: `run.current()` без номера заметки плана → красный.
+  it('план заметки, убранной посреди забора, не возвращается', async () => {
+    h.summaries = [];
+    h.rows = [{
+      store: 'aiCommitments', key: 'c1', stamped_at: 3000,
+      payload: { data: JSON.stringify({ id: 'c1', text: 'синтетический план', documentId: 'n1', createdAt: 1, date: '2026-12-01', status: 'open', updatedAt: 3000 }), updatedAt: 3000 },
+    }];
+    h.onDecrypt = async () => { bumpDerivedGeneration(UID, 'n1'); };
+    const res = await restoreAIDataFromCloud(UID);
+    expect(await (await getLocalDb(UID)).count('aiCommitments'), 'план убранной заметки вернулся').toBe(0);
+    expect(res.failed).toBe(0);
   });
 });

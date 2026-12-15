@@ -86,4 +86,18 @@ describe('audit 0.11.55: cursor advances before guard abort — memory never re-
     expect(head?.lastExtractedMessageId, 'cursor advanced before aborted memory write').toBeUndefined();
     expect(await db.count('aiChatMemory'), 'memory of the window written on retry').toBe(1);
   });
+
+  // Ревью 0.11.56: удалённый за время вызова модели разговор — векторы памяти не считаются.
+  // Мутация: снять проверку `before` → красный.
+  it('dialogue deleted during the model call: no embed calls, no memory', async () => {
+    extractMock.mockImplementation(async () => {
+      const db = await getLocalDb(UID);
+      await db.put('aiDialogues', { ...(await db.get('aiDialogues', DID))!, deletedAt: Date.now() });
+      return { ok: true, memories: [{ text: MARK, kind: 'fact' }] };
+    });
+    embedMock.mockResolvedValue({ ok: true, vectors: [[0.1]] });
+    await AIChatMemoryService.extractFromDialogue(DID, messages);
+    expect(embedMock).not.toHaveBeenCalled();
+    expect(await (await getLocalDb(UID)).count('aiChatMemory')).toBe(0);
+  });
 });

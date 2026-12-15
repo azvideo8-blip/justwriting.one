@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.56 — 2026-12-15
+
+- **[RU]** Стёртое через «Удалить все данные ИИ» или скрытие заметки не возвращается фоновой загрузкой из облака, кнопкой «Не то» в чате и списком открытых планов.
+- **[EN]** Data erased with “Delete all AI data” or by hiding a note no longer comes back through background cloud download, the “Not this” button in chat or the open plans list.
+- **[RU]** Вопрос «Сколько раз…» считается по записям, когда в нём есть период или предмет («в ноябре», «в бассейн»); без них — это вопрос о самом разговоре.
+- **[EN]** A “How many times…” question is counted across entries when it names a period or a subject (“in November”, “to the pool”); without them it is treated as being about the conversation itself.
+- **[RU]** Исправлены мелкие недоработки памяти разговора.
+- **[EN]** Fixed minor issues in conversation memory.
+
 ## 0.11.55 — 2026-12-15
 
 - **[RU]** «Удалить все данные ИИ» и «Удалить разбор» больше не возвращают память из разговора, планы из записей и векторы, которые досчитывались или выгружались в этот момент.
