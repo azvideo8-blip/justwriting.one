@@ -28,6 +28,7 @@ import { wipeLocalAiData } from '@/features/auth/services/aiLocalWipe';
 import { AIChatMemoryService } from '@/features/ai/services/AIChatMemoryService';
 import { bumpDerivedGeneration, derivedWriteGuard } from '@/core/ai/derivedGeneration';
 import { AICommitmentService } from '@/features/ai/services/AICommitmentService';
+import { AISummaryService } from '@/features/ai/services/AISummaryService';
 
 function deferred() {
   let resolve!: () => void;
@@ -127,6 +128,23 @@ describe('a54: память разговора после «Удалить вс�
     await run;
     const db = await getLocalDb(UID);
     expect(await db.count('aiCommitments')).toBe(0);
+  });
+
+  // Аудит 15.12-2 (Н-3): прод идёт через AISummaryService.save — страж разбора доходит
+  // до плана. Мутация: `upsertCommitments(…, dateStr)` без guard в save → красный.
+  it('план через save: стирание посреди векторизации плана — план не пишется', async () => {
+    const embedStarted = deferred();
+    const embedRelease = deferred();
+    embedMock.mockImplementation(async () => { embedStarted.resolve(); await embedRelease.promise; return { ok: true, vectors: [[0.1]] }; });
+    const db0 = await getLocalDb(UID);
+    await db0.put('documents', { ...(await db0.get('documents', 'n1'))!, lastSessionAt: Date.parse('2026-12-10T12:00:00') } as never);
+    const guard = derivedWriteGuard(UID, ['n1']);
+    const run = AISummaryService.save({ documentId: 'n1', summary: 'синтетика', processedAt: Date.now(), commitments: [`Позвонить ${MARK}`] } as never, guard);
+    await embedStarted.promise;
+    await wipeLocalAiData(UID);
+    embedRelease.resolve();
+    await run;
+    expect(await (await getLocalDb(UID)).count('aiCommitments')).toBe(0);
   });
 
   it('контроль: без стирания план пишется', async () => {

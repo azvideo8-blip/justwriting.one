@@ -75,4 +75,15 @@ describe('a54: syncPendingToCloud после «Удалить все данны�
     const db = await getLocalDb(UID);
     expect(await db.count('aiEmbeddings')).toBe(0);
   });
+
+  // Аудит 15.12-2 (Н-3): ветка «вектор слишком большой» — стирание во время отказа
+  // облака. Мутация: снять `if (!guard.current()) continue` в oversized-ветке → красный.
+  it('слишком большой вектор: стирание во время отказа облака — вектор не возвращается', async () => {
+    h.saveEmbedding.mockImplementationOnce(async () => {
+      await applyAiWipeMark(UID, JSON.stringify({ rev: 2, wiped_at: MARK }));
+      throw new Error('document too large');
+    });
+    await AIEmbeddingService.syncPendingToCloud();
+    expect(await (await getLocalDb(UID)).count('aiEmbeddings')).toBe(0);
+  });
 });

@@ -165,11 +165,12 @@ export async function resolveCanonicalId(emb: { documentId: string; documentUuid
   if (!canonicalId) return null;
   // Найденное запоминается: следующий проход не ищет заново.
   try {
-    const existing = await db.get('aiEmbeddings', emb.documentId);
-    if (existing) {
-      await db.put('aiEmbeddings', { ...existing, documentUuid: canonicalId });
-      invalidateEmbeddingIndexCache();
-    }
+    // Одна транзакция: стирание между чтением и записью не возвращает вектор (аудит 15.12-2).
+    const tx = db.transaction('aiEmbeddings', 'readwrite');
+    const existing = await tx.store.get(emb.documentId);
+    if (existing) await tx.store.put({ ...existing, documentUuid: canonicalId });
+    await tx.done;
+    if (existing) invalidateEmbeddingIndexCache();
   } catch { /* ignore */ }
   return canonicalId;
 }

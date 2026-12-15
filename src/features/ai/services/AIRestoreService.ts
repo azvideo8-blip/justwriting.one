@@ -41,6 +41,7 @@ import { removeDialogueTraces } from './AIDialogueService';
 import { getCurrentUser } from '../../../core/auth';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
+import { derivedRunGuard, type DerivedRunGuard } from '../../../core/ai/derivedGeneration';
 import { useAIStageStore } from '../store/useAIStageStore';
 import {
   requestEmbeddingRestore, isEmbeddingRestoreRequested,
@@ -159,6 +160,8 @@ export async function dropDialoguesErasedInCloud(
 
 /** Контекст одного прохода догрузки: что уже есть локально и что нельзя принимать. */
 interface EmbeddingRunContext {
+  /** Аудит 15.12-2: стирание или уборка заметки за время прохода — запись не идёт. */
+  run: DerivedRunGuard;
   db: Awaited<ReturnType<typeof getLocalDb>>;
   existing: Set<string>;
   deleted: { has(id: string): boolean };
@@ -194,6 +197,8 @@ async function consumeEmbeddingPage(
         // Совпал хэш — запись закрывает заметку; не совпал — заметка ждёт
         // пересчёта, а не получает вектор от чужого текста.
         if (!(await cloudVectorMatchesNote(decoded))) continue;
+        // Отказ стража держит страницу за курсором: следующий проход перечитает облако.
+        if (!ctx.run.current([decoded.documentId])) { errored++; continue; }
         await ctx.db.put('aiEmbeddings', { ...decoded, cloudSyncedAt: Date.now() });
         counters.embeddings++;
         // X-5: индекс построен по старому набору — сбрасываем на любой
@@ -271,8 +276,10 @@ async function embeddingRunContext(
   db: Awaited<ReturnType<typeof getLocalDb>>,
   deleted: { has(id: string): boolean },
 ): Promise<EmbeddingRunContext> {
+  const run = derivedRunGuard(userId);
   const local = await db.getAll('aiEmbeddings');
   return {
+    run,
     db,
     existing: new Set(local.map(e => String(e.documentId))),
     deleted,
@@ -453,6 +460,9 @@ async function fetchMissingSegments(userId: string, store: string, keys: string[
  * устройствах после этой отметки (регулярный фоновый проход). Без него —
  * полное восстановление (раз в день, после очистки устройства).
  */
+/** Стирание за время прохода: строка не пишется и держит курсор, без отчёта о сбое. */
+const RUN_STALE = new Error('restoreAIData: derived generation changed');
+
 export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: number; countHolds?: boolean }): Promise<AIRestoreResult> {
   const sinceMs = opts?.sinceMs;
   // Ревью 0.11.33: удержание отказа считается проходами, откалиброванными под
@@ -461,6 +471,9 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
   const countHolds = opts?.countHolds ?? true;
   const result: AIRestoreResult = { summaries: 0, embeddings: 0, localStoreRecords: 0, markedSynced: 0, failed: 0, oversized: 0, skippedLocked: false, sectionFailed: false, maxUpdatedAt: 0 };
   if (!userId) return result;
+  // Аудит 15.12-2 (Н-1): список из облака снят до «Удалить все данные ИИ» или уборки
+  // заметки — его строки после неё не пишутся. Отказ держит курсор (как сбой записи).
+  const run = derivedRunGuard(userId);
 
   // With E2E on but the vault locked, every decrypt throws. Restoring now would
   // just burn reads and log noise; the caller retries after unlock.
@@ -516,6 +529,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           // времени облачная копия не считается новее.
           const cloudTs = typeof d.processedAt === 'number' ? decoded.processedAt : 0;
           if (existing && (existing.processedAt ?? 0) >= cloudTs) continue;
+          if (!run.current(localDoc ? [localDoc.id] : [])) { derivFailed(d); continue; }
           if (localDoc) {
             const adopted: AIDocumentSummary = { ...decoded, documentId: localDoc.id, documentUuid: uuid };
             await db.put('aiSummaries', adopted);
@@ -864,6 +878,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           const cloudDialogue: AIDialogue = outerTs === null
             ? (parsedData as AIDialogue)
             : { ...(parsedData as AIDialogue), updatedAt: outerTs };
+          if (!run.current()) throw RUN_STALE;
           const tx = db.transaction('aiDialogues', 'readwrite');
           const current = await tx.store.get(baseKey);
           const merged = current ? mergeDialogues(current, cloudDialogue) : cloudDialogue;
@@ -908,6 +923,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
             }
           : value);
         const writeLocal = async (value: unknown) => {
+          if (!run.current()) throw RUN_STALE;
           if (store === 'aiProfileFacets') await writeFacetStore(s => s.put(value as AIProfileFacet));
           else await putRecord(value);
         };
@@ -944,6 +960,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
         if (carriesSyncedVector(store, parsedData)) LocalStoreSyncService.scheduleStoreSync(store as SupportedLocalStoreName, baseKey);
       } catch (err) {
         markRefused(rows, baseKey);
+        if (err === RUN_STALE) continue;
         // Сейф закрылся посреди прохода — не ошибка: запись ждёт открытия сейфа.
         if (isVaultLockedFailure(err)) { result.skippedLocked = true; continue; }
         result.failed++;

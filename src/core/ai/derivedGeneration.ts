@@ -63,3 +63,18 @@ export function derivedWriteGuard(uid: string | null | undefined, noteIds: reado
   const stamp = derivedStamp(uid, noteIds);
   return { current: () => derivedStampCurrent(uid, noteIds, stamp) };
 }
+
+/** Аудит 15.12-2: страж целого прохода (забор из облака) — снимок поколений в начале,
+ *  `current(noteIds)` — не было ли с тех пор стирания всего или уборки этих заметок.
+ *  Заметки забора заранее не известны, поэтому снимок — всех сразу. */
+export interface DerivedRunGuard { current: (noteIds?: readonly string[]) => boolean }
+
+export function derivedRunGuard(uid: string | null | undefined): DerivedRunGuard {
+  const g = read(uid);
+  const all0 = Math.max(g.all, mem.all);
+  const notes0: Record<string, number> = { ...g.notes };
+  for (const [id, n] of Object.entries(mem.notes)) notes0[id] = Math.max(notes0[id] ?? 0, n);
+  return {
+    current: (noteIds = []) => derivedStamp(uid, noteIds) === JSON.stringify([all0, ...noteIds.map(id => notes0[id] ?? 0)]),
+  };
+}

@@ -204,6 +204,33 @@ export const AIChatMemoryService = {
         return;
       }
 
+      const uid = getCurrentUser()?.uid;
+      const canEmbed = uid ? hasIndexingConsent(uid) : false;
+      // CHATFIX-3 fix: embed each memory separately. A single combined
+      // embedding made all items share one vector, breaking per-memory
+      // retrieval and dedup. Extraction is throttled to every 3rd turn, so
+      // these few small embeds are cheap (and limit-exempt).
+      const vectors: Array<number[] | undefined> = [];
+      for (const mem of result.memories) {
+        let vector: number[] | undefined;
+        if (canEmbed) {
+          const embResult = await AIService.embed({ content: mem.text });
+          if (!embResult.ok) {
+            reportAIDegradation({
+              feature: 'chat_memory_embed',
+              cause: embResult.error,
+              action: 'Построение вектора для воспоминания',
+              impact: 'Воспоминание сохранено без вектора',
+            });
+          }
+          vector = embResult.ok && embResult.vectors[0] ? embResult.vectors[0] : undefined;
+        }
+        vectors.push(vector);
+      }
+      // Аудит 15.12-2 (Qoder Н-3): страж — до курсора. Отказ оставляет курсор на месте,
+      // и окно уходит модели ещё раз: иначе память всего окна терялась навсегда.
+      if (!guard.current()) return;
+
       // S-35: запись перечитывается после вызова модели в одной транзакции, и
       // правится только курсор. Запись целиком из снимка «до вызова» уносила
       // ход, дописанный за время вызова, и возвращала удалённую реплику.
@@ -236,31 +263,11 @@ export const AIChatMemoryService = {
 
       if (result.memories.length === 0) return;
       const now = Date.now();
-
       const existing = await db.getAll('aiChatMemory');
-      const uid = getCurrentUser()?.uid;
-      const canEmbed = uid ? hasIndexingConsent(uid) : false;
 
-      for (const mem of result.memories) {
-        // CHATFIX-3 fix: embed each memory separately. A single combined
-        // embedding made all items share one vector, breaking per-memory
-        // retrieval and dedup. Extraction is throttled to every 3rd turn, so
-        // these few small embeds are cheap (and limit-exempt).
-        let vector: number[] | undefined;
-        if (canEmbed) {
-          const embResult = await AIService.embed({ content: mem.text });
-          if (!embResult.ok) {
-            reportAIDegradation({
-              feature: 'chat_memory_embed',
-              cause: embResult.error,
-              action: 'Построение вектора для воспоминания',
-              impact: 'Воспоминание сохранено без вектора',
-            });
-          }
-          vector = embResult.ok && embResult.vectors[0] ? embResult.vectors[0] : undefined;
-        }
+      for (const [i, mem] of result.memories.entries()) {
+        const vector = vectors[i];
         if (!guard.current()) return;
-
         let isDuplicate = false;
         if (vector) {
           for (const existingMem of existing) {
@@ -326,10 +333,14 @@ export const AIChatMemoryService = {
       const trimmed = text.trim();
       const uid = getCurrentUser()?.uid;
       const canEmbed = uid ? hasIndexingConsent(uid) : false;
+      // Аудит 15.12-2 (Qoder Н-1): «Удалить все данные ИИ» за время векторизации —
+      // память не возвращается.
+      const guard = derivedWriteGuard(uid, []);
       const embResult = canEmbed ? await AIService.embed({ content: text }) : null;
       const vector = embResult?.ok && embResult.vectors[0] ? embResult.vectors[0] : undefined;
 
       const existing = await db.getAll('aiChatMemory');
+      if (!guard.current()) return false;
 
       for (const existingMem of existing) {
         if (existingMem.kind !== kind) continue;

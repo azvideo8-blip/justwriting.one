@@ -57,6 +57,8 @@ import {
   markEmbeddingRestoreStarted, isEmbeddingDownloadPending,
 } from '../embeddingRestoreState';
 import { useAIStageStore } from '../../store/useAIStageStore';
+import { bumpDerivedGeneration } from '../../../../core/ai/derivedGeneration';
+import { wipeLocalAiData } from '../../../auth/services/aiLocalWipe';
 
 const UID = 'guest'; // getCurrentUser() в тесте = null → все пути берут 'guest' и одну базу
 const PAGE = 50;     // страница догрузки внутри AIRestoreService (В-1)
@@ -403,5 +405,41 @@ describe('П-6: догрузка векторов из облака', () => {
     expect(isEmbeddingRestoreDone(UID), 'три прохода без движения не могут длиться вечно').toBe(true);
     expect(isEmbeddingDownloadPending(UID)).toBe(false);
     content.mockRestore();
+  });
+});
+
+// Аудит 15.12-2 (Н-1): страница векторов снята до «Удалить все данные ИИ» или уборки
+// заметки — её строки после неё не пишутся, страница остаётся за курсором.
+// Мутация: снять `ctx.run.current` в consumeEmbeddingPage → оба красные.
+describe('аудит 15.12-2: забор векторов против стирания', () => {
+  beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); setIndexingConsent(UID, 'granted'); });
+
+  it('уборка одной заметки посреди забора: её вектор не пишется', async () => {
+    const items = await cloudEmbeddings(3);
+    mockCloud(items);
+    await seedNotes(3);
+    const served = getUserEmbeddingsPaginated.getMockImplementation()!;
+    getUserEmbeddingsPaginated.mockImplementationOnce(async (...a: [string, number, string?]) => {
+      const page = await served(...a);
+      bumpDerivedGeneration(UID, 'local_n1');
+      return page;
+    });
+    await restoreAIDataFromCloud(UID);
+    const db = await getLocalDb();
+    expect(await db.get('aiEmbeddings', 'local_n1'), 'вектор убранной заметки записан').toBeUndefined();
+    expect(await db.count('aiEmbeddings')).toBe(2);
+  });
+
+  it('«Удалить все данные ИИ» посреди забора: векторы не возвращаются', async () => {
+    mockCloud(await cloudEmbeddings(3));
+    await seedNotes(3);
+    const served = getUserEmbeddingsPaginated.getMockImplementation()!;
+    getUserEmbeddingsPaginated.mockImplementationOnce(async (...a: [string, number, string?]) => {
+      const page = await served(...a);
+      await wipeLocalAiData(UID);
+      return page;
+    });
+    await restoreAIDataFromCloud(UID);
+    expect(await (await getLocalDb()).count('aiEmbeddings'), 'стёртые векторы вернулись').toBe(0);
   });
 });

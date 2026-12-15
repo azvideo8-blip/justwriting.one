@@ -6,7 +6,7 @@ import { LocalStoreSyncService, cloudBaseOf } from '../../../core/services/Local
 import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
-import type { DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 
 
@@ -23,7 +23,11 @@ export const AICommitmentService = {
       // Ревью AP2: заметку могут скрыть посреди цикла — каждый вызов провайдера
       // и каждая запись идут только после свежей проверки.
       // Аудит 15.12: и уборка/стирание данных ИИ с начала разбора (страж разбора).
-      const stillVisible = async () => (!guard?.current || guard.current()) && !isExcludedFromAI(await db.get('documents', documentId));
+      // Страж — после чтения заметки (аудит 15.12-2, подозрение Qoder): уборка за время чтения.
+      const stillVisible = async () => {
+        const doc = await db.get('documents', documentId);
+        return (!guard?.current || guard.current()) && !isExcludedFromAI(doc);
+      };
 
       for (const text of commitments) {
         if (!text.trim()) continue;
@@ -94,6 +98,9 @@ export const AICommitmentService = {
   async getOpenCommitments(): Promise<{ id: string; text: string; createdAt: number; date: string; documentId: string }[]> {
     try {
       const db = await getLocalDb();
+      // Аудит 15.12-2 (Qoder Н-2): «Удалить все данные ИИ» за время чтения — план из
+      // снимка не пишется обратно и не уходит в чат.
+      const guard = derivedWriteGuard(getCurrentUser()?.uid, []);
       const allCommitments = await db.getAll('aiCommitments');
       const documents = await db.getAll('documents');
       // N-4 + ревью 0.10.13: в чат идут планы только видимых заметок. Список
@@ -142,14 +149,15 @@ export const AICommitmentService = {
           }
         }
 
-        if (matched) {
-          c.status = 'done';
-          await db.put('aiCommitments', c);
-          LocalStoreSyncService.scheduleStoreSync('aiCommitments', c.id);
-        } else if (now - c.createdAt > ageLimitMs) {
-          c.status = 'stale';
-          await db.put('aiCommitments', c);
-          LocalStoreSyncService.scheduleStoreSync('aiCommitments', c.id);
+        if (matched || now - c.createdAt > ageLimitMs) {
+          // Перечитка в транзакции: меняется только статус живой открытой строки.
+          const tx = db.transaction('aiCommitments', 'readwrite');
+          const fresh = await tx.store.get(c.id);
+          if (fresh?.status === 'open') {
+            await tx.store.put({ ...fresh, status: matched ? 'done' : 'stale' });
+            LocalStoreSyncService.scheduleStoreSync('aiCommitments', c.id);
+          }
+          await tx.done;
         } else {
           result.push({
             id: c.id,
@@ -161,6 +169,7 @@ export const AICommitmentService = {
         }
       }
 
+      if (!guard.current()) return [];
       // Sort by creation date descending (newest first)
       return result.sort((a, b) => b.createdAt - a.createdAt);
     } catch (e) {
