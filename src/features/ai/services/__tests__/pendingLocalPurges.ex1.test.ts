@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import 'fake-indexeddb/auto';
 import { getLocalDb } from '../../../../core/storage/localDb';
 import { emitDomainEvent, _resetDomainEventHandlersForTests } from '../../../../core/events/domainEvents';
@@ -76,6 +76,17 @@ async function digestRow(): Promise<unknown> {
 
 describe('EX-1: повтор локальной уборки производных', () => {
   let off: () => void;
+
+  // Флейк 15.12: обработчик note.excludedFromAI грузит модули через await import
+  // (noteRetriever холодным — ~0,7 с). У первого теста холодная загрузка шла внутри
+  // vi.waitFor (1 с) и под нагрузкой полного прогона не укладывалась. Грузим заранее.
+  beforeAll(async () => {
+    await Promise.all([
+      import('../../utils/noteRetriever'),
+      import('../AILexiconService'),
+      import('../NoteAnalysisService'),
+    ]);
+  });
 
   beforeEach(async () => {
     vi.clearAllMocks();
