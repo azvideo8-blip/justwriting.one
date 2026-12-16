@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.57 — 2026-12-16
+
+- **[RU]** Стёртое через «Удалить все данные ИИ», «Удалить разбор» или скрытие заметки больше не возвращается ни одним путём записи данных ИИ — в том числе загрузкой из облака и привязкой разборов к заметкам.
+- **[EN]** Data erased with “Delete all AI data”, “Delete analysis” or by hiding a note no longer comes back through any AI data write path, including cloud download and re-linking analyses to notes.
+- **[RU]** Новый разбор заметки не затирается старым, если в этот момент шла выгрузка в облако или загрузка оттуда.
+- **[EN]** A fresh analysis of a note is no longer overwritten by an older one when an upload to or download from the cloud was in progress.
+- **[RU]** «Сколько раз я ела пиццу?» снова считается по записям: вопросом о самом разговоре считается только обращённый к ИИ («Сколько раз я тебе говорила?»).
+- **[EN]** “How many times did I eat pizza?” is counted across entries again: only a question addressed to the AI (“How many times have I told you?”) is treated as being about the conversation.
+
 ## 0.11.56 — 2026-12-15
 
 - **[RU]** Стёртое через «Удалить все данные ИИ» или скрытие заметки не возвращается фоновой загрузкой из облака, кнопкой «Не то» в чате и списком открытых планов.

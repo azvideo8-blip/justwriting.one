@@ -38,7 +38,7 @@ const ARRAY_FIELDS_LIST: string[] = [...ARRAY_FIELDS];
  * ровно в одном браузере. Ровно эта ошибка была починена для векторов в 0.8.22
  * и только для них: сводки ходят своей дорогой и остались с локальным номером.
  */
-export async function saveSummaryToCloud(userId: string, summary: AIDocumentSummary, guard?: DerivedWriteGuard): Promise<void> {
+export async function saveSummaryToCloud(userId: string, summary: AIDocumentSummary, guard?: DerivedWriteGuard): Promise<boolean> {
   // Заметку читаем всегда: снятую с облака выгружать нельзя, даже если номер
   // у сводки уже есть.
   const db = await getLocalDb(userId);
@@ -51,9 +51,9 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
   if (!canUploadDerivatives(doc) || (doc && isExcludedFromAI(doc))) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${docId}`);
   // Старые строки писались до появления documentUuid — постоянный номер
   // берём у самой заметки и запоминаем, чтобы следующий проход не искал заново.
-  if (guard?.current && !guard.current()) return;
+  if (guard?.current && !guard.current()) return false;
   if (!summary.documentUuid && doc?.uuid
-    && !(await putDerived(db, 'aiSummaries', { ...summary, documentUuid: doc.uuid }, guard?.current ? { current: guard.current } : derivedWriteGuard(userId, []), docId, { over: summary }))) return;
+    && !(await putDerived(db, 'aiSummaries', { ...summary, documentUuid: doc.uuid }, guard?.current ? { current: guard.current } : derivedWriteGuard(userId, []), docId, { over: summary }))) return false;
   const canonicalId = canonicalDocumentId(summary, doc);
   if (!canonicalId) {
     // Постоянного номера нет ни у сводки, ни у заметки: выгружать под локальным
@@ -68,8 +68,9 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
     ARRAY_FIELDS_LIST,
     userId,
   );
-  if (guard?.current && !guard.current()) return;
+  if (guard?.current && !guard.current()) return false;
   await DataProvider.saveSummary(userId, canonicalId, encrypted);
+  return true;
 }
 
 /**

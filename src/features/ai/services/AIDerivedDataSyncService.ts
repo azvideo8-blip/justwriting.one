@@ -132,8 +132,8 @@ export const AIDerivedDataSyncService = {
       try {
         if (!(await db.get('aiSummaries', summary.documentId))) continue;
         // Аудит 13.12 (подозрение 2): стирание пришло, пока строка шифруется и едет.
-        await saveSummaryToCloud(userId, summary, derivedWriteGuard(userId, [summary.documentId]));
-        synced++;
+        // Ревью 0.11.57: пропуск (стёрто, разбор обновился) — не «выгружено».
+        if (await saveSummaryToCloud(userId, summary, derivedWriteGuard(userId, [summary.documentId]))) synced++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes('ENCRYPT_REQUIRED') || msg.includes('LOCKED')) {
