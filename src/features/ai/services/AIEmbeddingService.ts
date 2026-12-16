@@ -244,7 +244,10 @@ export const AIEmbeddingService = {
       try {
         const cloud = await fetchEmbeddingFromCloud(uid, documentId);
         if (cloud) {
-          if (!(await putDerived(db, 'aiEmbeddings', cloud, guard, cloud.documentId))) return undefined;
+          // Пока шёл запрос, мог появиться свой разбор — облачная копия его не затирает.
+          if (!(await putDerived(db, 'aiEmbeddings', cloud, guard, cloud.documentId, { over: undefined }))) {
+            return guard.current() ? db.get('aiEmbeddings', cloud.documentId) : undefined;
+          }
           invalidateEmbeddingIndexCache();
           return cloud;
         }
@@ -283,13 +286,13 @@ export const AIEmbeddingService = {
         // ровно тогда, когда выгрузка удалась.
         const { skipped } = await saveEmbeddingToCloud(uid, withUuid, g);
         if (stale()) return;
-        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...withUuid, cloudSkipped: true } : { ...withUuid, cloudSyncedAt: Date.now() }, g, withUuid.documentId))) return;
+        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...withUuid, cloudSkipped: true } : { ...withUuid, cloudSyncedAt: Date.now() }, g, withUuid.documentId, { over: withUuid }))) return;
         markCloudFresh(withUuid.documentId);
       } catch (e) {
         if (stale()) return;
         const msg = e instanceof Error ? e.message : String(e);
         if (isOversizedError(msg)) {
-          if (!(await putDerived(db, 'aiEmbeddings', { ...withUuid, cloudSkipped: true }, g, withUuid.documentId))) return;
+          if (!(await putDerived(db, 'aiEmbeddings', { ...withUuid, cloudSkipped: true }, g, withUuid.documentId, { over: withUuid }))) return;
           markCloudFresh(withUuid.documentId);
         } else if (isRlsDocumentNotReadyError(e)) {
           // Документ ещё не долетел до облака — запись остаётся pending без
@@ -371,7 +374,7 @@ export const AIEmbeddingService = {
         if (doc?.uuid) {
           ready = { ...emb, documentUuid: doc.uuid };
           // Сохраняем, чтобы не разрешать заново на каждом проходе.
-          if (!(await putDerived(db, 'aiEmbeddings', ready, guard, ready.documentId))) continue;
+          if (!(await putDerived(db, 'aiEmbeddings', ready, guard, ready.documentId, { over: emb }))) continue;
         } else {
           // Документа с каноническим id пока нет — выгружать нечего: RLS всё
           // равно откажет. Пропускаем ПОПЫТКУ, но запись НЕ помечаем.
@@ -389,13 +392,13 @@ export const AIEmbeddingService = {
       try {
         const { skipped } = await saveEmbeddingToCloud(uid, ready, guard);
         // стёрто в пути — вектор не возвращаем
-        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...ready, cloudSkipped: true } : { ...ready, cloudSyncedAt: Date.now() }, guard, ready.documentId))) continue;
+        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...ready, cloudSkipped: true } : { ...ready, cloudSyncedAt: Date.now() }, guard, ready.documentId, { over: ready }))) continue;
         markCloudFresh(ready.documentId);
         if (!skipped) synced++;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (isOversizedError(msg)) {
-          if (!(await putDerived(db, 'aiEmbeddings', { ...emb, cloudSkipped: true }, guard, emb.documentId))) continue;
+          if (!(await putDerived(db, 'aiEmbeddings', { ...ready, cloudSkipped: true }, guard, ready.documentId, { over: ready }))) continue;
           markCloudFresh(emb.documentId);
         } else if (msg.includes('ENCRYPT_REQUIRED')) {
           return { synced, pending: pending.length, locked: true, failed, waiting };

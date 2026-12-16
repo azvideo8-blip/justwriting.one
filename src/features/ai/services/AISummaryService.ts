@@ -53,7 +53,7 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
   // берём у самой заметки и запоминаем, чтобы следующий проход не искал заново.
   if (guard?.current && !guard.current()) return;
   if (!summary.documentUuid && doc?.uuid
-    && !(await putDerived(db, 'aiSummaries', { ...summary, documentUuid: doc.uuid }, guard?.current ? { current: guard.current } : derivedWriteGuard(userId, []), docId))) return;
+    && !(await putDerived(db, 'aiSummaries', { ...summary, documentUuid: doc.uuid }, guard?.current ? { current: guard.current } : derivedWriteGuard(userId, []), docId, { over: summary }))) return;
   const canonicalId = canonicalDocumentId(summary, doc);
   if (!canonicalId) {
     // Постоянного номера нет ни у сводки, ни у заметки: выгружать под локальным
@@ -137,7 +137,10 @@ export const AISummaryService = {
       try {
         const cloud = await fetchSummaryFromCloud(uid, documentId);
         if (cloud) {
-          if (!(await putDerived(db, 'aiSummaries', cloud, guard, cloud.documentId || documentId))) return undefined;
+          // Пока шёл запрос, мог появиться свой разбор — облачная копия его не затирает.
+          if (!(await putDerived(db, 'aiSummaries', cloud, guard, cloud.documentId || documentId, { over: undefined }))) {
+            return guard.current() ? db.get('aiSummaries', cloud.documentId || documentId) : undefined;
+          }
           return cloud;
         }
       } catch (e) {

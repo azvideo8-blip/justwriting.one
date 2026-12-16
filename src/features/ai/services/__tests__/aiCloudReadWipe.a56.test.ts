@@ -76,4 +76,15 @@ describe('a56: ответ облака после стирания не ложи
     await AISummaryService.get('u1');
     expect(await count(), 'убранное вернулось ответом облака').toBe(0);
   });
+
+  // Пакет 0.11.57: свой разбор, появившийся за время запроса, облачная копия не затирает.
+  it('свой разбор появился, пока шёл запрос — облачная копия не ложится поверх', async () => {
+    const db = await getLocalDb(UID);
+    h.during = async () => { await db.put('aiEmbeddings', { documentId: 'u1', vectors: [[9]], model: 'm', dim: 1, contentHash: 'local', processedAt: 9 } as never); };
+    expect((await AIEmbeddingService.get('u1'))?.contentHash).toBe('local');
+    h.during = async () => { await db.put('aiSummaries', { documentId: 'u1', summary: 'своя', tone: 'calm', themes: [], processedAt: 9 } as never); };
+    expect((await AISummaryService.get('u1'))?.processedAt).toBe(9);
+    expect((await db.get('aiEmbeddings', 'u1'))?.contentHash).toBe('local');
+    expect((await db.get('aiSummaries', 'u1'))?.processedAt).toBe(9);
+  });
 });

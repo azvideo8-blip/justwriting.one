@@ -3,8 +3,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-vi.mock('../../../../shared/i18n', () => ({ useLanguage: () => ({ t: (k: string) => k, tp: (k: string) => k, language: 'ru' }) }));
-vi.mock('../../../../shared/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+// Флейк 16.12 (полный прогон): новые t/showToast на каждой отрисовке пересоздавали
+// refresh, и эффект сразу перечитывал очередь после ошибки — под нагрузкой тест видел
+// уже второй, пустой ответ. В приложении обе функции стабильны.
+const stable = vi.hoisted(() => ({
+  lang: { t: (k: string) => k, tp: (k: string) => k, language: 'ru' },
+  toast: { showToast: () => {} },
+}));
+vi.mock('../../../../shared/i18n', () => ({ useLanguage: () => stable.lang }));
+vi.mock('../../../../shared/components/Toast', () => ({ useToast: () => stable.toast }));
 vi.mock('../../../../shared/components/ConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm: async () => true }) }));
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
 const getAll = vi.hoisted(() => vi.fn());

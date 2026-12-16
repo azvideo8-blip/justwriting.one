@@ -24,7 +24,7 @@ type StoreName = keyof typeof localStore;
 // Аудит 16.12: запись производного идёт через putDerived — транзакция на два стора
 // и индекс заметок по uuid; остальное в модуле (CLOUD_STAMP_STORES…) — настоящее.
 const fakeStore = (store: StoreName) => ({
-  keyPath: 'id',
+  keyPath: store === 'aiSummaries' || store === 'aiEmbeddings' ? 'documentId' : 'id',
   get: async (key: string) => localStore[store]?.get(key),
   put: async (value: { documentId?: string; id?: string; eventDate?: string }) => {
     const key = (value.documentId ?? value.id ?? value.eventDate)!;

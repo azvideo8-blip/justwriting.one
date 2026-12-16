@@ -202,7 +202,7 @@ async function consumeEmbeddingPage(
         // пересчёта, а не получает вектор от чужого текста.
         if (!(await cloudVectorMatchesNote(decoded))) continue;
         // Отказ стража держит страницу за курсором: следующий проход перечитает облако.
-        if (!(await putDerived(ctx.db, 'aiEmbeddings', { ...decoded, cloudSyncedAt: Date.now() }, ctx.run, decoded.documentId))) { errored++; continue; }
+        if (!(await putDerived(ctx.db, 'aiEmbeddings', { ...decoded, cloudSyncedAt: Date.now() }, ctx.run, decoded.documentId, { over: undefined }))) { errored++; continue; }
         counters.embeddings++;
         // X-5: индекс построен по старому набору — сбрасываем на любой
         // привезённой записи.
@@ -344,7 +344,7 @@ async function runEmbeddingDownload(
     for (const e of await ctx.db.getAll('aiEmbeddings')) {
       if (e.cloudSyncedAt || e.cloudSkipped || !e.contentHash) continue;
       if (!ctx.cloudHashes.has(e.contentHash)) continue;
-      if (!(await putDerived(ctx.db, 'aiEmbeddings', { ...e, cloudSyncedAt: Date.now() }, ctx.run, e.documentId))) continue;
+      if (!(await putDerived(ctx.db, 'aiEmbeddings', { ...e, cloudSyncedAt: Date.now() }, ctx.run, e.documentId, { over: e }))) continue;
       counters.markedSynced++;
     }
   }
@@ -534,10 +534,10 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           if (existing && (existing.processedAt ?? 0) >= cloudTs) continue;
           if (localDoc) {
             const adopted: AIDocumentSummary = { ...decoded, documentId: localDoc.id, documentUuid: uuid };
-            if (!(await putDerived(db, 'aiSummaries', adopted, run, localDoc.id))) { derivFailed(d); continue; }
+            if (!(await putDerived(db, 'aiSummaries', adopted, run, localDoc.id, { over: localSummaries.get(localDoc.id) }))) { derivFailed(d); continue; }
             if (cloudKey !== localDoc.id && localSummaries.has(cloudKey)) await db.delete('aiSummaries', cloudKey);
             await rebuildTimelineEntry(db, localDoc, adopted, run);
-          } else if (!(await putDerived(db, 'aiSummaries', decoded, run, uuid))) {
+          } else if (!(await putDerived(db, 'aiSummaries', decoded, run, uuid, { over: localSummaries.get(decoded.documentId) }))) {
             // заметка ещё не приехала — привяжет reattachOrphanedAnalysis
             derivFailed(d); continue;
           }
@@ -1064,7 +1064,7 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
         if (local?.contentHash && local.contentHash === target.contentHash) continue;
         if (!(await cloudVectorMatchesNote(target))) continue;
         // Аудит 16.12 (Qoder Н-1): забор «с отметки» шёл без стража — стёртое возвращалось.
-        if (!(await putDerived(db, 'aiEmbeddings', { ...target, cloudSyncedAt: Date.now() }, run, targetId))) { derivFailed(d); continue; }
+        if (!(await putDerived(db, 'aiEmbeddings', { ...target, cloudSyncedAt: Date.now() }, run, targetId, { over: local }))) { derivFailed(d); continue; }
         result.embeddings++;
         changed = true;
       } catch (err) {
@@ -1229,7 +1229,7 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
       if (candidates?.length) {
         const orphan = candidates.shift()!;
         const adopted: AIDocumentSummary = { ...orphan, documentId: doc.id };
-        if (!(await putDerived(db, 'aiSummaries', adopted, run, doc.id))) continue;
+        if (!(await putDerived(db, 'aiSummaries', adopted, run, doc.id, { over: undefined }))) continue;
         await db.delete('aiSummaries', orphan.documentId);
         if (candidates.length === 0) orphanSummariesByUuid.delete(doc.uuid);
         await rebuildTimelineEntry(db, doc, adopted, run);
@@ -1241,7 +1241,7 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
       const candidates = orphanEmbeddingsByUuid.get(doc.uuid);
       if (candidates?.length) {
         const orphan = candidates.shift()!;
-        if (!(await putDerived(db, 'aiEmbeddings', { ...orphan, documentId: doc.id }, run, doc.id))) continue;
+        if (!(await putDerived(db, 'aiEmbeddings', { ...orphan, documentId: doc.id }, run, doc.id, { over: undefined }))) continue;
         await db.delete('aiEmbeddings', orphan.documentId);
         invalidateEmbeddingIndexCache();
         if (candidates.length === 0) orphanEmbeddingsByUuid.delete(doc.uuid);
@@ -1269,7 +1269,7 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
       const orphan = orphanSummariesByHash.get(hash);
       if (orphan) {
         const adopted: AIDocumentSummary = { ...orphan, documentId: doc.id };
-        if (!(await putDerived(db, 'aiSummaries', adopted, run, doc.id))) continue;
+        if (!(await putDerived(db, 'aiSummaries', adopted, run, doc.id, { over: undefined }))) continue;
         await db.delete('aiSummaries', orphan.documentId);
         orphanSummariesByHash.delete(hash);
         await rebuildTimelineEntry(db, doc, adopted, run);
@@ -1280,7 +1280,7 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
     if (needsEmbedding) {
       const orphan = orphanEmbeddingsByHash.get(hash);
       if (orphan) {
-        if (!(await putDerived(db, 'aiEmbeddings', { ...orphan, documentId: doc.id }, run, doc.id))) continue;
+        if (!(await putDerived(db, 'aiEmbeddings', { ...orphan, documentId: doc.id }, run, doc.id, { over: undefined }))) continue;
         await db.delete('aiEmbeddings', orphan.documentId);
         invalidateEmbeddingIndexCache();
         orphanEmbeddingsByHash.delete(hash);

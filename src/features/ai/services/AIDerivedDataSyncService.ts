@@ -190,7 +190,7 @@ export const AIDerivedDataSyncService = {
         const guard = derivedWriteGuard(userId, [emb.documentId]);
         const { skipped } = await saveEmbeddingToCloud(userId, emb, guard);
         // аудит 13.12: стёрто в пути — отметку «выгружен» не ставим
-        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...emb, cloudSkipped: true } : { ...emb, cloudSyncedAt: Date.now() }, guard, emb.documentId))) continue;
+        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...emb, cloudSkipped: true } : { ...emb, cloudSyncedAt: Date.now() }, guard, emb.documentId, { over: emb }))) continue;
         if (!skipped) synced++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

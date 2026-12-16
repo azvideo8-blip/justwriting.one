@@ -26,7 +26,8 @@ vi.mock('../../../../core/storage/localDb', async (orig) => ({
     transaction: () => ({
       objectStore: (name: string) => ({
         keyPath: 'documentId',
-        get: async (id: string) => (name === 'documents' ? documents.find(d => d.id === id) : undefined),
+        // Строка разбора в базе — та же версия, что передана на выгрузку (processedAt 1, хэш h).
+        get: async (id: string) => (name === 'documents' ? documents.find(d => d.id === id) : { documentId: id, processedAt: 1, contentHash: 'h' }),
         put: (row: unknown) => (dbPut as (...a: unknown[]) => Promise<undefined>)(name, row),
         index: () => ({ get: async (uuid: string) => documents.find(d => d.uuid === uuid) }),
       }),

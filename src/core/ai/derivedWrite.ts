@@ -22,15 +22,27 @@ export interface DerivedGuard {
 
 type DB = IDBPDatabase<JustWritingDB>;
 
+/** Аудит 16.12: та же версия строки — тот же разбор (время разбора и хэш текста). */
+function sameVersion(a: unknown, b: unknown): boolean {
+  if (!a || !b) return !a && !b;
+  const x = a as { processedAt?: unknown; contentHash?: unknown };
+  const y = b as { processedAt?: unknown; contentHash?: unknown };
+  return x.processedAt === y.processedAt && x.contentHash === y.contentHash;
+}
+
 /** Записывает строку, если страж ещё в силе. `noteKey` — номер заметки строки
  *  (местный или uuid), `null` — строка ни к одной заметке не привязана.
- *  `false` — не записано: с начала работы данные стёрли. */
+ *  `false` — не записано: с начала работы данные стёрли.
+ *  `over` — строка, от которой считали `row` до ожидания (`undefined` — строки не было).
+ *  Если в базе к записи уже другая версия (новый разбор), запись не делается и
+ *  ответ `false`: отметка «отправлено» или облачная копия не затирают свежий разбор. */
 export async function putDerived<S extends StoreNames<JustWritingDB>>(
   db: DB,
   store: S,
   row: StoreValue<JustWritingDB, S>,
   guard: DerivedGuard,
   noteKey: string | null | undefined,
+  opts?: { over: StoreValue<JustWritingDB, S> | undefined },
 ): Promise<boolean> {
   const tx = db.transaction([store, 'documents'], 'readwrite');
   const ids: string[] = [];
@@ -45,11 +57,16 @@ export async function putDerived<S extends StoreNames<JustWritingDB>>(
   }
   const os = tx.objectStore(store);
   let value: unknown = row;
-  // Тот же перенос облачной отметки, что у обёртки `db.put` (SF-5): строку собирают заново.
-  if (CLOUD_STAMP_STORES.includes(store) && typeof os.keyPath === 'string') {
+  const stamped = CLOUD_STAMP_STORES.includes(store);
+  if ((stamped || opts) && typeof os.keyPath === 'string') {
     const key = (row as Record<string, unknown>)[os.keyPath] as IDBValidKey | undefined;
     const prev = key === undefined ? undefined : await os.get(key as never);
-    value = carryCloudSyncFields(row as Record<string, unknown>, prev as Record<string, unknown> | undefined);
+    if (opts && !sameVersion(prev, opts.over)) {
+      await tx.done;
+      return false;
+    }
+    // Тот же перенос облачной отметки, что у обёртки `db.put` (SF-5): строку собирают заново.
+    if (stamped) value = carryCloudSyncFields(row as Record<string, unknown>, prev as Record<string, unknown> | undefined);
   }
   await os.put(value as StoreValue<JustWritingDB, S>);
   await tx.done;
