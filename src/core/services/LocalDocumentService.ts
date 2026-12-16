@@ -5,6 +5,9 @@ import { LocalStoreSyncService } from './LocalStoreSyncService';
 import { tombstoneDialogue } from '../storage/dialogueMerge';
 import { DataProvider } from '../data';
 import { purgeNoteDerivatives } from './noteDerivativePurge';
+import { derivedWriteGuard } from '../ai/derivedGeneration';
+import { putDerived } from '../ai/derivedWrite';
+import { getCurrentUser } from '../auth';
 
 /**
  * Сносит облачную копию производной ИИ, привязанной к заметке.
@@ -403,6 +406,8 @@ export const LocalDocumentService = {
 
       // 6. Clean aiThemeLedger evidence & records
       try {
+        // Аудит 16.12: строка пишется из снимка — «Удалить все данные ИИ» посреди уборки её не возвращает.
+        const ledgerGuard = derivedWriteGuard(effectiveOwnerId ?? getCurrentUser()?.uid, []);
         const themeRecords = await db.getAll('aiThemeLedger');
         for (const record of themeRecords) {
           const hasEvidence = record.evidence.some(e => e.noteId === documentId);
@@ -413,7 +418,7 @@ export const LocalDocumentService = {
               await db.delete('aiThemeLedger', record.id).catch(fail);
               LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', record.id, 'any');
             } else {
-              await db.put('aiThemeLedger', { ...record, evidence: filteredEv, count: newCount }).catch(fail);
+              await putDerived(db, 'aiThemeLedger', { ...record, evidence: filteredEv, count: newCount }, ledgerGuard, null).catch(fail);
             }
           }
         }

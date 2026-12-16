@@ -10,7 +10,8 @@ import { localDayKey, localMonthKey } from '../../../core/utils/dateUtils';
 import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
-import type { DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived } from '../../../core/ai/derivedWrite';
 
 // summary стоит первым не случайно: это пересказ заметки своими словами —
 // «автор размышляет о разводе и долгах» — то есть её суть в сжатом виде. Он не
@@ -51,7 +52,8 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
   // Старые строки писались до появления documentUuid — постоянный номер
   // берём у самой заметки и запоминаем, чтобы следующий проход не искал заново.
   if (guard?.current && !guard.current()) return;
-  if (!summary.documentUuid && doc?.uuid) await db.put('aiSummaries', { ...summary, documentUuid: doc.uuid });
+  if (!summary.documentUuid && doc?.uuid
+    && !(await putDerived(db, 'aiSummaries', { ...summary, documentUuid: doc.uuid }, guard?.current ? { current: guard.current } : derivedWriteGuard(userId, []), docId))) return;
   const canonicalId = canonicalDocumentId(summary, doc);
   if (!canonicalId) {
     // Постоянного номера нет ни у сводки, ни у заметки: выгружать под локальным
@@ -130,10 +132,12 @@ export const AISummaryService = {
 
     const uid = getCurrentUser()?.uid;
     if (uid) {
+      // Аудит 16.12: ответ облака, пришедший после стирания, не ложится обратно.
+      const guard = derivedWriteGuard(uid, [documentId]);
       try {
         const cloud = await fetchSummaryFromCloud(uid, documentId);
         if (cloud) {
-          await db.put('aiSummaries', cloud);
+          if (!(await putDerived(db, 'aiSummaries', cloud, guard, cloud.documentId || documentId))) return undefined;
           return cloud;
         }
       } catch (e) {
@@ -150,7 +154,7 @@ export const AISummaryService = {
     const db = await getLocalDb();
     const tx = db.transaction(['documents', 'aiSummaries', 'aiTimeline'], 'readwrite');
     const doc = await tx.objectStore('documents').get(summary.documentId);
-    if (!doc || isExcludedFromAI(doc) || (guard?.current && !guard.current())) {
+    if (!doc || isExcludedFromAI(doc) || (guard?.current && !guard.current([doc.id, ...(doc.uuid ? [doc.uuid] : [])]))) {
       await tx.done;
       // NB-17 №8: пропуск назван — вызывающий не ставит aiProcessed и не зеленеет.
       return 'skipped';

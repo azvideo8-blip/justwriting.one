@@ -4,8 +4,9 @@
  * человек нажимает «Удалить разбор» или «Удалить все данные ИИ», скрывает заметку —
  * и старый ответ возвращал строку локально и в облако.
  *
- * Писатель берёт отметку (`derivedStamp`) ДО вызова модели и сверяет её перед каждой
- * записью — локальной и облачной. Поднимают: уборка заметки (`purgeNoteDerivatives` —
+ * Писатель берёт страж (`derivedWriteGuard`/`derivedRunGuard`) ДО вызова модели или
+ * чтения облака; локальная запись — только `putDerived` (core/ai/derivedWrite), облачная
+ * сверяется со стражем перед отправкой. Поднимают: уборка заметки (`purgeNoteDerivatives` —
  * скрытие, корзина, удаление, «Удалить разбор») и стирание всех данных ИИ.
  *
  * В localStorage — соседняя вкладка видит; плюс копия в памяти — сбой записи в
@@ -42,7 +43,7 @@ export function bumpDerivedGeneration(uid: string | null | undefined, noteId?: s
 }
 
 /** Отметка до вызова модели; `noteIds` — заметки, из которых собрано производное. */
-export function derivedStamp(uid: string | null | undefined, noteIds: readonly string[]): string {
+function derivedStamp(uid: string | null | undefined, noteIds: readonly string[]): string {
   const g = read(uid);
   return JSON.stringify([
     Math.max(g.all, mem.all),
@@ -50,18 +51,15 @@ export function derivedStamp(uid: string | null | undefined, noteIds: readonly s
   ]);
 }
 
-/** `false` — с отметки была уборка: результат не пишется. */
-export function derivedStampCurrent(uid: string | null | undefined, noteIds: readonly string[], stamp: string): boolean {
-  return derivedStamp(uid, noteIds) === stamp;
-}
-
 /** Аудит 13.12 (Н-1): передаётся писателю; `current()` — `false`, если с начала
- *  разбора была уборка: ничего не пишем ни локально, ни в облако. */
-export interface DerivedWriteGuard { current?: () => boolean }
+ *  разбора была уборка: ничего не пишем ни локально, ни в облако. `current(ids)` —
+ *  ещё и уборка этих заметок (аудит 16.12: `putDerived` досылает оба номера заметки
+ *  строки — местный и uuid). */
+export interface DerivedWriteGuard { current?: (noteIds?: readonly string[]) => boolean }
 
 export function derivedWriteGuard(uid: string | null | undefined, noteIds: readonly string[]): Required<DerivedWriteGuard> {
-  const stamp = derivedStamp(uid, noteIds);
-  return { current: () => derivedStampCurrent(uid, noteIds, stamp) };
+  const run = derivedRunGuard(uid);
+  return { current: (more = []) => run.current([...noteIds, ...more]) };
 }
 
 /** Аудит 15.12-2: страж целого прохода (забор из облака) — снимок поколений в начале,

@@ -14,6 +14,7 @@ import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 import { applyAiWipeMark } from './aiWipeMark';
 import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived } from '../../../core/ai/derivedWrite';
 
 export interface DerivedSyncProgress {
   phase: 'summaries' | 'embeddings' | 'stores';
@@ -188,13 +189,9 @@ export const AIDerivedDataSyncService = {
         if ((await db.getKey('aiEmbeddings', emb.documentId)) === undefined) continue;
         const guard = derivedWriteGuard(userId, [emb.documentId]);
         const { skipped } = await saveEmbeddingToCloud(userId, emb, guard);
-        if (!guard.current()) continue;   // аудит 13.12: стёрто в пути — отметку «выгружен» не ставим
-        if (skipped) {
-          await db.put('aiEmbeddings', { ...emb, cloudSkipped: true });
-        } else {
-          await db.put('aiEmbeddings', { ...emb, cloudSyncedAt: Date.now() });
-          synced++;
-        }
+        // аудит 13.12: стёрто в пути — отметку «выгружен» не ставим
+        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...emb, cloudSkipped: true } : { ...emb, cloudSyncedAt: Date.now() }, guard, emb.documentId))) continue;
+        if (!skipped) synced++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes('ENCRYPT_REQUIRED') || msg.includes('LOCKED')) {

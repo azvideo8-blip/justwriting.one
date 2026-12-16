@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { configure, renderHook, waitFor } from '@testing-library/react';
 
 // Мелочи раунда 2: `waitFor` ждёт по условию, но бюджет по умолчанию — 1 с, и
@@ -38,6 +38,10 @@ vi.mock('../useOnlineStatus', () => ({ useOnlineStatus: () => true }));
 const { useSyncStatus } = await import('../useSyncStatus');
 
 describe('состояние синхронизации не выдаёт незнание за порядок', () => {
+  // Флейк 16.12 (полный прогон): хук грузит LocalStoreSyncService через import();
+  // первый тест платил за холодную загрузку внутри waitFor (1 с). Грузим заранее.
+  beforeAll(async () => { await import('../../services/LocalStoreSyncService'); });
+
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();

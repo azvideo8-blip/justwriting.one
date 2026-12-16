@@ -24,6 +24,13 @@ vi.mock('@/core/storage/localDb', async (importOriginal) => {
       return new Proxy(db, {
         get(target, prop) {
           if (prop === 'delete' || prop === 'put' || prop === 'clear') return async () => { throw new Error('MARKER_IDB_DOWN'); };
+          // Аудит 16.12: запись производного (putDerived) идёт своей транзакцией.
+          if (prop === 'transaction') {
+            return (stores: never, mode?: IDBTransactionMode) => {
+              if (mode === 'readwrite') throw new Error('MARKER_IDB_DOWN');
+              return target.transaction(stores, mode);
+            };
+          }
           const v = Reflect.get(target, prop) as unknown;
           return typeof v === 'function' ? v.bind(target) : v;
         },

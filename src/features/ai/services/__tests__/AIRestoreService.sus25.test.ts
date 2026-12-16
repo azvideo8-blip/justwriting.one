@@ -25,8 +25,25 @@ const localStore: {
 };
 type StoreName = keyof typeof localStore;
 
-vi.mock('../../../../core/storage/localDb', () => ({
+// Аудит 16.12: запись производного идёт через putDerived — транзакция на два стора
+// и индекс заметок по uuid; остальное в модуле (CLOUD_STAMP_STORES…) — настоящее.
+const fakeStore = (store: StoreName) => ({
+  keyPath: 'id',
+  get: async (key: string) => localStore[store]?.get(key),
+  put: async (value: { documentId?: string; id?: string; eventDate?: string }) => {
+    const key = (value.documentId ?? value.id ?? value.eventDate)!;
+    if (localStore[store] === undefined) localStore[store] = new Map();
+    localStore[store].set(key, value);
+  },
+  index: () => ({
+    get: async (uuid: string) => [...(localStore[store]?.values() ?? [])].find(d => (d as { uuid?: string }).uuid === uuid),
+  }),
+});
+
+vi.mock('../../../../core/storage/localDb', async (orig) => ({
+  ...(await orig<typeof import('../../../../core/storage/localDb')>()),
   getLocalDb: vi.fn(async () => ({
+    getFromIndex: async (store: StoreName, _index: string, key: string) => fakeStore(store).index().get(key),
     objectStoreNames: { contains: (s: string) => s in localStore },
     getAllKeys: async (store: StoreName) => [...(localStore[store]?.keys() ?? [])],
     getAll: async (store: StoreName) => [...(localStore[store]?.values() ?? [])],
@@ -37,13 +54,17 @@ vi.mock('../../../../core/storage/localDb', () => ({
       localStore[store].set(key, value);
     },
     delete: async (store: StoreName, key: string) => { localStore[store]?.delete(key); },
-    transaction: (store: StoreName) => ({
-      store: {
-        get: async (key: string) => localStore[store]?.get(key),
-        put: async (value: { id: string }) => { localStore[store].set(value.id, value); },
-      },
-      done: Promise.resolve(),
-    }),
+    transaction: (stores: StoreName | StoreName[]) => {
+      const first = (Array.isArray(stores) ? stores[0] : stores)!;
+      return {
+        store: {
+          get: async (key: string) => localStore[first]?.get(key),
+          put: async (value: { id: string }) => { localStore[first].set(value.id, value); },
+        },
+        objectStore: (name: StoreName) => fakeStore(name),
+        done: Promise.resolve(),
+      };
+    },
   })),
 }));
 

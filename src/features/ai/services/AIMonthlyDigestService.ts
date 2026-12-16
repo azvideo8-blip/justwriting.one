@@ -7,6 +7,7 @@ import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncServ
 
 import type { CallAiOptions } from '../../../core/ai/callAi';
 import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived } from '../../../core/ai/derivedWrite';
 import { getCurrentUser } from '../../../core/auth';
 
 // Дедупликация одновременной пересборки одного месяца. Единственный вызов —
@@ -149,8 +150,8 @@ async function generateForMonthInner(month: string, opts?: CallAiOptions): Promi
       generatedAt: Date.now(),
     };
 
-    if (!guard.current()) return true;
-    await db.put('aiMonthlyDigest', digest);
+    // Заметки дайджеста уже в страже (entries) — номер строки не нужен.
+    if (!(await putDerived(db, 'aiMonthlyDigest', digest, guard, null))) return true;
     LocalStoreSyncService.scheduleStoreSync('aiMonthlyDigest', digest.month);
     return true;
 }

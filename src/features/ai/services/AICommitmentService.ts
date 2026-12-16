@@ -7,12 +7,14 @@ import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived, type DerivedGuard } from '../../../core/ai/derivedWrite';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 
 
 export const AICommitmentService = {
   async upsertCommitments(documentId: string, commitments: string[], dateStr: string, guard?: DerivedWriteGuard): Promise<void> {
     if (commitments.length === 0) return;
+    const g: DerivedGuard = guard?.current ? { current: guard.current } : derivedWriteGuard(getCurrentUser()?.uid, [documentId]);
     try {
       const db = await getLocalDb();
       const now = Date.now();
@@ -26,7 +28,7 @@ export const AICommitmentService = {
       // Страж — после чтения заметки (аудит 15.12-2, подозрение Qoder): уборка за время чтения.
       const stillVisible = async () => {
         const doc = await db.get('documents', documentId);
-        return (!guard?.current || guard.current()) && !isExcludedFromAI(doc);
+        return g.current() && !isExcludedFromAI(doc);
       };
 
       for (const text of commitments) {
@@ -52,7 +54,7 @@ export const AICommitmentService = {
               // Приехавшему без вектора возвращаем его — иначе план не закроется.
               if (!open.vector) {
                 open.vector = vector;
-                await db.put('aiCommitments', open);
+                if (!(await putDerived(db, 'aiCommitments', open, g, open.documentId))) return;
                 LocalStoreSyncService.scheduleStoreSync('aiCommitments', open.id);
               }
               break;
@@ -86,7 +88,7 @@ export const AICommitmentService = {
             status: 'open',
           };
           if (vector !== undefined) item.vector = vector;
-          await db.put('aiCommitments', item);
+          if (!(await putDerived(db, 'aiCommitments', item, g, documentId))) return;
           LocalStoreSyncService.scheduleStoreSync('aiCommitments', item.id);
         }
       }

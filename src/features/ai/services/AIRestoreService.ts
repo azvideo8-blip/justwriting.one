@@ -42,6 +42,7 @@ import { getCurrentUser } from '../../../core/auth';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 import { derivedRunGuard, type DerivedRunGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived, type DerivedGuard } from '../../../core/ai/derivedWrite';
 import { useAIStageStore } from '../store/useAIStageStore';
 import {
   requestEmbeddingRestore, isEmbeddingRestoreRequested,
@@ -106,12 +107,15 @@ async function shouldAutoDownloadVectors(
  * это лишняя копия текста скрытой записи, и её не за кем пересчитывать.
  */
 export async function cloudVectorMatchesNote(decoded: AIDocumentEmbedding): Promise<boolean> {
-  if (!decoded.contentHash) return true;
   const db = await getLocalDb();
-  const doc = await db.get('documents', decoded.documentId);
-  if (!doc) return true;
-  if (isExcludedFromAI(doc)) return false;
-  const content = await LocalVersionService.getLatestContent(decoded.documentId);
+  // Аудит 16.12 (Qoder Н-2): у облачного вектора номер — uuid заметки, а местная
+  // заметка лежит под `local_…`: по одному номеру скрытая не находилась и вектор
+  // принимался. Скрытость проверяется и у вектора без хэша.
+  const doc = (await db.get('documents', decoded.documentId))
+    ?? (await db.getFromIndex('documents', 'by-uuid' as never, decoded.documentId as never));
+  if (doc && isExcludedFromAI(doc)) return false;
+  if (!decoded.contentHash || !doc) return true;
+  const content = await LocalVersionService.getLatestContent(doc.id);
   if (!content) return true;
   return (await sha256Hex(content)) === decoded.contentHash;
 }
@@ -198,8 +202,7 @@ async function consumeEmbeddingPage(
         // пересчёта, а не получает вектор от чужого текста.
         if (!(await cloudVectorMatchesNote(decoded))) continue;
         // Отказ стража держит страницу за курсором: следующий проход перечитает облако.
-        if (!ctx.run.current([decoded.documentId])) { errored++; continue; }
-        await ctx.db.put('aiEmbeddings', { ...decoded, cloudSyncedAt: Date.now() });
+        if (!(await putDerived(ctx.db, 'aiEmbeddings', { ...decoded, cloudSyncedAt: Date.now() }, ctx.run, decoded.documentId))) { errored++; continue; }
         counters.embeddings++;
         // X-5: индекс построен по старому набору — сбрасываем на любой
         // привезённой записи.
@@ -341,7 +344,7 @@ async function runEmbeddingDownload(
     for (const e of await ctx.db.getAll('aiEmbeddings')) {
       if (e.cloudSyncedAt || e.cloudSkipped || !e.contentHash) continue;
       if (!ctx.cloudHashes.has(e.contentHash)) continue;
-      await ctx.db.put('aiEmbeddings', { ...e, cloudSyncedAt: Date.now() });
+      if (!(await putDerived(ctx.db, 'aiEmbeddings', { ...e, cloudSyncedAt: Date.now() }, ctx.run, e.documentId))) continue;
       counters.markedSynced++;
     }
   }
@@ -529,14 +532,14 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           // времени облачная копия не считается новее.
           const cloudTs = typeof d.processedAt === 'number' ? decoded.processedAt : 0;
           if (existing && (existing.processedAt ?? 0) >= cloudTs) continue;
-          if (!run.current(localDoc ? [localDoc.id] : [])) { derivFailed(d); continue; }
           if (localDoc) {
             const adopted: AIDocumentSummary = { ...decoded, documentId: localDoc.id, documentUuid: uuid };
-            await db.put('aiSummaries', adopted);
+            if (!(await putDerived(db, 'aiSummaries', adopted, run, localDoc.id))) { derivFailed(d); continue; }
             if (cloudKey !== localDoc.id && localSummaries.has(cloudKey)) await db.delete('aiSummaries', cloudKey);
-            await rebuildTimelineEntry(db, localDoc, adopted);
-          } else {
-            await db.put('aiSummaries', decoded); // заметка ещё не приехала — привяжет reattachOrphanedAnalysis
+            await rebuildTimelineEntry(db, localDoc, adopted, run);
+          } else if (!(await putDerived(db, 'aiSummaries', decoded, run, uuid))) {
+            // заметка ещё не приехала — привяжет reattachOrphanedAnalysis
+            derivFailed(d); continue;
           }
           result.summaries++;
         } catch (err) {
@@ -878,13 +881,15 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           const cloudDialogue: AIDialogue = outerTs === null
             ? (parsedData as AIDialogue)
             : { ...(parsedData as AIDialogue), updatedAt: outerTs };
-          if (!run.current()) throw RUN_STALE;
           const tx = db.transaction('aiDialogues', 'readwrite');
           const current = await tx.store.get(baseKey);
           const merged = current ? mergeDialogues(current, cloudDialogue) : cloudDialogue;
           const changed = !current || dialogueFingerprint(merged) !== dialogueFingerprint(current) || merged.updatedAt !== current.updatedAt;
-          if (changed) await tx.store.put(merged);
+          // Аудит 16.12: сверка — внутри транзакции записи (как у putDerived).
+          const fresh = run.current();
+          if (changed && fresh) await tx.store.put(merged);
           await tx.done;
+          if (!fresh) throw RUN_STALE;
           if (changed) result.localStoreRecords++;
           // Союз надо отправить в облако, иначе второе устройство так и
           // останется со своей половинкой. Совпал с облаком — слать нечего.
@@ -906,8 +911,6 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
         // Get local record if exists
         const localRecord = await (db as unknown as { get(s: string, k: string): Promise<unknown> }).get(store, baseKey);
 
-        const putRecord = (value: unknown = parsedData) => (db as unknown as { put(s: string, v: unknown): Promise<unknown> }).put(store, value);
-
         // T-8: серверная отметка этой облачной версии (наибольшая по строкам группы —
         // у постраничной записи базовой строки нет, есть страницы `key#N`).
         const stamps = rows.map(r => r.stamped_at).filter((n): n is number => typeof n === 'number');
@@ -925,9 +928,12 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
         const writeLocal = async (value: unknown) => {
           // Ревью 0.11.56: план привязан к заметке — и уборка этой заметки за время прохода.
           const planNote = store === 'aiCommitments' ? (value as { documentId?: unknown } | null)?.documentId : undefined;
-          if (!run.current(typeof planNote === 'string' ? [planNote] : [])) throw RUN_STALE;
-          if (store === 'aiProfileFacets') await writeFacetStore(s => s.put(value as AIProfileFacet));
-          else await putRecord(value);
+          if (store === 'aiProfileFacets') {
+            if (!run.current()) throw RUN_STALE;
+            await writeFacetStore(s => s.put(value as AIProfileFacet));
+          } else if (!(await putDerived(db, store as 'aiCommitments', value as never, run, typeof planNote === 'string' ? planNote : null))) {
+            throw RUN_STALE;
+          }
         };
 
         if (localRecord !== undefined) {
@@ -1057,7 +1063,8 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
         // устройстве: облачный вектор берётся, только если описывает текущий текст.
         if (local?.contentHash && local.contentHash === target.contentHash) continue;
         if (!(await cloudVectorMatchesNote(target))) continue;
-        await db.put('aiEmbeddings', { ...target, cloudSyncedAt: Date.now() });
+        // Аудит 16.12 (Qoder Н-1): забор «с отметки» шёл без стража — стёртое возвращалось.
+        if (!(await putDerived(db, 'aiEmbeddings', { ...target, cloudSyncedAt: Date.now() }, run, targetId))) { derivFailed(d); continue; }
         result.embeddings++;
         changed = true;
       } catch (err) {
@@ -1157,6 +1164,9 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
   // (fail-closed), как в restoreAIDataFromCloud.
   const pendingAnalysisDeletes = getPendingAnalysisDeleteKeys(getCurrentUser()?.uid ?? '');
   if (pendingAnalysisDeletes === null) return { ...out, failed: true };
+  // Аудит 16.12 (Н-1, оба аудитора): переподвязка пишет из снимка ниже — стирание
+  // или уборка заметки посреди неё не должны возвращать строки снимка.
+  const run = derivedRunGuard(getCurrentUser()?.uid);
 
   const [docs, summaries, embeddings] = await Promise.all([
     db.getAll('documents'),
@@ -1219,10 +1229,10 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
       if (candidates?.length) {
         const orphan = candidates.shift()!;
         const adopted: AIDocumentSummary = { ...orphan, documentId: doc.id };
-        await db.put('aiSummaries', adopted);
+        if (!(await putDerived(db, 'aiSummaries', adopted, run, doc.id))) continue;
         await db.delete('aiSummaries', orphan.documentId);
         if (candidates.length === 0) orphanSummariesByUuid.delete(doc.uuid);
-        await rebuildTimelineEntry(db, doc, adopted);
+        await rebuildTimelineEntry(db, doc, adopted, run);
         out.summaries++;
       }
     }
@@ -1231,7 +1241,7 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
       const candidates = orphanEmbeddingsByUuid.get(doc.uuid);
       if (candidates?.length) {
         const orphan = candidates.shift()!;
-        await db.put('aiEmbeddings', { ...orphan, documentId: doc.id });
+        if (!(await putDerived(db, 'aiEmbeddings', { ...orphan, documentId: doc.id }, run, doc.id))) continue;
         await db.delete('aiEmbeddings', orphan.documentId);
         invalidateEmbeddingIndexCache();
         if (candidates.length === 0) orphanEmbeddingsByUuid.delete(doc.uuid);
@@ -1259,10 +1269,10 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
       const orphan = orphanSummariesByHash.get(hash);
       if (orphan) {
         const adopted: AIDocumentSummary = { ...orphan, documentId: doc.id };
-        await db.put('aiSummaries', adopted);
+        if (!(await putDerived(db, 'aiSummaries', adopted, run, doc.id))) continue;
         await db.delete('aiSummaries', orphan.documentId);
         orphanSummariesByHash.delete(hash);
-        await rebuildTimelineEntry(db, doc, adopted);
+        await rebuildTimelineEntry(db, doc, adopted, run);
         out.summaries++;
       }
     }
@@ -1270,7 +1280,7 @@ export async function reattachOrphanedAnalysis(): Promise<ReattachResult> {
     if (needsEmbedding) {
       const orphan = orphanEmbeddingsByHash.get(hash);
       if (orphan) {
-        await db.put('aiEmbeddings', { ...orphan, documentId: doc.id });
+        if (!(await putDerived(db, 'aiEmbeddings', { ...orphan, documentId: doc.id }, run, doc.id))) continue;
         await db.delete('aiEmbeddings', orphan.documentId);
         invalidateEmbeddingIndexCache();
         orphanEmbeddingsByHash.delete(hash);
@@ -1300,6 +1310,7 @@ async function rebuildTimelineEntry(
   db: Awaited<ReturnType<typeof getLocalDb>>,
   doc: { id: string; lastSessionAt?: number | undefined },
   summary: AIDocumentSummary,
+  guard: DerivedGuard,
 ): Promise<void> {
   if (!doc.lastSessionAt) return;
   const d = new Date(doc.lastSessionAt);
@@ -1319,7 +1330,7 @@ async function rebuildTimelineEntry(
   if (summary.summary !== undefined) entry.summary = summary.summary;
   if (summary.valence !== undefined) entry.valence = summary.valence;
   if (summary.arousal !== undefined) entry.arousal = summary.arousal;
-  await db.put('aiTimeline', entry);
+  await putDerived(db, 'aiTimeline', entry, guard, doc.id);
 
   // Очередь тем не наполняем: её разбирал фоновый проход, которого больше
   // нет (см. AISummaryService.save).

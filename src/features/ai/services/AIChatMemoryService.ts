@@ -9,6 +9,7 @@ import { LocalStoreSyncService, cloudBaseOf } from '../../../core/services/Local
 import { getCurrentUser } from '../../../core/auth';
 import { hasIndexingConsent } from '../../../core/ai/indexingConsent';
 import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived } from '../../../core/ai/derivedWrite';
 import { withMessageIds } from '../../../core/storage/dialogueMerge';
 import { toApiContent, API_MSG_CAP, type AttachedParseOptions } from '../utils/aiChatTransport';
 import { extractCitationIds } from './chatContext/citations';
@@ -288,11 +289,11 @@ export const AIChatMemoryService = {
                 existingMem.text = mem.text;
                 existingMem.updatedAt = now;
                 existingMem.vector = vector;
-                await db.put('aiChatMemory', existingMem);
+                if (!(await putDerived(db, 'aiChatMemory', existingMem, guard, null))) return;
                 LocalStoreSyncService.scheduleStoreSync('aiChatMemory', existingMem.id);
               } else if (sourcesChanged) {
                 existingMem.updatedAt = now;
-                await db.put('aiChatMemory', existingMem);
+                if (!(await putDerived(db, 'aiChatMemory', existingMem, guard, null))) return;
                 LocalStoreSyncService.scheduleStoreSync('aiChatMemory', existingMem.id);
               }
               break;
@@ -313,7 +314,7 @@ export const AIChatMemoryService = {
           // Всегда, и пустым списком: «цитат не было» — известный источник, а не
           // старая память без источника.
           entry.sourceDocumentIds = sourceDocumentIds;
-          await db.put('aiChatMemory', entry);
+          if (!(await putDerived(db, 'aiChatMemory', entry, guard, null))) return;
           LocalStoreSyncService.scheduleStoreSync('aiChatMemory', entry.id);
           existing.push(entry);
         }
@@ -355,7 +356,7 @@ export const AIChatMemoryService = {
             if (vector) existingMem.vector = vector;
           }
           existingMem.updatedAt = now;
-          await db.put('aiChatMemory', existingMem);
+          if (!(await putDerived(db, 'aiChatMemory', existingMem, guard, null))) return false;
           LocalStoreSyncService.scheduleStoreSync('aiChatMemory', existingMem.id);
           return true;
         }
@@ -372,7 +373,7 @@ export const AIChatMemoryService = {
         sourceDocumentIds: [],
       };
       if (vector) entry.vector = vector;
-      await db.put('aiChatMemory', entry);
+      if (!(await putDerived(db, 'aiChatMemory', entry, guard, null))) return false;
       LocalStoreSyncService.scheduleStoreSync('aiChatMemory', entry.id);
       return true;
     } catch (e) {
@@ -419,13 +420,14 @@ export const AIChatMemoryService = {
   }): Promise<'saved' | 'duplicate' | 'failed'> {
     try {
       const db = await getLocalDb();
+      const guard = derivedWriteGuard(getCurrentUser()?.uid, []);
       const now = Date.now();
       const key = normalizeConclusion(input.text);
       const existing = (await db.getAll('aiChatMemory')).find(m => m.kind === 'conclusion' && normalizeConclusion(m.text) === key);
       if (existing) {
         existing.confirmedAt = now;
         existing.updatedAt = now;
-        await db.put('aiChatMemory', existing);
+        if (!(await putDerived(db, 'aiChatMemory', existing, guard, null))) return 'failed';
         LocalStoreSyncService.scheduleStoreSync('aiChatMemory', existing.id);
         return 'duplicate';
       }
@@ -442,7 +444,7 @@ export const AIChatMemoryService = {
         createdAt: now,
         updatedAt: now,
       };
-      await db.put('aiChatMemory', entry);
+      if (!(await putDerived(db, 'aiChatMemory', entry, guard, null))) return 'failed';
       LocalStoreSyncService.scheduleStoreSync('aiChatMemory', entry.id);
       return 'saved';
     } catch (e) {
@@ -479,10 +481,11 @@ export const AIChatMemoryService = {
   /** «Вернуть в контекст»: человек просмотрел старую память без источника. */
   async markReviewed(id: string): Promise<void> {
     const db = await getLocalDb();
+    const guard = derivedWriteGuard(getCurrentUser()?.uid, []);
     const mem = await db.get('aiChatMemory', id);
     if (!mem) return;
     mem.reviewedAt = Date.now();
-    await db.put('aiChatMemory', mem);
+    if (!(await putDerived(db, 'aiChatMemory', mem, guard, null))) return;
     LocalStoreSyncService.scheduleStoreSync('aiChatMemory', id);
   },
 

@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+
+/**
+ * Аудит 16.12, третий круг «стёртое возвращается» (0.11.54 → 0.11.55 → 0.11.56):
+ * каждый круг находил писателя ИИ-стора, который писал строку, начатую до
+ * «Удалить все данные ИИ» или уборки заметки, — после неё. Производное пишется
+ * только через `putDerived` (src/core/ai/derivedWrite.ts): страж и запись одной
+ * транзакцией, номер заметки — местный и uuid.
+ *
+ * Храповик: прямые записи в ИИ-сторы ниже — каждая с причиной, почему стёртое
+ * она вернуть не может. Новая прямая запись — красный; убрали — опустите число.
+ */
+const ALLOWED: Record<string, { n: number; why: string }> = {
+  // Литеральные ИИ-сторы.
+  'src/features/ai/services/AIDialogueService.ts': { n: 18, why: 'разговор — правка человека в эту минуту; строки перечитываются в той же транзакции' },
+  'src/core/services/LocalDocumentService.ts': { n: 3, why: 'надгробие разговора и чистка убеждений при удалении заметки; номер заметки в разборе и векторе — перечитка в транзакции' },
+  'src/core/services/LocalStoreSyncService.ts': { n: 4, why: 'служебные поля синка: строка перечитывается в транзакции, пропавшую не воскрешают (2 разговора + 2 по имени стора)' },
+  'src/features/ai/services/AIRestoreService.ts': { n: 2, why: 'разговоры: снятие стёртых в облаке; слияние — страж внутри транзакции записи' },
+  'src/features/ai/services/AIChatMemoryService.ts': { n: 2, why: 'курсор извлечения в разговоре (перечитка в транзакции) и удаление памяти разговора' },
+  'src/features/ai/services/AIEmbeddingService.ts': { n: 2, why: 'save: страж и видимость в транзакции записи; resolveCanonicalId — перечитка в транзакции' },
+  'src/features/ai/services/AICommitmentService.ts': { n: 1, why: 'статус плана — перечитка строки в транзакции, пишется только открытая' },
+  'src/features/ai/services/AISummaryService.ts': { n: 1, why: 'save: страж (оба номера заметки) и видимость в транзакции записи' },
+  'src/features/ai/services/AITimelineService.ts': { n: 1, why: 'хроника пересобирается из разборов, прочитанных в той же транзакции' },
+  'src/features/ai/services/AIPersonaService.ts': { n: 2, why: 'персона — правка человека, не производное заметок' },
+  'src/features/ai/services/AIProfileService.ts': { n: 1, why: 'портрет — своя эпоха (core/ai/portraitEpoch)' },
+  'src/features/ai/services/AIProfileFacetBuilder.ts': { n: 1, why: 'векторы семян таксономии — не из заметок' },
+  'src/core/services/facetLock.ts': { n: 1, why: 'единственная запись граней (замок); грани — эпоха портрета' },
+  'src/features/settings/services/migrationImport.ts': { n: 1, why: 'импорт своего файла по действию человека — не строка из снимка до стирания' },
+  // Имя стора в переменной.
+  'src/core/storage/localDb.ts': { n: 4, why: 'обёртка db.put, полная очистка, перенос старой базы при входе' },
+  'src/core/crypto/keyVaultCache.ts': { n: 2, why: 'кэш ключа сейфа, не ИИ' },
+};
+
+// Любые кавычки: мутация с "aiX" проходила мимо ворот (16.12).
+const Q = `['"\`]`;
+const LITERAL = new RegExp(`\\.(?:put|add)\\(\\s*${Q}ai\\w+${Q}|transaction\\(\\s*(?:\\[[^\\]]*${Q}ai\\w+${Q}[^\\]]*\\]|${Q}ai\\w+${Q})\\s*,\\s*${Q}readwrite${Q}`, 'g');
+const DYNAMIC = new RegExp(`transaction\\(\\s*[a-zA-Z_][\\w.!]*\\s*(?:as [^,]+)?,\\s*${Q}readwrite${Q}`, 'g');
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) { if (name !== '__tests__' && name !== 'test' && name !== 'testing') walk(p, out); }
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p.split(sep).join('/'));
+  }
+  return out;
+}
+
+describe('a56: производное ИИ пишется только через putDerived', () => {
+  it('прямых записей в ИИ-сторы не больше перечисленных', () => {
+    const found: Record<string, number> = {};
+    for (const f of walk('src')) {
+      if (f === 'src/core/ai/derivedWrite.ts') continue;
+      const text = readFileSync(f, 'utf8');
+      const n = (text.match(LITERAL)?.length ?? 0) + (text.match(DYNAMIC)?.length ?? 0);
+      if (n > 0) found[f] = n;
+    }
+    const expected = Object.fromEntries(Object.entries(ALLOWED).map(([f, { n }]) => [f, n]));
+    expect(found).toEqual(expected);
+  });
+});

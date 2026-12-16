@@ -9,6 +9,7 @@ import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived, type DerivedGuard } from '../../../core/ai/derivedWrite';
 import { readEmbeddingIndex, getCachedEmbedding, invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 
 
@@ -235,13 +236,15 @@ export const AIEmbeddingService = {
 
     const uid = getCurrentUser()?.uid;
     if (uid) {
+      // Аудит 16.12: ответ облака, пришедший после стирания, не ложится обратно.
+      const guard = derivedWriteGuard(uid, [documentId]);
       // Cloud is best-effort: a read can throw on permissions, offline, or a
       // LOCKED decrypt (E2E session key absent). Never let that break callers —
       // fall back to "not found" and rely on the local store / re-indexing.
       try {
         const cloud = await fetchEmbeddingFromCloud(uid, documentId);
         if (cloud) {
-          await db.put('aiEmbeddings', cloud);
+          if (!(await putDerived(db, 'aiEmbeddings', cloud, guard, cloud.documentId))) return undefined;
           invalidateEmbeddingIndexCache();
           return cloud;
         }
@@ -253,14 +256,15 @@ export const AIEmbeddingService = {
   },
 
   async save(emb: AIDocumentEmbedding, guard?: DerivedWriteGuard): Promise<void> {
-    const stale = () => Boolean(guard?.current && !guard.current());
+    const g: DerivedGuard = guard?.current ? { current: guard.current } : derivedWriteGuard(getCurrentUser()?.uid, [emb.documentId]);
+    const stale = () => !g.current();
     const db = await getLocalDb();
     // Ревью AP2: проверка видимости и запись — одной транзакцией. Заметку,
     // скрытую, пока шёл вызов провайдера, clear() уже вычистил; без этого
     // вектор и чанки её текста ложились бы после него и уходили в облако.
     const tx = db.transaction(['documents', 'aiEmbeddings'], 'readwrite');
     const doc = await tx.objectStore('documents').get(emb.documentId);
-    if (isExcludedFromAI(doc) || stale()) { await tx.done; return; }
+    if (isExcludedFromAI(doc) || !g.current([emb.documentId, ...(doc?.uuid ? [doc.uuid] : [])])) { await tx.done; return; }
     // Populate documentUuid from the document for future reattach by uuid.
     const withUuid = doc?.uuid ? { ...emb, documentUuid: doc.uuid } : emb;
     await tx.objectStore('aiEmbeddings').put(withUuid);
@@ -277,20 +281,15 @@ export const AIEmbeddingService = {
         // withUuid везде, а не emb: иначе запись обратно затирает documentUuid,
         // проставленный строкой выше, и привязка по каноничному id теряется
         // ровно тогда, когда выгрузка удалась.
-        const { skipped } = await saveEmbeddingToCloud(uid, withUuid, guard);
+        const { skipped } = await saveEmbeddingToCloud(uid, withUuid, g);
         if (stale()) return;
-        if (skipped) {
-          await db.put('aiEmbeddings', { ...withUuid, cloudSkipped: true });
-          markCloudFresh(withUuid.documentId);
-        } else {
-          await db.put('aiEmbeddings', { ...withUuid, cloudSyncedAt: Date.now() });
-          markCloudFresh(withUuid.documentId);
-        }
+        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...withUuid, cloudSkipped: true } : { ...withUuid, cloudSyncedAt: Date.now() }, g, withUuid.documentId))) return;
+        markCloudFresh(withUuid.documentId);
       } catch (e) {
         if (stale()) return;
         const msg = e instanceof Error ? e.message : String(e);
         if (isOversizedError(msg)) {
-          await db.put('aiEmbeddings', { ...withUuid, cloudSkipped: true });
+          if (!(await putDerived(db, 'aiEmbeddings', { ...withUuid, cloudSkipped: true }, g, withUuid.documentId))) return;
           markCloudFresh(withUuid.documentId);
         } else if (isRlsDocumentNotReadyError(e)) {
           // Документ ещё не долетел до облака — запись остаётся pending без
@@ -371,9 +370,8 @@ export const AIEmbeddingService = {
         const doc = await db.get('documents', emb.documentId);
         if (doc?.uuid) {
           ready = { ...emb, documentUuid: doc.uuid };
-          if (!guard.current()) continue;
           // Сохраняем, чтобы не разрешать заново на каждом проходе.
-          await db.put('aiEmbeddings', ready);
+          if (!(await putDerived(db, 'aiEmbeddings', ready, guard, ready.documentId))) continue;
         } else {
           // Документа с каноническим id пока нет — выгружать нечего: RLS всё
           // равно откажет. Пропускаем ПОПЫТКУ, но запись НЕ помечаем.
@@ -390,20 +388,14 @@ export const AIEmbeddingService = {
 
       try {
         const { skipped } = await saveEmbeddingToCloud(uid, ready, guard);
-        if (!guard.current()) continue;   // стёрто в пути — вектор не возвращаем
-        if (skipped) {
-          await db.put('aiEmbeddings', { ...ready, cloudSkipped: true });
-          markCloudFresh(ready.documentId);
-        } else {
-          await db.put('aiEmbeddings', { ...ready, cloudSyncedAt: Date.now() });
-          markCloudFresh(ready.documentId);
-          synced++;
-        }
+        // стёрто в пути — вектор не возвращаем
+        if (!(await putDerived(db, 'aiEmbeddings', skipped ? { ...ready, cloudSkipped: true } : { ...ready, cloudSyncedAt: Date.now() }, guard, ready.documentId))) continue;
+        markCloudFresh(ready.documentId);
+        if (!skipped) synced++;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (isOversizedError(msg)) {
-          if (!guard.current()) continue;
-          await db.put('aiEmbeddings', { ...emb, cloudSkipped: true });
+          if (!(await putDerived(db, 'aiEmbeddings', { ...emb, cloudSkipped: true }, guard, emb.documentId))) continue;
           markCloudFresh(emb.documentId);
         } else if (msg.includes('ENCRYPT_REQUIRED')) {
           return { synced, pending: pending.length, locked: true, failed, waiting };

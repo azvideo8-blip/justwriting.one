@@ -15,12 +15,23 @@ const saveSummary = vi.fn();
 const dbPut = vi.fn(async () => undefined);
 let documents: { id: string; uuid?: string }[] = [];
 
-vi.mock('../../../../core/storage/localDb', () => ({
+vi.mock('../../../../core/storage/localDb', async (orig) => ({
+  ...(await orig<typeof import('../../../../core/storage/localDb')>()),
   getLocalDb: vi.fn(async () => ({
     get: vi.fn(async (store: string, id: string) =>
       (store === 'documents' ? documents.find(d => d.id === id) : undefined)),
     put: dbPut,
     getAll: vi.fn(async () => []),
+    // Аудит 16.12: запись производного — putDerived (своя транзакция).
+    transaction: () => ({
+      objectStore: (name: string) => ({
+        keyPath: 'documentId',
+        get: async (id: string) => (name === 'documents' ? documents.find(d => d.id === id) : undefined),
+        put: (row: unknown) => (dbPut as (...a: unknown[]) => Promise<undefined>)(name, row),
+        index: () => ({ get: async (uuid: string) => documents.find(d => d.uuid === uuid) }),
+      }),
+      done: Promise.resolve(),
+    }),
   })),
 }));
 vi.mock('../../../../core/auth', () => ({ getCurrentUser: () => ({ uid: 'user_1' }) }));

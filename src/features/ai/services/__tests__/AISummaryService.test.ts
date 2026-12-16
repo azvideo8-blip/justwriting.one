@@ -25,7 +25,8 @@ const {
   };
 });
 
-vi.mock('../../../../core/storage/localDb', () => ({
+vi.mock('../../../../core/storage/localDb', async (orig) => ({
+  ...(await orig<typeof import('../../../../core/storage/localDb')>()),
   getLocalDb: async () => ({
     get: mockGet,
     put: mockPut,
@@ -35,6 +36,8 @@ vi.mock('../../../../core/storage/localDb', () => ({
       objectStore: (name: string) => ({
         get: (id: string) => mockGet(name, id),
         put: (row: unknown) => mockPut(name, row),
+        // Аудит 16.12: putDerived ищет заметку и по uuid.
+        index: () => ({ get: async () => undefined }),
       }),
       done: Promise.resolve(),
     }),

@@ -14,6 +14,7 @@ import { persistPendingAnalysisDelete, forgetPendingAnalysisDelete } from './pen
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
 import { purgeNoteDerivatives, type PurgeDerivativesResult } from '../../../core/services/noteDerivativePurge';
 import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
+import { putDerived } from '../../../core/ai/derivedWrite';
 
 /**
  * Разбор одной заметки — по явному нажатию, и только по нему.
@@ -124,6 +125,8 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
         LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id, 'any');
       }
     }
+    // Аудит 16.12: строка пишется из снимка — «Удалить все данные ИИ» посреди уборки её не возвращает.
+    const ledgerGuard = derivedWriteGuard(getCurrentUser()?.uid, []);
     for (const t of await db.getAll('aiThemeLedger')) {
       const evidence = t.evidence.filter(e => !idSet.has(e.noteId));
       if (evidence.length === t.evidence.length) continue;
@@ -131,7 +134,7 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
         await db.delete('aiThemeLedger', t.id);
         LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', t.id, 'any');
       } else {
-        await db.put('aiThemeLedger', { ...t, evidence });
+        if (!(await putDerived(db, 'aiThemeLedger', { ...t, evidence }, ledgerGuard, null))) break;
         LocalStoreSyncService.scheduleStoreSync('aiThemeLedger', t.id);
       }
     }

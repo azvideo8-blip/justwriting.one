@@ -53,7 +53,8 @@ const window = () => [
   { id: 'm3', role: 'user', content: 'это длится третью неделю подряд' },
 ];
 
-vi.mock('@/core/storage/localDb', () => ({
+vi.mock('@/core/storage/localDb', async (orig) => ({
+  ...(await orig<typeof import('@/core/storage/localDb')>()),
   randomUUID: () => 'mem-1',
   getLocalDb: vi.fn(async () => ({
     getAll: vi.fn(async (store: string) => (store === 'documents' ? docs : store === 'aiChatMemory' ? memRows : [])),
@@ -64,6 +65,13 @@ vi.mock('@/core/storage/localDb', () => ({
     put: putMock,
     transaction: vi.fn(() => ({
       store: { get: vi.fn(async () => dialogueRow), put: vi.fn(async () => 'ok') },
+      // Аудит 16.12: запись памяти — putDerived (своя транзакция).
+      objectStore: (name: string) => ({
+        keyPath: 'id',
+        get: async () => undefined,
+        put: (row: unknown) => putMock(name, row),
+        index: () => ({ get: async () => undefined }),
+      }),
       done: Promise.resolve(),
     })),
   })),
