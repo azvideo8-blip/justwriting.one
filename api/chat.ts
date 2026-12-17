@@ -5,7 +5,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { requireSession } from './auth';
 import { postgresAiContext } from './postgresAiContext';
 import { buildChatSystemPrompt, sanitizeAiInputShared, assembleChatPromptParams, isLongNoteTurn, chatInputSchema, withReasoningLanguage, withEnglishNudge, type ReplyLanguage } from '../src/shared/ai/buildChatPrompt.js';
-import { resolveAiChatModel, resolveChatModel } from '../src/shared/ai/requestConfig.js';
+import { resolveAiChatModel, resolveChatModel, resolveChatSlowFallbackModel } from '../src/shared/ai/requestConfig.js';
 import { logChatShape, chatEndRecorder, answerHitLimit, type ChatEndSignals } from '../src/shared/ai/chatShape.js';
 import { auditAnswer, type TurnAudit } from '../src/shared/ai/answerAudit.js';
 import { taPartNamed } from '../src/shared/ai/taRule.js';
@@ -51,6 +51,8 @@ const ACTIVE_CHAT_MODEL = resolveAiChatModel();
 // диалога, сводка, профиль) — не живой диалог и на новой модели не мерились.
 // Они остаются на модели служебных `generate()`.
 const SERVICE_MODEL = resolveChatModel();
+// Запасная модель медленного хода (см. chatFetch ниже) — с 0.11.58 своя, не служебная.
+const CHAT_FALLBACK_MODEL = resolveChatSlowFallbackModel();
 // Ограничение контура обработки (ст. 12 152-ФЗ). Проверено 2026-09-20:
 // эмбеддинги теперь локальные и флага не замечают; включение флага упирается
 // в смену модели на `yandex/*`, так как deepseek/deepseek-v4-flash под ru недоступен.
@@ -134,12 +136,13 @@ const ruOnlyFetch: typeof fetch = async (input, init) => {
 };
 
 // Владелец 19.11: медленная основная модель диалога (v4.1-flash, проба — 30 с до
-// первого слова) — через 12 с тот же запрос уходит к модели служебных вызовов.
+// первого слова) — через 12 с тот же запрос уходит к запасной (OPENROUTER_MODEL или
+// закреплённая v4-flash: с 0.11.58 чат и служебные на одной модели).
 // Строка журнала — только модели и время, без содержимого.
 const CHAT_FIRST_TOKEN_MS = 12_000;
 const chatFetch = makeSlowFallbackFetch(ruOnlyFetch, {
   primaryModel: ACTIVE_CHAT_MODEL,
-  fallbackModel: SERVICE_MODEL,
+  fallbackModel: CHAT_FALLBACK_MODEL,
   firstTokenMs: CHAT_FIRST_TOKEN_MS,
   onFallback: ({ from, to, waitedMs }) => console.warn(`[chat-fallback] from=${from} to=${to} waited_ms=${waitedMs}`),
 });
@@ -780,7 +783,7 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
         // Аудит 03.12 обл. 5 Н-2: ход мог ответить запасной моделью (chatSlowFallback) —
         // в учёт идёт та, что ответила. Наш slug, а не имя от поставщика: учёт по моделям
         // группируется по slug. ponytail: узнаём по префиксу (поставщик дописывает версию).
-        model: activeModel !== SERVICE_MODEL && (response?.modelId ?? '').startsWith(SERVICE_MODEL) ? SERVICE_MODEL : activeModel,
+        model: activeModel !== CHAT_FALLBACK_MODEL && (response?.modelId ?? '').startsWith(CHAT_FALLBACK_MODEL) ? CHAT_FALLBACK_MODEL : activeModel,
       });
     },
     onError: async ({ error }) => {

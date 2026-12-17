@@ -24,6 +24,28 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.58',
+    date: '2026-12-17',
+    items: [
+      better(
+        'ИИ переведён на новую версию DeepSeek — и в разговоре, и при разборе записей. Если ответ задерживается, ИИ, как и раньше, переключается на быструю модель.',
+        'The AI now runs on the new DeepSeek version — both in conversation and when analysing entries. If an answer is slow to start, the AI still switches to a faster model, as before.',
+      ),
+      fix(
+        '«Удалить все данные ИИ», нажатое, пока удаляется заметка, больше не оставляет «историю жизни» и убеждения ИИ.',
+        '“Delete all AI data” pressed while a note is being deleted no longer leaves the life story and AI beliefs behind.',
+      ),
+      fix(
+        '«Синхронизировать данные ИИ» больше не отправляет в облако старый разбор заметки поверх нового.',
+        '“Sync AI data” no longer uploads an older analysis of a note over a newer one in the cloud.',
+      ),
+      fix(
+        '«Сколько раз мама говорила мне «ты опять опоздала»?» и «Сколько раз ты смотрела Netflix?» считаются по записям, а «Сколько раз я тебе жаловалась на это?» — вопрос о самом разговоре.',
+        '“How many times did Mom tell me ‘you’re late again’?” and “How many times did you watch Netflix?” are counted across entries, while “How many times have I complained to you about this?” is a question about the conversation itself.',
+      ),
+    ],
+  },
+  {
     version: '0.11.57',
     date: '2026-12-16',
     announce: false,

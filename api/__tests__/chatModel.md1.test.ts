@@ -222,3 +222,15 @@ describe('MD-1: служебные вызовы остались на OPENROUTER
     expect(buildChatRequestBody({ messages: [{ role: 'user', content: 'x' }] })).toMatchObject({ model: SERVICE_DEFAULT });
   });
 });
+
+// Ревью 0.11.58: чат и служебные на одной модели — запасная медленного хода не должна
+// совпасть с основной, иначе makeSlowFallbackFetch выключает уход (primary === fallback).
+// Мутация: resolveChatSlowFallbackModel → resolveChatModel → красный.
+describe('запасная модель медленного хода', () => {
+  it('без env отличается от модели диалога', async () => {
+    delete process.env.AI_CHAT_MODEL;
+    delete process.env.OPENROUTER_MODEL;
+    const { resolveAiChatModel, resolveChatSlowFallbackModel } = await import('../../src/shared/ai/requestConfig.js');
+    expect(resolveChatSlowFallbackModel()).not.toBe(resolveAiChatModel());
+  });
+});

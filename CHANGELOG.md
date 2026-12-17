@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.58 — 2026-12-17
+
+- **[RU]** ИИ переведён на новую версию DeepSeek — и в разговоре, и при разборе записей. Если ответ задерживается, ИИ, как и раньше, переключается на быструю модель.
+- **[EN]** The AI now runs on the new DeepSeek version — both in conversation and when analysing entries. If an answer is slow to start, the AI still switches to a faster model, as before.
+- **[RU]** «Удалить все данные ИИ», нажатое, пока удаляется заметка, больше не оставляет «историю жизни» и убеждения ИИ.
+- **[EN]** “Delete all AI data” pressed while a note is being deleted no longer leaves the life story and AI beliefs behind.
+- **[RU]** «Синхронизировать данные ИИ» больше не отправляет в облако старый разбор заметки поверх нового.
+- **[EN]** “Sync AI data” no longer uploads an older analysis of a note over a newer one in the cloud.
+- **[RU]** «Сколько раз мама говорила мне «ты опять опоздала»?» и «Сколько раз ты смотрела Netflix?» считаются по записям, а «Сколько раз я тебе жаловалась на это?» — вопрос о самом разговоре.
+- **[EN]** “How many times did Mom tell me ‘you’re late again’?” and “How many times did you watch Netflix?” are counted across entries, while “How many times have I complained to you about this?” is a question about the conversation itself.
+
 ## 0.11.57 — 2026-12-16
 
 - **[RU]** Стёртое через «Удалить все данные ИИ», «Удалить разбор» или скрытие заметки больше не возвращается ни одним путём записи данных ИИ — в том числе загрузкой из облака и привязкой разборов к заметкам.

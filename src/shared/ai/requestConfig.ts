@@ -28,8 +28,8 @@
  */
 
 // Владелец 17.12: новая модель DeepSeek — и диалог, и служебные вызовы. `~` — подвижный
-// слаг RouterAI («последняя v4-flash»). Одинаковые модели выключают уход медленного хода
-// на служебную (api/chatSlowFallback.ts: primary === fallback).
+// слаг RouterAI («последняя v4-flash»). Запасная модель медленного хода — своя,
+// CHAT_SLOW_FALLBACK_MODEL ниже.
 export const DEFAULT_CHAT_MODEL = '~deepseek/deepseek-v4-flash-latest';
 /** Модель ходов диалога. Отдельный env с 0.9.37 (MD-1): смена чата не должна
  *  молча менять модель служебных вызовов, и наоборот. */
@@ -46,6 +46,14 @@ export interface ChatMessage {
 
 export function resolveChatModel(): string {
   return process.env.OPENROUTER_MODEL ?? DEFAULT_CHAT_MODEL;
+}
+
+/** Ревью 0.11.58: запасная модель медленного хода (api/chat.ts, 12 с). Пока чат и служебные
+ *  шли на разных моделях, ей была служебная; с одной моделью уход выключался бы
+ *  (primary === fallback). Закреплена быстрая v4-flash (проба 19.11 — 1 с до ответа). */
+export const CHAT_SLOW_FALLBACK_MODEL = 'deepseek/deepseek-v4-flash';
+export function resolveChatSlowFallbackModel(): string {
+  return process.env.OPENROUTER_MODEL ?? CHAT_SLOW_FALLBACK_MODEL;
 }
 
 /**
