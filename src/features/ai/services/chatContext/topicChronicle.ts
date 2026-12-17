@@ -110,7 +110,9 @@ const OPEN_QUOTE_RE = /(?:[«„“"]|(?<![а-яёa-z])['‘]).*$/i;
 // Прямая речь без кавычек: «повторяла: stop» (двоеточие с пробелом; «10:30» не трогает).
 const COLON_SPEECH_RE = /:\s.*$/;
 // Обращение по имени — одно слово, отбитое запятыми: «Claude, …», «…, Клод?», «…, Claude, …».
-const VOCATIVE_RE = /^\s*[а-яёa-z-]+\s*,|,\s*[а-яёa-z-]+\s*(?=[,?!.]|$)/gi;
+// Слово-период («…, кстати, вчера?») — не обращение: иначе срезается вместе с периодом.
+const NOT_PERIOD_WORD = '(?!(?:вчера|позавчера|сегодня|весной|летом|осенью|зимой)(?![а-яё]))';
+const VOCATIVE_RE = new RegExp(`^\\s*${NOT_PERIOD_WORD}[а-яёa-z-]+\\s*,|,\\s*${NOT_PERIOD_WORD}[а-яёa-z-]+\\s*(?=[,?!.]|$)`, 'gi');
 function ownWords(q: string): string {
   return q.replace(PAIRED_QUOTE_RE, ` ${QUOTED} `).replace(OPEN_QUOTE_RE, ` ${QUOTED}`)
     .replace(COLON_SPEECH_RE, ' ').replace(VOCATIVE_RE, ' ');
