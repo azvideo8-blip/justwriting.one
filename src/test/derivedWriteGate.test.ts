@@ -15,7 +15,7 @@ import { join, sep } from 'node:path';
 const ALLOWED: Record<string, { n: number; why: string }> = {
   // Литеральные ИИ-сторы.
   'src/features/ai/services/AIDialogueService.ts': { n: 18, why: 'разговор — правка человека в эту минуту; строки перечитываются в той же транзакции' },
-  'src/core/services/LocalDocumentService.ts': { n: 3, why: 'надгробие разговора и чистка убеждений при удалении заметки; номер заметки в разборе и векторе — перечитка в транзакции' },
+  'src/core/services/LocalDocumentService.ts': { n: 2, why: 'надгробие разговора при удалении заметки; номер заметки в разборе и векторе — перечитка в транзакции' },
   'src/core/services/LocalStoreSyncService.ts': { n: 4, why: 'служебные поля синка: строка перечитывается в транзакции, пропавшую не воскрешают (2 разговора + 2 по имени стора)' },
   'src/features/ai/services/AIRestoreService.ts': { n: 2, why: 'разговоры: снятие стёртых в облаке; слияние — страж внутри транзакции записи' },
   'src/features/ai/services/AIChatMemoryService.ts': { n: 2, why: 'курсор извлечения в разговоре (перечитка в транзакции) и удаление памяти разговора' },
@@ -35,7 +35,9 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
 
 // Любые кавычки: мутация с "aiX" проходила мимо ворот (16.12).
 const Q = `['"\`]`;
-const LITERAL = new RegExp(`\\.(?:put|add)\\(\\s*${Q}ai\\w+${Q}|transaction\\(\\s*(?:\\[[^\\]]*${Q}ai\\w+${Q}[^\\]]*\\]|${Q}ai\\w+${Q})\\s*,\\s*${Q}readwrite${Q}`, 'g');
+// Аудит 17.12: lifeStory чистится «Удалить все данные ИИ» вместе с ai* — тоже ИИ-стор.
+const AI = `(?:ai\\w+|lifeStory)`;
+const LITERAL = new RegExp(`\\.(?:put|add)\\(\\s*${Q}${AI}${Q}|transaction\\(\\s*(?:\\[[^\\]]*${Q}${AI}${Q}[^\\]]*\\]|${Q}${AI}${Q})\\s*,\\s*${Q}readwrite${Q}`, 'g');
 const DYNAMIC = new RegExp(`transaction\\(\\s*[a-zA-Z_][\\w.!]*\\s*(?:as [^,]+)?,\\s*${Q}readwrite${Q}`, 'g');
 
 function walk(dir: string, out: string[] = []): string[] {

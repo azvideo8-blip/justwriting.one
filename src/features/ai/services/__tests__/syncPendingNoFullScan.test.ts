@@ -106,8 +106,9 @@ describe('syncPendingToCloud — чтение пропорционально у�
 
     expect(res.pending).toBe(2);
     expect(res.synced).toBe(2);
-    // Векторный payload оказался в руках только у 2 устаревших записей.
-    expect(deserializedCount).toBe(2);
+    // Векторный payload оказался в руках только у 2 устаревших записей: по чтению на
+    // выгрузку и по перечитке версии перед отправкой (аудит 0.11.57) — 2 × 2, не все 202.
+    expect(deserializedCount).toBe(4);
   });
 
   // 0054. Мутация: убрать сверку отметки в syncPendingToCloud → красный (выгрузка без ответа).

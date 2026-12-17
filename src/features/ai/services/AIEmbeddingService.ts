@@ -9,7 +9,7 @@ import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
-import { putDerived, type DerivedGuard } from '../../../core/ai/derivedWrite';
+import { isLatestVersion, putDerived, type DerivedGuard } from '../../../core/ai/derivedWrite';
 import { readEmbeddingIndex, getCachedEmbedding, invalidateEmbeddingIndexCache } from '../../../core/services/embeddingIndexCache';
 
 
@@ -99,7 +99,8 @@ function roundVectors(vectors: number[][]): number[][] {
 export async function saveEmbeddingToCloud(userId: string, emb: AIDocumentEmbedding, guard?: DerivedWriteGuard): Promise<{ skipped: boolean }> {
   // Заметка снята с облака — вектор остаётся на устройстве. Отказ отдельной
   // меткой: вызывающие не пишут его в журнал и не держат запись в очереди.
-  const doc = await (await getLocalDb(userId)).get('documents', emb.documentId);
+  const db = await getLocalDb(userId);
+  const doc = await db.get('documents', emb.documentId);
   // Дейлик 29.11 (Н-3): вектор (с кусками текста) скрытой от ИИ заметки — тоже нет.
   if (!canUploadDerivatives(doc) || (doc && isExcludedFromAI(doc))) throw new Error(`${LOCAL_ONLY_DOCUMENT}:${emb.documentId}`);
   const canonicalId = await resolveCanonicalId(emb);
@@ -139,6 +140,7 @@ export async function saveEmbeddingToCloud(userId: string, emb: AIDocumentEmbedd
 
   // Аудит 13.12 (Н-1): уборка прошла, пока шифровали, — в облако не пишем.
   if (guard?.current && !guard.current()) return { skipped: true };
+  if (!(await isLatestVersion(db, 'aiEmbeddings', emb))) return { skipped: true };
   await DataProvider.saveEmbedding(userId, canonicalId, encrypted);
   return { skipped: false };
 }

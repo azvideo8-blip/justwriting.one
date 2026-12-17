@@ -11,7 +11,7 @@ import { canonicalDocumentId } from '../utils/canonicalDocumentId';
 import { canUploadDerivatives, LOCAL_ONLY_DOCUMENT } from './derivativeUpload';
 import { isExcludedFromAI } from '../utils/isExcludedFromAI';
 import { derivedWriteGuard, type DerivedWriteGuard } from '../../../core/ai/derivedGeneration';
-import { putDerived } from '../../../core/ai/derivedWrite';
+import { isLatestVersion, putDerived } from '../../../core/ai/derivedWrite';
 
 // summary стоит первым не случайно: это пересказ заметки своими словами —
 // «автор размышляет о разводе и долгах» — то есть её суть в сжатом виде. Он не
@@ -69,6 +69,7 @@ export async function saveSummaryToCloud(userId: string, summary: AIDocumentSumm
     userId,
   );
   if (guard?.current && !guard.current()) return false;
+  if (!(await isLatestVersion(db, 'aiSummaries', summary))) return false;
   await DataProvider.saveSummary(userId, canonicalId, encrypted);
   return true;
 }

@@ -389,6 +389,9 @@ export const LocalDocumentService = {
 
       // 5. Clean lifeStory entries
       try {
+        // Аудит 17.12: строка пишется из снимка — «Удалить все данные ИИ» (чистит и lifeStory)
+        // посреди уборки её не возвращает.
+        const storyGuard = derivedWriteGuard(effectiveOwnerId ?? getCurrentUser()?.uid, []);
         const lifeEntries = await db.getAll('lifeStory');
         for (const entry of lifeEntries) {
           if (entry.sourceDocumentIds?.includes(documentId)) {
@@ -397,7 +400,7 @@ export const LocalDocumentService = {
               await db.delete('lifeStory', entry.eventDate).catch(fail);
               LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate, 'any');
             } else {
-              await db.put('lifeStory', { ...entry, sourceDocumentIds: updatedSources }).catch(fail);
+              await putDerived(db, 'lifeStory', { ...entry, sourceDocumentIds: updatedSources }, storyGuard, null).catch(fail);
             }
           }
         }
@@ -429,8 +432,10 @@ export const LocalDocumentService = {
 
       // 8. Clean aiBeliefs evidence
       try {
+        // Аудит 17.12: убеждения читались до транзакции и писались из снимка — стирание
+        // между ними возвращало строку. Теперь как шаг 6.
+        const beliefGuard = derivedWriteGuard(effectiveOwnerId ?? getCurrentUser()?.uid, []);
         const beliefs = await db.getAll('aiBeliefs');
-        const tx = db.transaction('aiBeliefs', 'readwrite');
         for (const raw of beliefs) {
           const b = raw as { id?: string; evidence?: Array<{ id?: string; noteId?: string }>; clusterSize?: number; updatedAt?: number };
           if (!b.id) continue;
@@ -439,18 +444,13 @@ export const LocalDocumentService = {
           if (hasEvidence) {
             const filteredEv = evidence.filter(e => e.noteId !== documentId && e.id !== documentId);
             if (filteredEv.length === 0) {
-              await tx.store.delete(b.id);
+              await db.delete('aiBeliefs', b.id).catch(fail);
               LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', b.id, 'any');
-            } else {
-              b.evidence = filteredEv;
-              b.clusterSize = filteredEv.length;
-              b.updatedAt = Date.now();
-              await tx.store.put(b);
+            } else if (await putDerived(db, 'aiBeliefs', { ...raw, evidence: filteredEv, clusterSize: filteredEv.length, updatedAt: Date.now() } as typeof raw, beliefGuard, null).catch(() => { fail(); return false; })) {
               LocalStoreSyncService.scheduleStoreSync('aiBeliefs', b.id);
             }
           }
         }
-        await tx.done;
       } catch { fail(); }
     } catch (e) {
       reportError(e, { action: 'cascadeDeleteAIDerivatives', documentId });

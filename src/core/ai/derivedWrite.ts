@@ -72,3 +72,19 @@ export async function putDerived<S extends StoreNames<JustWritingDB>>(
   await tx.done;
   return true;
 }
+
+/** Аудит 17.12: строка, которую собираются выгрузить, — всё ещё та версия, что
+ *  лежит в базе (или строки нет). Иначе проход по снимку кладёт в облако старый разбор поверх
+ *  нового, выгруженного его собственной записью.
+ *  ponytail: проверка перед отправкой, не атомарна с сетью — окно в один запрос;
+ *  новая версия выгружает себя сама после своей записи. */
+export async function isLatestVersion(
+  db: DB,
+  store: 'aiSummaries' | 'aiEmbeddings',
+  row: { documentId: string; processedAt?: unknown; contentHash?: unknown },
+): Promise<boolean> {
+  // Строки нет — не отказ: стёртое и убранное ловит страж (поколение), а здесь —
+  // только «в базе уже другая версия».
+  const local = await db.get(store, row.documentId);
+  return !local || sameVersion(local, row);
+}

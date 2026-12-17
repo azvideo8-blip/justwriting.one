@@ -118,7 +118,9 @@ describe('AISummaryService', () => {
       mockSetDoc.mockResolvedValue(undefined);
       // У заметки есть постоянный номер — в проде он есть всегда, и именно его
       // требует политика доступа при записи сводки в облако.
-      mockGet.mockResolvedValue({ id: 'doc-123', uuid: 'uuid-123' });
+      // Только заметка: строки разбора в фейке нет — перечитка версии перед выгрузкой
+      // (аудит 0.11.57) не должна видеть заметку вместо разбора.
+      mockGet.mockImplementation(async (store: string) => (store === 'documents' ? { id: 'doc-123', uuid: 'uuid-123' } : undefined));
 
       await AISummaryService.save(dummySummary);
 
