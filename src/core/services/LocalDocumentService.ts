@@ -402,6 +402,8 @@ export const LocalDocumentService = {
             return sources.length === 0 ? null : { ...fresh, sourceDocumentIds: sources };
           }, storyGuard).catch(() => { fail(); return false as const; });
           if (r === 'deleted') LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate, 'any');
+          // Ревью 0.11.59: правка тоже уходит в облако, иначе там остаётся удалённая заметка.
+          else if (r === 'put') LocalStoreSyncService.scheduleStoreSync('lifeStory', entry.eventDate);
         }
       } catch { fail(); }
 
@@ -418,6 +420,8 @@ export const LocalDocumentService = {
             return filteredEv.length === 0 || newCount === 0 ? null : { ...fresh, evidence: filteredEv, count: newCount };
           }, ledgerGuard).catch(() => { fail(); return false as const; });
           if (r === 'deleted') LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', record.id, 'any');
+          // Ревью 0.11.59: правка тоже уходит в облако, иначе там остаётся удалённая заметка.
+          else if (r === 'put') LocalStoreSyncService.scheduleStoreSync('aiThemeLedger', record.id);
         }
       } catch { fail(); }
 

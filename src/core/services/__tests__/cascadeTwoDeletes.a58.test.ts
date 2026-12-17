@@ -34,3 +34,12 @@ it.each(['lifeStory', 'aiThemeLedger', 'aiBeliefs'])('две уборки вна
   const ids = (r?: { evidence?: unknown[] }) => ((r?.evidence ?? []) as { noteId: string }[]).map(e => e.noteId);
   expect([...(ls?.sourceDocumentIds ?? []), ...ids(b), ...ids(t)]).toEqual([]);
 });
+
+it('ревью 0.11.59: правка строки уходит в облако (история жизни, темы, убеждения)', async () => {
+  const { LocalStoreSyncService } = await import('@/core/services/LocalStoreSyncService');
+  const spy = vi.spyOn(LocalStoreSyncService, 'scheduleStoreSync').mockImplementation(() => {});
+  await LocalDocumentService.cascadeDeleteAIDerivatives('n1', 'u1', UID, true);
+  const synced = spy.mock.calls.map(c => `${String(c[0])}:${String(c[1])}`);
+  expect(synced).toEqual(expect.arrayContaining(['lifeStory:2026-01-02', 'aiThemeLedger:t1', 'aiBeliefs:b1']));
+  spy.mockRestore();
+});
