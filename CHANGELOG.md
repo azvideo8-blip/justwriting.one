@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.59 — 2026-12-17
+
+- **[RU]** Удалённая заметка больше не остаётся в «истории жизни», темах и убеждениях ИИ, если удалялось несколько заметок сразу (например, при очистке корзины), и не возвращается из облака на другом устройстве.
+- **[EN]** A deleted note no longer lingers in the life story, themes and AI beliefs when several notes are deleted at once (for example when the trash is emptied), and no longer comes back from the cloud on another device.
+- **[RU]** Разбор заметки, удалённой во время «Синхронизировать данные ИИ», больше не уходит в облако.
+- **[EN]** An analysis of a note deleted while “Sync AI data” is running is no longer uploaded to the cloud.
+- **[RU]** ИИ точнее отличает упрёк о самом разговоре от вопроса по записям: «Сколько раз я тебе писала в это воскресенье?» снова считается по записям, а «Сколько раз я тебе говорила, Claude?» и чужие слова в кавычках — нет.
+- **[EN]** The AI tells a complaint about the conversation itself from a question about your entries more precisely: “How many times did I write to you this Sunday?” is counted across entries again, while “How many times have I told you, Claude?” and someone else’s words in quotes are not.
+
 ## 0.11.58 — 2026-12-17
 
 - **[RU]** ИИ переведён на новую версию DeepSeek — и в разговоре, и при разборе записей. Если ответ задерживается, ИИ, как и раньше, переключается на быструю модель.

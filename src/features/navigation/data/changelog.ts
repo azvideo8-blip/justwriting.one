@@ -24,6 +24,25 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.59',
+    date: '2026-12-17',
+    announce: false,
+    items: [
+      fix(
+        'Удалённая заметка больше не остаётся в «истории жизни», темах и убеждениях ИИ, если удалялось несколько заметок сразу (например, при очистке корзины), и не возвращается из облака на другом устройстве.',
+        'A deleted note no longer lingers in the life story, themes and AI beliefs when several notes are deleted at once (for example when the trash is emptied), and no longer comes back from the cloud on another device.',
+      ),
+      fix(
+        'Разбор заметки, удалённой во время «Синхронизировать данные ИИ», больше не уходит в облако.',
+        'An analysis of a note deleted while “Sync AI data” is running is no longer uploaded to the cloud.',
+      ),
+      fix(
+        'ИИ точнее отличает упрёк о самом разговоре от вопроса по записям: «Сколько раз я тебе писала в это воскресенье?» снова считается по записям, а «Сколько раз я тебе говорила, Claude?» и чужие слова в кавычках — нет.',
+        'The AI tells a complaint about the conversation itself from a question about your entries more precisely: “How many times did I write to you this Sunday?” is counted across entries again, while “How many times have I told you, Claude?” and someone else’s words in quotes are not.',
+      ),
+    ],
+  },
+  {
     version: '0.11.58',
     date: '2026-12-17',
     items: [
