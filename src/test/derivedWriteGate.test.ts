@@ -14,14 +14,14 @@ import { join, sep } from 'node:path';
  */
 const ALLOWED: Record<string, { n: number; why: string }> = {
   // Литеральные ИИ-сторы.
-  'src/features/ai/services/AIDialogueService.ts': { n: 18, why: 'разговор — правка человека в эту минуту; строки перечитываются в той же транзакции' },
-  'src/core/services/LocalDocumentService.ts': { n: 2, why: 'надгробие разговора при удалении заметки; номер заметки в разборе и векторе — перечитка в транзакции' },
+  'src/features/ai/services/AIDialogueService.ts': { n: 20, why: 'разговор — правка человека в эту минуту; строки перечитываются в той же транзакции' },
+  'src/core/services/LocalDocumentService.ts': { n: 4, why: 'надгробие разговора при удалении заметки; номер заметки в разборе и векторе — перечитка в транзакции (транзакция + 2 записи)' },
   'src/core/services/LocalStoreSyncService.ts': { n: 4, why: 'служебные поля синка: строка перечитывается в транзакции, пропавшую не воскрешают (2 разговора + 2 по имени стора)' },
   'src/features/ai/services/AIRestoreService.ts': { n: 2, why: 'разговоры: снятие стёртых в облаке; слияние — страж внутри транзакции записи' },
   'src/features/ai/services/AIChatMemoryService.ts': { n: 2, why: 'курсор извлечения в разговоре (перечитка в транзакции) и удаление памяти разговора' },
-  'src/features/ai/services/AIEmbeddingService.ts': { n: 2, why: 'save: страж и видимость в транзакции записи; resolveCanonicalId — перечитка в транзакции' },
+  'src/features/ai/services/AIEmbeddingService.ts': { n: 3, why: 'save: страж и видимость в транзакции записи; resolveCanonicalId — перечитка в транзакции' },
   'src/features/ai/services/AICommitmentService.ts': { n: 1, why: 'статус плана — перечитка строки в транзакции, пишется только открытая' },
-  'src/features/ai/services/AISummaryService.ts': { n: 1, why: 'save: страж (оба номера заметки) и видимость в транзакции записи' },
+  'src/features/ai/services/AISummaryService.ts': { n: 3, why: 'save: страж (оба номера заметки) и видимость в транзакции записи (транзакция + разбор + хроника)' },
   'src/features/ai/services/AITimelineService.ts': { n: 1, why: 'хроника пересобирается из разборов, прочитанных в той же транзакции' },
   'src/features/ai/services/AIPersonaService.ts': { n: 2, why: 'персона — правка человека, не производное заметок' },
   'src/features/ai/services/AIProfileService.ts': { n: 1, why: 'портрет — своя эпоха (core/ai/portraitEpoch)' },
@@ -37,7 +37,9 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
 const Q = `['"\`]`;
 // Аудит 17.12: lifeStory чистится «Удалить все данные ИИ» вместе с ai* — тоже ИИ-стор.
 const AI = `(?:ai\\w+|lifeStory)`;
-const LITERAL = new RegExp(`\\.(?:put|add)\\(\\s*${Q}${AI}${Q}|transaction\\(\\s*(?:\\[[^\\]]*${Q}${AI}${Q}[^\\]]*\\]|${Q}${AI}${Q})\\s*,\\s*${Q}readwrite${Q}`, 'g');
+// Аудит 0.11.58 (Н-G): запись `tx.objectStore('ai…').put` внутри уже учтённой транзакции
+// не считалась — новая такая запись проходила мимо ворот. Теперь каждая — по месту.
+const LITERAL = new RegExp(`\\.(?:put|add)\\(\\s*${Q}${AI}${Q}|objectStore\\(\\s*${Q}${AI}${Q}\\s*\\)\\.(?:put|add)\\(|transaction\\(\\s*(?:\\[[^\\]]*${Q}${AI}${Q}[^\\]]*\\]|${Q}${AI}${Q})\\s*,\\s*${Q}readwrite${Q}`, 'g');
 const DYNAMIC = new RegExp(`transaction\\(\\s*[a-zA-Z_][\\w.!]*\\s*(?:as [^,]+)?,\\s*${Q}readwrite${Q}`, 'g');
 
 function walk(dir: string, out: string[] = []): string[] {

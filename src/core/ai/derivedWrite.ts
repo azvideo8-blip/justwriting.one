@@ -74,7 +74,7 @@ export async function putDerived<S extends StoreNames<JustWritingDB>>(
 }
 
 /** Аудит 17.12: строка, которую собираются выгрузить, — всё ещё та версия, что
- *  лежит в базе (или строки нет). Иначе проход по снимку кладёт в облако старый разбор поверх
+ *  лежит в базе. Иначе проход по снимку кладёт в облако старый разбор поверх
  *  нового, выгруженного его собственной записью.
  *  ponytail: проверка перед отправкой, не атомарна с сетью — окно в один запрос;
  *  новая версия выгружает себя сама после своей записи. */
@@ -83,8 +83,44 @@ export async function isLatestVersion(
   store: 'aiSummaries' | 'aiEmbeddings',
   row: { documentId: string; processedAt?: unknown; contentHash?: unknown },
 ): Promise<boolean> {
-  // Строки нет — не отказ: стёртое и убранное ловит страж (поколение), а здесь —
-  // только «в базе уже другая версия».
+  // Аудит 0.11.58 (Н-F): строки нет — отказ. Выгружают только то, что лежит в базе
+  // (запись только что сделана или взята из неё); пропавшая строка — удалённая заметка.
+  // Страж поколения этого не ловит: уборка поднимает поколение до удаления строк.
   const local = await db.get(store, row.documentId);
-  return !local || sameVersion(local, row);
+  return !!local && sameVersion(local, row);
+}
+
+/** Аудит 0.11.58 (Н-A): правка строки по ключу — перечитка, правка и запись в одной
+ *  транзакции со стражем. Снимок (`getAll`) годится только найти ключи: две уборки
+ *  внахлёст, писавшие строку из своего снимка, возвращали заметку, убранную соседней.
+ *  `edit` получает свежую строку: `undefined` — не трогать, `null` — удалить.
+ *  Ответ: `'put' | 'deleted'`, `null` — строки нет или правка не нужна, `false` — страж. */
+export async function updateDerived<S extends StoreNames<JustWritingDB>>(
+  db: DB,
+  store: S,
+  key: IDBValidKey,
+  edit: (row: StoreValue<JustWritingDB, S>) => StoreValue<JustWritingDB, S> | null | undefined,
+  guard: DerivedGuard,
+): Promise<'put' | 'deleted' | null | false> {
+  const tx = db.transaction([store, 'documents'], 'readwrite');
+  if (!guard.current([])) {
+    await tx.done;
+    return false;
+  }
+  const os = tx.objectStore(store);
+  const prev = await os.get(key as never);
+  const next = prev === undefined ? undefined : edit(prev);
+  let result: 'put' | 'deleted' | null = null;
+  if (next === null) {
+    await os.delete(key as never);
+    result = 'deleted';
+  } else if (next !== undefined) {
+    const value = CLOUD_STAMP_STORES.includes(store)
+      ? carryCloudSyncFields(next as Record<string, unknown>, prev as Record<string, unknown>)
+      : next;
+    await os.put(value as StoreValue<JustWritingDB, S>);
+    result = 'put';
+  }
+  await tx.done;
+  return result;
 }

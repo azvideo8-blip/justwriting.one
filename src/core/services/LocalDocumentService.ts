@@ -6,7 +6,7 @@ import { tombstoneDialogue } from '../storage/dialogueMerge';
 import { DataProvider } from '../data';
 import { purgeNoteDerivatives } from './noteDerivativePurge';
 import { derivedWriteGuard } from '../ai/derivedGeneration';
-import { putDerived } from '../ai/derivedWrite';
+import { updateDerived } from '../ai/derivedWrite';
 import { getCurrentUser } from '../auth';
 
 /**
@@ -388,68 +388,60 @@ export const LocalDocumentService = {
       } catch { fail(); }
 
       // 5. Clean lifeStory entries
+      // Аудит 0.11.58 (Н-A): снимок только находит строки; правка — по свежей строке в
+      // транзакции со стражем (updateDerived). Иначе две уборки внахлёст (авточистка
+      // корзины удаляет заметки параллельно) возвращали заметку, убранную соседней,
+      // а «Удалить все данные ИИ» посреди уборки — стёртую строку.
       try {
-        // Аудит 17.12: строка пишется из снимка — «Удалить все данные ИИ» (чистит и lifeStory)
-        // посреди уборки её не возвращает.
         const storyGuard = derivedWriteGuard(effectiveOwnerId ?? getCurrentUser()?.uid, []);
-        const lifeEntries = await db.getAll('lifeStory');
-        for (const entry of lifeEntries) {
-          if (entry.sourceDocumentIds?.includes(documentId)) {
-            const updatedSources = entry.sourceDocumentIds.filter(sid => sid !== documentId);
-            if (updatedSources.length === 0) {
-              await db.delete('lifeStory', entry.eventDate).catch(fail);
-              LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate, 'any');
-            } else {
-              await putDerived(db, 'lifeStory', { ...entry, sourceDocumentIds: updatedSources }, storyGuard, null).catch(fail);
-            }
-          }
+        for (const entry of await db.getAll('lifeStory')) {
+          if (!entry.sourceDocumentIds?.includes(documentId)) continue;
+          const r = await updateDerived(db, 'lifeStory', entry.eventDate, fresh => {
+            if (!fresh.sourceDocumentIds?.includes(documentId)) return undefined;
+            const sources = fresh.sourceDocumentIds.filter(sid => sid !== documentId);
+            return sources.length === 0 ? null : { ...fresh, sourceDocumentIds: sources };
+          }, storyGuard).catch(() => { fail(); return false as const; });
+          if (r === 'deleted') LocalStoreSyncService.scheduleStoreDelete('lifeStory', entry.eventDate, 'any');
         }
       } catch { fail(); }
 
 
       // 6. Clean aiThemeLedger evidence & records
       try {
-        // Аудит 16.12: строка пишется из снимка — «Удалить все данные ИИ» посреди уборки её не возвращает.
         const ledgerGuard = derivedWriteGuard(effectiveOwnerId ?? getCurrentUser()?.uid, []);
-        const themeRecords = await db.getAll('aiThemeLedger');
-        for (const record of themeRecords) {
-          const hasEvidence = record.evidence.some(e => e.noteId === documentId);
-          if (hasEvidence) {
-            const filteredEv = record.evidence.filter(e => e.noteId !== documentId);
-            const newCount = Math.max(0, record.count - 1);
-            if (filteredEv.length === 0 || newCount === 0) {
-              await db.delete('aiThemeLedger', record.id).catch(fail);
-              LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', record.id, 'any');
-            } else {
-              await putDerived(db, 'aiThemeLedger', { ...record, evidence: filteredEv, count: newCount }, ledgerGuard, null).catch(fail);
-            }
-          }
+        for (const record of await db.getAll('aiThemeLedger')) {
+          if (!record.evidence.some(e => e.noteId === documentId)) continue;
+          const r = await updateDerived(db, 'aiThemeLedger', record.id, fresh => {
+            if (!fresh.evidence.some(e => e.noteId === documentId)) return undefined;
+            const filteredEv = fresh.evidence.filter(e => e.noteId !== documentId);
+            const newCount = Math.max(0, fresh.count - 1);
+            return filteredEv.length === 0 || newCount === 0 ? null : { ...fresh, evidence: filteredEv, count: newCount };
+          }, ledgerGuard).catch(() => { fail(); return false as const; });
+          if (r === 'deleted') LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', record.id, 'any');
         }
       } catch { fail(); }
 
       // 7. Грани профиля, портрет и дайджест месяца — общий purgeNoteDerivatives
       //    в начале метода (AP-3): он же чистит их на скрытии и в корзине.
 
-      // 8. Clean aiBeliefs evidence
+      // 8. Clean aiBeliefs evidence — как шаг 5: правка по свежей строке.
       try {
-        // Аудит 17.12: убеждения читались до транзакции и писались из снимка — стирание
-        // между ними возвращало строку. Теперь как шаг 6.
         const beliefGuard = derivedWriteGuard(effectiveOwnerId ?? getCurrentUser()?.uid, []);
-        const beliefs = await db.getAll('aiBeliefs');
-        for (const raw of beliefs) {
-          const b = raw as { id?: string; evidence?: Array<{ id?: string; noteId?: string }>; clusterSize?: number; updatedAt?: number };
-          if (!b.id) continue;
-          const evidence = Array.isArray(b.evidence) ? b.evidence : [];
-          const hasEvidence = evidence.some(e => e.noteId === documentId || e.id === documentId);
-          if (hasEvidence) {
-            const filteredEv = evidence.filter(e => e.noteId !== documentId && e.id !== documentId);
-            if (filteredEv.length === 0) {
-              await db.delete('aiBeliefs', b.id).catch(fail);
-              LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', b.id, 'any');
-            } else if (await putDerived(db, 'aiBeliefs', { ...raw, evidence: filteredEv, clusterSize: filteredEv.length, updatedAt: Date.now() } as typeof raw, beliefGuard, null).catch(() => { fail(); return false; })) {
-              LocalStoreSyncService.scheduleStoreSync('aiBeliefs', b.id);
-            }
-          }
+        type Belief = { id?: string; evidence?: Array<{ id?: string; noteId?: string }>; clusterSize?: number; updatedAt?: number };
+        const cites = (raw: unknown) => {
+          const ev = (raw as Belief).evidence;
+          return Array.isArray(ev) && ev.some(e => e.noteId === documentId || e.id === documentId);
+        };
+        for (const raw of await db.getAll('aiBeliefs')) {
+          const id = (raw as Belief).id;
+          if (!id || !cites(raw)) continue;
+          const r = await updateDerived(db, 'aiBeliefs', id, fresh => {
+            if (!cites(fresh)) return undefined;
+            const filteredEv = ((fresh as Belief).evidence ?? []).filter(e => e.noteId !== documentId && e.id !== documentId);
+            return filteredEv.length === 0 ? null : { ...fresh, evidence: filteredEv, clusterSize: filteredEv.length, updatedAt: Date.now() } as typeof fresh;
+          }, beliefGuard).catch(() => { fail(); return false as const; });
+          if (r === 'deleted') LocalStoreSyncService.scheduleStoreDelete('aiBeliefs', id, 'any');
+          else if (r === 'put') LocalStoreSyncService.scheduleStoreSync('aiBeliefs', id);
         }
       } catch { fail(); }
     } catch (e) {
