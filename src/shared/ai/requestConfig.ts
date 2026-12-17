@@ -27,10 +27,13 @@
  *   пунктуация, ранжирование, профиль) на этой модели не измерялись.
  */
 
-export const DEFAULT_CHAT_MODEL = 'deepseek/deepseek-v4-flash';
+// Владелец 17.12: новая модель DeepSeek — и диалог, и служебные вызовы. `~` — подвижный
+// слаг RouterAI («последняя v4-flash»). Одинаковые модели выключают уход медленного хода
+// на служебную (api/chatSlowFallback.ts: primary === fallback).
+export const DEFAULT_CHAT_MODEL = '~deepseek/deepseek-v4-flash-latest';
 /** Модель ходов диалога. Отдельный env с 0.9.37 (MD-1): смена чата не должна
  *  молча менять модель служебных вызовов, и наоборот. */
-export const DEFAULT_AI_CHAT_MODEL = 'deepseek/deepseek-v4.1-flash';
+export const DEFAULT_AI_CHAT_MODEL = '~deepseek/deepseek-v4-flash-latest';
 export const DEFAULT_CHAT_BASE_URL = 'https://routerai.ru/api/v1';
 export const DEFAULT_MAX_TOKENS = 4096;
 

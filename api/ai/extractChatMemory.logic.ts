@@ -7,6 +7,7 @@ import { safeErrorShape } from '../../src/shared/ai/errorShape.js';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 
 import { chargeCall, MEMORY_EXTRACT_MAX_MESSAGES, MEMORY_EXTRACT_MAX_MESSAGE_CHARS, INTERNAL_CALL_MAX_INPUT_CHARS, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
+import { DEFAULT_CHAT_MODEL } from '../../src/shared/ai/requestConfig.js';
 
 const inputSchema = z.object({
   messages: z.array(z.object({
@@ -18,7 +19,7 @@ const inputSchema = z.object({
   ),
 });
 
-const FACET_MODEL = process.env.AI_FACET_MODEL ?? 'deepseek/deepseek-v4-flash';
+const FACET_MODEL = process.env.AI_FACET_MODEL ?? DEFAULT_CHAT_MODEL;
 
 const SYSTEM_PROMPT = `Извлеки долговременные единицы памяти из диалога. Верни JSON-массив объектов { kind: 'fact'|'insight'|'commitment'|'preference', text: краткое описание }.
 

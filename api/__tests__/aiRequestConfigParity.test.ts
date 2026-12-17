@@ -114,7 +114,7 @@ describe('SA-8: прод и харнесы шлют одно тело', () => {
     // Только билдер: прод читает env один раз на старте модуля (getActiveModel),
     // а эталонный модуль обязан давать тот же фолбэк для живого чтения env.
     delete process.env[MODEL_ENV];
-    expect(buildChatRequestBody({ messages: [] })).toMatchObject({ model: 'deepseek/deepseek-v4-flash' });
+    expect(buildChatRequestBody({ messages: [] })).toMatchObject({ model: '~deepseek/deepseek-v4-flash-latest' });
 
     process.env[MODEL_ENV] = 'yandex/gpt-pro';
     expect(buildChatRequestBody({ messages: [] })).toMatchObject({ model: 'yandex/gpt-pro' });

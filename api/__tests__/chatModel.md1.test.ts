@@ -15,8 +15,8 @@ import { EventEmitter } from 'events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AiContext } from '../../src/shared/ai/context.js';
 
-const CHAT_DEFAULT = 'deepseek/deepseek-v4.1-flash';
-const SERVICE_DEFAULT = 'deepseek/deepseek-v4-flash';
+const CHAT_DEFAULT = '~deepseek/deepseek-v4-flash-latest';
+const SERVICE_DEFAULT = '~deepseek/deepseek-v4-flash-latest';
 
 vi.mock('../postgresAiContext', () => ({
   postgresAiContext: {
@@ -130,7 +130,7 @@ function firstModel(): string {
 }
 
 describe('MD-1: чат идёт на своей модели', () => {
-  it('обычный ход: по умолчанию deepseek-v4.1-flash', async () => {
+  it('обычный ход: по умолчанию ~deepseek-v4-flash-latest', async () => {
     stubSseFetch();
     await runChat(plainBody);
     expect(firstModel()).toBe(CHAT_DEFAULT);
@@ -198,7 +198,7 @@ describe('MD-1: служебные вызовы остались на OPENROUTER
     expect(firstModel()).toBe(SERVICE_DEFAULT);
   });
 
-  it('generate() без явной модели: прежний дефолт v4-flash', async () => {
+  it('generate() без явной модели: дефолт служебных', async () => {
     stubJsonFetch();
     const { generate } = await import('../ai/provider');
     const res = await generate({ messages: [{ role: 'user', content: 'расставь знаки' }] });

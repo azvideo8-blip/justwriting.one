@@ -5,6 +5,7 @@ import { generate } from './provider';
 import { AiError, type AiContext } from '../../src/shared/ai/context.js';
 import { chargeCall, estimateInputTokens } from '../../src/shared/ai/aiPolicy.js';
 import { safeErrorShape } from '../../src/shared/ai/errorShape.js';
+import { DEFAULT_CHAT_MODEL } from '../../src/shared/ai/requestConfig.js';
 
 // ── Helpers (kept in sync with summarizeDocument.ts) ─────────────────────────
 
@@ -78,7 +79,7 @@ const SUMMARY_SYSTEM_PROMPT = `Проанализируй личную заме�
 ВАЖНО: опирайся ТОЛЬКО на написанное. Не додумывай деталей.
 Верни ТОЛЬКО валидный JSON без пояснений и markdown-обёртки.`;
 
-const SUMMARY_MODEL = process.env.AI_SUMMARY_MODEL ?? 'deepseek/deepseek-v4-flash';
+const SUMMARY_MODEL = process.env.AI_SUMMARY_MODEL ?? DEFAULT_CHAT_MODEL;
 
 function repairTruncatedJson(raw: string): string {
   const stack: string[] = [];
