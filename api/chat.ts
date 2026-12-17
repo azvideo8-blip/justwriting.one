@@ -140,11 +140,16 @@ const ruOnlyFetch: typeof fetch = async (input, init) => {
 // закреплённая v4-flash: с 0.11.58 чат и служебные на одной модели).
 // Строка журнала — только модели и время, без содержимого.
 const CHAT_FIRST_TOKEN_MS = 12_000;
-const chatFetch = makeSlowFallbackFetch(ruOnlyFetch, {
+/** Аудит 0.11.58 (Н-E): обёртка на каждый ход — учёт узнаёт об уходе к запасной от неё,
+ *  а не по префиксу имени модели (подвижный слаг может начинаться так же). */
+const chatFetchFor = (onFallback: () => void) => makeSlowFallbackFetch(ruOnlyFetch, {
   primaryModel: ACTIVE_CHAT_MODEL,
   fallbackModel: CHAT_FALLBACK_MODEL,
   firstTokenMs: CHAT_FIRST_TOKEN_MS,
-  onFallback: ({ from, to, waitedMs }) => console.warn(`[chat-fallback] from=${from} to=${to} waited_ms=${waitedMs}`),
+  onFallback: ({ from, to, waitedMs }) => {
+    onFallback();
+    console.warn(`[chat-fallback] from=${from} to=${to} waited_ms=${waitedMs}`);
+  },
 });
 
 async function getActiveModel(isInternalCall = false): Promise<string> {
@@ -173,11 +178,11 @@ async function attachQuotaHeaders(res: ServerResponse, uid: string): Promise<voi
   } catch { /* head успел уйти раньше — тело ответа важнее счётчика */ }
 }
 
-async function getChatModel(isInternalCall = false) {
+async function getChatModel(isInternalCall = false, onFallback: () => void = () => {}) {
   return createOpenAI({
     baseURL: AI_BASE_URL,
     ...(process.env.OPENROUTER_API_KEY ? { apiKey: process.env.OPENROUTER_API_KEY } : {}),
-    fetch: isInternalCall ? ruOnlyFetch : chatFetch,
+    fetch: isInternalCall ? ruOnlyFetch : chatFetchFor(onFallback),
   }).chat(isInternalCall ? SERVICE_MODEL : ACTIVE_CHAT_MODEL);
 }
 
@@ -707,7 +712,8 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
     return;
   }
 
-  const [activeModel, chatModel] = await Promise.all([getActiveModel(isInternalCall), getChatModel(isInternalCall)]);
+  let fellBack = false;
+  const [activeModel, chatModel] = await Promise.all([getActiveModel(isInternalCall), getChatModel(isInternalCall, () => { fellBack = true; })]);
   // DR-8: отсчёт длительности хода — отсюда, где начинается обращение к поставщику.
   const startedAt = Date.now();
 
@@ -775,15 +781,14 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
       const delta = (ev as { chunk?: { text?: string } }).chunk?.text ?? '';
       settlement.markUpstreamProduced(delta.length);
     },
-    onFinish: async ({ totalUsage, response }) => {
+    onFinish: async ({ totalUsage }) => {
       tokensOut = totalUsage?.outputTokens ?? tokensOut;
       await settlement.settle('done', {
         tokensIn: totalUsage?.inputTokens ?? 0,
         tokensOut,
         // Аудит 03.12 обл. 5 Н-2: ход мог ответить запасной моделью (chatSlowFallback) —
-        // в учёт идёт та, что ответила. Наш slug, а не имя от поставщика: учёт по моделям
-        // группируется по slug. ponytail: узнаём по префиксу (поставщик дописывает версию).
-        model: activeModel !== CHAT_FALLBACK_MODEL && (response?.modelId ?? '').startsWith(CHAT_FALLBACK_MODEL) ? CHAT_FALLBACK_MODEL : activeModel,
+        // в учёт идёт та, что ответила, нашим slug (учёт группируется по slug).
+        model: fellBack ? CHAT_FALLBACK_MODEL : activeModel,
       });
     },
     onError: async ({ error }) => {

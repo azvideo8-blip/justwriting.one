@@ -32,7 +32,11 @@ beforeEach(async () => {
 
 describe('Н-3: производные скрытой заметки в облако не уходят', () => {
   it.each([[true, false], [false, true]])('скрыта=%s → выгружено=%s', async (hidden, uploaded) => {
-    await (await getLocalDb(U)).put('documents', doc(hidden) as never);
+    const db = await getLocalDb(U);
+    await db.put('documents', doc(hidden) as never);
+    // Выгружается только строка, что лежит в базе (аудит 0.11.58, Н-F).
+    await db.put('aiSummaries', summary as never);
+    await db.put('aiEmbeddings', emb as never);
     const s = saveSummaryToCloud(U, summary as never);
     const e = saveEmbeddingToCloud(U, emb as never);
     if (uploaded) {

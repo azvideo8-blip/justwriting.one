@@ -51,6 +51,8 @@ describe('a54: вторые слои стража', () => {
   });
 
   it('контроль: без уборки сводка уходит в облако', async () => {
+    // Выгружается только строка, что лежит в базе (аудит 0.11.58, Н-F).
+    await (await getLocalDb(UID)).put('aiSummaries', { documentId: 'n1', documentUuid: DOC_UUID, summary: 's', processedAt: 1 } as never);
     await saveSummaryToCloud(UID, { documentId: 'n1', documentUuid: DOC_UUID, summary: 's', processedAt: 1 } as never, derivedWriteGuard(UID, ['n1']));
     expect(h.saveSummary).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { isOversizedError, saveEmbeddingToCloud, decodeCloudEmbedding } from '../AIEmbeddingService';
-import type { AIDocumentEmbedding } from '../../../../core/storage/localDb';
+import { getLocalDb, type AIDocumentEmbedding } from '../../../../core/storage/localDb';
+
+// Выгружается только строка, что лежит в базе (аудит 0.11.58, Н-F).
+const stored = async (emb: AIDocumentEmbedding) => { await (await getLocalDb('user_123')).put('aiEmbeddings', emb); return emb; };
 
 vi.mock('../../../../core/data', () => ({
   DataProvider: {
@@ -38,7 +41,7 @@ describe('AIEmbeddingService — Size Guard & Error Handler (EMB-1)', () => {
       processedAt: 123456789,
     };
 
-    const res = await saveEmbeddingToCloud('user_123', emb);
+    const res = await saveEmbeddingToCloud('user_123', await stored(emb));
     expect(res.skipped).toBe(false);
   });
 
@@ -55,7 +58,7 @@ describe('AIEmbeddingService — Size Guard & Error Handler (EMB-1)', () => {
       processedAt: 123456789,
     };
 
-    const res = await saveEmbeddingToCloud('user_123', emb);
+    const res = await saveEmbeddingToCloud('user_123', await stored(emb));
     // After omitting chunkTextsJson, the remaining vectors payload fits under 1MB
     expect(res.skipped).toBe(false);
   });

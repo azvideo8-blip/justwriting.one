@@ -119,6 +119,8 @@ describe('saveEmbeddingToCloud сам достаёт канонический н
       currentVersion: 1, totalWords: 5, totalDuration: 0, sessionsCount: 1,
       firstSessionAt: 1, lastSessionAt: 1, tags: [],
     } as never);
+    // Выгружается только строка, что лежит в базе (аудит 0.11.58, Н-F).
+    await db.put('aiEmbeddings', rawEmbedding as never);
 
     await saveEmbeddingToCloud('u1', rawEmbedding as never);
 

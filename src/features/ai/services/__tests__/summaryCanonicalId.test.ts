@@ -19,7 +19,7 @@ vi.mock('../../../../core/storage/localDb', async (orig) => ({
   ...(await orig<typeof import('../../../../core/storage/localDb')>()),
   getLocalDb: vi.fn(async () => ({
     get: vi.fn(async (store: string, id: string) =>
-      (store === 'documents' ? documents.find(d => d.id === id) : undefined)),
+      (store === 'documents' ? documents.find(d => d.id === id) : { documentId: id, processedAt: 1, contentHash: 'h' })),
     put: dbPut,
     getAll: vi.fn(async () => []),
     // Аудит 16.12: запись производного — putDerived (своя транзакция).

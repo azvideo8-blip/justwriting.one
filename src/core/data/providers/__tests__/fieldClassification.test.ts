@@ -21,6 +21,7 @@ import { saveEmbeddingToCloud } from '../../../../features/ai/services/AIEmbeddi
 import { encryptLabel } from '../../../../core/crypto/labelEncryption';
 import { AIProfileService } from '../../../../features/ai/services/AIProfileService';
 import * as authModule from '../../../../core/auth';
+import { getLocalDb } from '../../../../core/storage/localDb';
 
 describe('GUARD-1: Field inventory and write-site encryption classification for all 6 tables', () => {
   const userId = 'user_guard1_test';
@@ -401,6 +402,8 @@ describe('GUARD-1: Field inventory and write-site encryption classification for 
         processedAt: Date.now(),
       };
 
+      // Выгружается только строка, что лежит в базе (аудит 0.11.58, Н-F).
+      await (await getLocalDb(userId)).put('aiSummaries', summaryPayload as never);
       await saveSummaryToCloud(userId, summaryPayload as never);
 
       expect(savedPayload).not.toBeNull();
@@ -486,6 +489,7 @@ describe('GUARD-1: Field inventory and write-site encryption classification for 
         schemaV: 1,
       };
 
+      await (await getLocalDb(userId)).put('aiEmbeddings', embeddingPayload as never);
       await saveEmbeddingToCloud(userId, embeddingPayload as never);
 
       expect(savedPayload).not.toBeNull();
