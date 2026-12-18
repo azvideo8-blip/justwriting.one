@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.60 — 2026-12-18
+
+- **[RU]** Удалённая или скрытая от ИИ заметка больше не возвращается в темы ИИ, если убиралось несколько заметок сразу (например, при очистке корзины).
+- **[EN]** A deleted note, or one hidden from the AI, no longer comes back into the AI themes when several notes are cleaned up at once (for example when the trash is emptied).
+- **[RU]** ИИ точнее считает по записям вопросы вида «Сколько раз я тебе писала ночью?», «…в ту поездку?» и вопросы с цитатой внутри цитаты.
+- **[EN]** The AI more reliably counts across your entries for questions like “How many times did I write to you at night?”, “…on that trip?” and questions with a quote inside a quote.
+
 ## 0.11.59 — 2026-12-17
 
 - **[RU]** Удалённая заметка больше не остаётся в «истории жизни», темах и убеждениях ИИ, если удалялось несколько заметок сразу (например, при очистке корзины), и не возвращается из облака на другом устройстве.
