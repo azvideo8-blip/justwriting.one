@@ -14,7 +14,7 @@ import { persistPendingAnalysisDelete, forgetPendingAnalysisDelete } from './pen
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
 import { purgeNoteDerivatives, type PurgeDerivativesResult } from '../../../core/services/noteDerivativePurge';
 import { derivedWriteGuard } from '../../../core/ai/derivedGeneration';
-import { putDerived } from '../../../core/ai/derivedWrite';
+import { updateDerived } from '../../../core/ai/derivedWrite';
 
 /**
  * Разбор одной заметки — по явному нажатию, и только по нему.
@@ -125,18 +125,23 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
         LocalStoreSyncService.scheduleStoreDelete('aiCommitments', c.id, 'any');
       }
     }
-    // Аудит 16.12: строка пишется из снимка — «Удалить все данные ИИ» посреди уборки её не возвращает.
+    // Аудит 0.11.59 (Н-1 Qoder): снимок только находит строки, правка — по свежей строке
+    // (updateDerived), как в `cascadeDeleteAIDerivatives`. Две уборки внахлёст (корзина
+    // удаляет заметки параллельно) из снимка возвращали улику соседней заметки.
     const ledgerGuard = derivedWriteGuard(getCurrentUser()?.uid, []);
     for (const t of await db.getAll('aiThemeLedger')) {
-      const evidence = t.evidence.filter(e => !idSet.has(e.noteId));
-      if (evidence.length === t.evidence.length) continue;
-      if (evidence.length === 0) {
-        await db.delete('aiThemeLedger', t.id);
-        LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', t.id, 'any');
-      } else {
-        if (!(await putDerived(db, 'aiThemeLedger', { ...t, evidence }, ledgerGuard, null))) break;
-        LocalStoreSyncService.scheduleStoreSync('aiThemeLedger', t.id);
-      }
+      if (!t.evidence.some(e => idSet.has(e.noteId))) continue;
+      const r = await updateDerived(db, 'aiThemeLedger', t.id, fresh => {
+        const evidence = fresh.evidence.filter(e => !idSet.has(e.noteId));
+        const removed = fresh.evidence.length - evidence.length;
+        if (removed === 0) return undefined;
+        // Счёт — как у `cascadeDeleteAIDerivatives`: минус убранные улики.
+        const count = Math.max(0, fresh.count - removed);
+        return evidence.length === 0 || count === 0 ? null : { ...fresh, evidence, count };
+      }, ledgerGuard);
+      if (r === false) break;
+      if (r === 'deleted') LocalStoreSyncService.scheduleStoreDelete('aiThemeLedger', t.id, 'any');
+      else if (r === 'put') LocalStoreSyncService.scheduleStoreSync('aiThemeLedger', t.id);
     }
     for (const entry of await db.getAll('lifeStory')) {
       if (entry.sourceDocumentIds.some(id => idSet.has(id))) {
