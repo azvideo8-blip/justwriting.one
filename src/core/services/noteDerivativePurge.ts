@@ -87,6 +87,61 @@ export async function purgeNoteDerivatives(
     reportError(e, { action: 'purgeNoteDerivatives_digest', noteId });
   }
 
+  // Аудит 0.11.60 (Н-1 Qoder): пересказ граней держит замок граней на время вызовов модели
+  // (минуты), и уборка портрета после секции граней ждала его — всё это время ход чата брал
+  // старый портрет со скрытой заметкой. Первая уборка (не повтор) убирает портрет до замка;
+  // повтор (portraitSince) — после граней: ему нужен итог их уборки (othersClean).
+  let portraitDone = false;
+  const dropPortrait = async () => {
+    portraitDone = true;
+    // Портрет — если у заметки были производные (разбор, хронология, грань): он мог
+    // быть собран по сводкам, даже если заметка не попала ни в одну грань.
+    // Ревью 0.11.30: повтор (EX-1) не трогает портрет, собранный заново после
+    // неудачной уборки: он новее отметки отказа, собран без скрытой заметки, а облако
+    // получило его со своей записью. Без отметки или старше — убираем, как раньше.
+    const since = opts?.portraitSince;
+    const stored = since !== undefined ? await db.get('aiPortrait', 'singleton').catch(() => undefined) : undefined;
+    // Проверка безопасности: собранный заново портрет мог взять дайджест или грани
+    // скрытой заметки, если их уборка ещё ждала повтора, — не трогаем его, только
+    // когда все остальные части уже убраны (не в повторе и не упали в этом проходе).
+    const othersClean = opts?.only?.digest !== true && opts?.only?.facets !== true
+      && !result.digestFailed && !result.facetsFailed;
+    // EC-12 (Г-3): «пересобран после скрытия» — только портрет, собранный на этом
+    // устройстве (отметка «собран здесь» совпадает с записью): тогда обе отметки — по
+    // одним часам. Приехавший с другого устройства убирается — его часы здесь не мера.
+    let builtHere: number | null = null;
+    try {
+      const uidForMark = ownerId ?? getCurrentUser()?.uid;
+      const raw = uidForMark ? localStorage.getItem(portraitBuiltHereKey(uidForMark)) : null;
+      builtHere = raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : null;
+    } catch { builtHere = null; }
+    const regenerated = since !== undefined && othersClean && builtHere !== null
+      && stored?.updatedAt === builtHere && builtHere > since;
+    if (part('portrait') && hadDerivatives && !regenerated) try {
+      invalidatePortrait();
+      await db.delete('aiPortrait', 'singleton');
+      LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton', 'any');
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('ai_user_portrait');
+        for (const k of Object.keys(localStorage)) {
+          if (k.startsWith('ai_user_portrait_') || k.startsWith('ai_portrait_sections')) {
+            localStorage.removeItem(k);
+          }
+        }
+      }
+      // Ревью 0.11.30: облачная колонка users.ai_portrait оставалась, и getPortrait
+      // брал её, когда своего портрета нет, — вывод по скрытой заметке возвращался в
+      // ход чата (и на других устройствах). Облако — последним: его отказ не должен
+      // оставлять локальную копию. Сбой — портрет в повтор (EX-1).
+      const uid = ownerId ?? getCurrentUser()?.uid;
+      if (uid && !uid.startsWith('guest')) await DataProvider.updateProfile(uid, { aiPortrait: null });
+    } catch (e) {
+      result.portraitFailed = true;
+      reportError(e, { action: 'purgeNoteDerivatives_portrait', noteId });
+    }
+  };
+  if (opts?.portraitSince === undefined && hadDerivatives) await dropPortrait();
+
   if (part('facets')) try {
     await writeFacetStore(async (store) => {
       const facets = await store.getAll();
@@ -131,51 +186,7 @@ export async function purgeNoteDerivatives(
     reportError(e, { action: 'purgeNoteDerivatives_facets', noteId });
   }
 
-  // Портрет — если у заметки были производные (разбор, хронология, грань): он мог
-  // быть собран по сводкам, даже если заметка не попала ни в одну грань.
-  // Ревью 0.11.30: повтор (EX-1) не трогает портрет, собранный заново после
-  // неудачной уборки: он новее отметки отказа, собран без скрытой заметки, а облако
-  // получило его со своей записью. Без отметки или старше — убираем, как раньше.
-  const since = opts?.portraitSince;
-  const stored = since !== undefined ? await db.get('aiPortrait', 'singleton').catch(() => undefined) : undefined;
-  // Проверка безопасности: собранный заново портрет мог взять дайджест или грани
-  // скрытой заметки, если их уборка ещё ждала повтора, — не трогаем его, только
-  // когда все остальные части уже убраны (не в повторе и не упали в этом проходе).
-  const othersClean = opts?.only?.digest !== true && opts?.only?.facets !== true
-    && !result.digestFailed && !result.facetsFailed;
-  // EC-12 (Г-3): «пересобран после скрытия» — только портрет, собранный на этом
-  // устройстве (отметка «собран здесь» совпадает с записью): тогда обе отметки — по
-  // одним часам. Приехавший с другого устройства убирается — его часы здесь не мера.
-  let builtHere: number | null = null;
-  try {
-    const uidForMark = ownerId ?? getCurrentUser()?.uid;
-    const raw = uidForMark ? localStorage.getItem(portraitBuiltHereKey(uidForMark)) : null;
-    builtHere = raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : null;
-  } catch { builtHere = null; }
-  const regenerated = since !== undefined && othersClean && builtHere !== null
-    && stored?.updatedAt === builtHere && builtHere > since;
-  if (part('portrait') && hadDerivatives && !regenerated) try {
-    invalidatePortrait();
-    await db.delete('aiPortrait', 'singleton');
-    LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton', 'any');
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('ai_user_portrait');
-      for (const k of Object.keys(localStorage)) {
-        if (k.startsWith('ai_user_portrait_') || k.startsWith('ai_portrait_sections')) {
-          localStorage.removeItem(k);
-        }
-      }
-    }
-    // Ревью 0.11.30: облачная колонка users.ai_portrait оставалась, и getPortrait
-    // брал её, когда своего портрета нет, — вывод по скрытой заметке возвращался в
-    // ход чата (и на других устройствах). Облако — последним: его отказ не должен
-    // оставлять локальную копию. Сбой — портрет в повтор (EX-1).
-    const uid = ownerId ?? getCurrentUser()?.uid;
-    if (uid && !uid.startsWith('guest')) await DataProvider.updateProfile(uid, { aiPortrait: null });
-  } catch (e) {
-    result.portraitFailed = true;
-    reportError(e, { action: 'purgeNoteDerivatives_portrait', noteId });
-  }
+  if (!portraitDone) await dropPortrait();
   result.hadDerivatives = hadDerivatives;
   return result;
 }
