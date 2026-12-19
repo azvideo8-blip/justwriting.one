@@ -30,7 +30,7 @@ vi.mock('../facetLock', () => ({
   // уборка начала сообщать о сбоях (N-51).
   writeFacetStore: async (fn: (store: unknown) => Promise<void>) => fn({
     getAll: async () => [],
-    transaction: () => ({ store: { delete: async () => undefined, put: async () => undefined }, done: Promise.resolve() }),
+    transaction: () => ({ store: { getAll: async () => [], delete: async () => undefined, put: async () => undefined }, done: Promise.resolve() }),
   }),
 }));
 vi.mock('../LocalStoreSyncService', () => ({

@@ -53,7 +53,12 @@ describe('NB-1 sus12: purge refusal is named', () => {
   });
 
   it('facets read/write refusal → localFailed, facet keeps the note', async () => {
-    await refuseStore('aiProfileFacets', 'getAll')();
+    // Аудит 0.11.60: уборка читает грани внутри своей транзакции — отказ на уровне стора.
+    const real = IDBObjectStore.prototype.getAll;
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === 'aiProfileFacets') throw new DOMException('sus12: aiProfileFacets getAll refused', 'UnknownError');
+      return real.apply(this, args as never);
+    });
     const db = await getLocalDb();
     const res = await NoteAnalysisService.clearAnalysis(D);
     expect(res.localFailed).toBe(true);
