@@ -8,6 +8,8 @@ import { tuneThresholds } from '../utils/thresholdTuner';
 import { reportError } from '../../../shared/errors/reportError';
 import { reportAIDegradation } from '../utils/aiDegradationReporter';
 import { writeFacetStore } from '../../../core/services/facetLock';
+import { derivedRunGuard } from '../../../core/ai/derivedGeneration';
+import { getCurrentUser } from '../../../core/auth';
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
 import { loadVisibleNoteKeys } from '../utils/retrieval/docSnapshot';
 import { dialogueFacetVisible } from '../utils/dialogueFacetVisibility';
@@ -117,6 +119,9 @@ export const AIProfileFacetBuilder = {
       }
       const dialogueIdsSet = new Set(dialogueEvents.map(e => e.dialogueId));
 
+      // Аудит 0.11.60 (Н-2): страж сборки — до чтения видимости и векторов. Пока шли вызовы
+      // векторизации, заметку могли убрать (и в соседней вкладке): её грани не пишем.
+      const run = derivedRunGuard(getCurrentUser()?.uid);
       const visibleKeys = await loadVisibleNoteKeys();
       const embeddings = (await AIEmbeddingService.getAll()).filter(e => visibleKeys.has(e.documentId));
       const chunks: Chunk[] = [];
@@ -358,7 +363,9 @@ export const AIProfileFacetBuilder = {
         });
       }
 
-      const newFacets = facets;
+      // Стёрли все данные ИИ за время сборки — векторов больше нет, писать нечего.
+      if (!run.current()) return { ok: false, error: 'NO_EMBEDDINGS' };
+      const newFacets = facets.filter(f => run.current(f.noteIds));
       const newIds = new Set(newFacets.map(f => f.id));
       const tx = facetStore.transaction();
       for (const f of newFacets) {

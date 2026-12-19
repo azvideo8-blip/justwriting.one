@@ -13,6 +13,7 @@ const db = { getAll: vi.fn(async (store: string) => store === 'documents' ? docs
 vi.mock('../../../../core/storage/localDb', () => ({ getLocalDb: async () => db }));
 vi.mock('../../../../core/services/facetLock', () => ({
   writeFacetStore: async <T>(fn: (store: { put: (f: unknown) => Promise<void> }) => Promise<T>) => fn({ put: async () => {} }),
+  putFacetFresh: async () => true,
 }));
 vi.mock('../../../../core/services/LocalStoreSyncService', () => ({ LocalStoreSyncService: { scheduleStoreSync: vi.fn() } }));
 vi.mock('../../utils/retrieval/docSnapshot', () => ({ loadVisibleNoteKeys: async () => new Set(visible.keys) }));

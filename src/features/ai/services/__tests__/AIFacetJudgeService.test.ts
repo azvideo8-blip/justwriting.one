@@ -29,6 +29,14 @@ vi.mock('../../../../core/storage/localDb', () => ({
         : store === 'documents' ? [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }, { id: 'nRaw' }] : [],
     ),
     put: putMock,
+    // Аудит 0.11.60 (Н-2): исправление ложится на свежую строку в транзакции (putFacetFresh).
+    transaction: () => ({
+      store: {
+        get: async (id: string) => ({ id, label: 'Доверие', summary: 'коллега Анна', noteIds: ['n1', 'nRaw'] }),
+        put: async (v: unknown) => putMock('aiProfileFacets', v),
+      },
+      done: Promise.resolve(),
+    }),
   })),
 }));
 // H-1: видимость читается перед каждой отправкой — здесь видны все заметки.

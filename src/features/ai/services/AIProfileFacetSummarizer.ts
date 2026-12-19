@@ -1,7 +1,9 @@
 import { getLocalDb } from '../../../core/storage/localDb';
 import { AIEmbeddingService } from './AIEmbeddingService';
 import { AIService } from './AIService';
-import { writeFacetStore } from '../../../core/services/facetLock';
+import { putFacetFresh, writeFacetStore } from '../../../core/services/facetLock';
+import { derivedRunGuard } from '../../../core/ai/derivedGeneration';
+import { getCurrentUser } from '../../../core/auth';
 import type { FacetBuildProgress } from './AIProfileFacetBuilder';
 import { AIBackgroundBudget } from './AIBackgroundBudget';
 import { LocalStoreSyncService } from '../../../core/services/LocalStoreSyncService';
@@ -23,6 +25,9 @@ const seenSources = (noteIds: readonly string[], visible: ReadonlySet<string>) =
 export const AIProfileFacetSummarizer = {
   async resummarizeDirty(onProgress?: (p: FacetBuildProgress) => void, opts?: CallAiOptions): Promise<{ count: number; failed: number }> {
     return writeFacetStore(async (facetStore) => {
+      // Страж прохода — до снимка: уборка заметки после него (и в соседней вкладке) не
+      // даёт записать грань из снимка (putFacetFresh).
+      const run = derivedRunGuard(getCurrentUser()?.uid);
       const db = await getLocalDb();
       const facets = await db.getAll('aiProfileFacets');
       const dirty = facets.filter(f => f.dirty);
@@ -81,10 +86,9 @@ export const AIProfileFacetSummarizer = {
         }
 
         if (!resummarized) failedCount++;
-        f.dirty = !resummarized;
-        f.updatedAt = Date.now();
-        await facetStore.put(f);
-        LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
+        if (await putFacetFresh(facetStore.db, run, f, fresh => ({
+          ...fresh, summary: f.summary, label: f.label, dirty: !resummarized, updatedAt: Date.now(),
+        }))) LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
         await new Promise(r => setTimeout(r, LLM_DELAY_MS));
       }
 
@@ -96,6 +100,7 @@ export const AIProfileFacetSummarizer = {
 
   async summarizePending(onProgress?: (p: FacetBuildProgress) => void, opts?: CallAiOptions): Promise<{ done: number; failed: number }> {
     return writeFacetStore(async (facetStore) => {
+      const run = derivedRunGuard(getCurrentUser()?.uid);
       const db = await getLocalDb();
       const facets = await db.getAll('aiProfileFacets');
       const pending = facets.filter(f => f.pendingSummary === true);
@@ -162,10 +167,11 @@ export const AIProfileFacetSummarizer = {
           // Отказ поставщика. Грань без выдержек — не отказ: суммировать нечего.
           failedCount++;
         }
-        delete f._excerptSeed;
-        f.updatedAt = Date.now();
-        await facetStore.put(f);
-        LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
+        if (await putFacetFresh(facetStore.db, run, f, fresh => {
+          const next = { ...fresh, summary: f.summary, label: f.label, pendingSummary: summarized ? false : fresh.pendingSummary === true, updatedAt: Date.now() };
+          delete next._excerptSeed;
+          return next;
+        })) LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
         await new Promise(r => setTimeout(r, LLM_DELAY_MS));
       }
 

@@ -9,6 +9,8 @@ import { AIService } from '../AIService';
 import { AIProfileFacetBuilder } from '../AIProfileFacetBuilder';
 import { AIProfileFacetSummarizer } from '../AIProfileFacetSummarizer';
 import { markAllAnalysed } from '../../../../test/utils/markAnalysed';
+import { bumpDerivedGeneration } from '../../../../core/ai/derivedGeneration';
+import { AITaxonomyService } from '../AITaxonomyService';
 
 // DY6-3 (приёмка 26.10, Н-2): продюсер граней брал aiDialogueEvents целиком и
 // клал `event.summary` в `_excerptSeed` → `AIService.summarizeFacet`, а страж
@@ -134,5 +136,25 @@ describe('DY6-3: сборщик граней не отдаёт summarizeFacet п
     expect(allDialogueIds).not.toContain(DLG_HIDDEN);
     expect(allDialogueIds).not.toContain(DLG_TOPIC);
     expect(JSON.stringify(facets)).not.toContain('ДИАЛОГ_СКРЫТЫЙ_DY63');
+  });
+
+  // Аудит 0.11.60 (Н-2): заметку убрали (скрытие — в т.ч. в соседней вкладке), пока сборка
+  // ждала векторизацию, — грани с ней не пишутся. Мутация: писать `facets` без фильтра
+  // по стражу сборки — красный.
+  it('заметку убрали во время сборки — её грани не записаны', async () => {
+    await seed();
+    // Контроль: без уборки V1 в гранях есть — иначе тест вакуумный.
+    expect((await AIProfileFacetBuilder.build()).ok).toBe(true);
+    expect((await (await getLocalDb()).getAll('aiProfileFacets')).flatMap(f => f.noteIds)).toContain(V1);
+    // Таксономия читается после стража сборки (векторы доменов могут быть в кэше — embed
+    // не вызывается).
+    const getActive = AITaxonomyService.getActive.bind(AITaxonomyService);
+    vi.spyOn(AITaxonomyService, 'getActive').mockImplementation(async () => {
+      bumpDerivedGeneration(uid, V1);
+      return getActive();
+    });
+    expect((await AIProfileFacetBuilder.build()).ok).toBe(true);
+    const db = await getLocalDb();
+    expect((await db.getAll('aiProfileFacets')).flatMap(f => f.noteIds)).not.toContain(V1);
   });
 });

@@ -1,7 +1,8 @@
 import { getLocalDb } from '../../../core/storage/localDb';
 import { AIService } from './AIService';
 import { AIProfileFacetService } from './AIProfileFacetService';
-import { writeFacetStore } from '../../../core/services/facetLock';
+import { putFacetFresh, writeFacetStore } from '../../../core/services/facetLock';
+import { derivedRunGuard } from '../../../core/ai/derivedGeneration';
 import { AIEmbeddingService } from './AIEmbeddingService';
 import type { CallAiOptions } from '../../../core/ai/callAi';
 import { getCurrentUser } from '../../../core/auth';
@@ -103,6 +104,9 @@ export const AIFacetJudgeService = {
   // «проверено N — всё верно» по ним было бы неправдой.
   async review(opts?: CallAiOptions): Promise<{ judged: number; corrected: number; unchecked: number; log: JudgeLogEntry[] }> {
     return writeFacetStore(async (facetStore) => {
+    // Аудит 0.11.60 (Н-2): страж прохода до снимка граней — исправленный пересказ ложится
+    // на свежую строку и только если её заметки не убирали (и в соседней вкладке).
+    const run = derivedRunGuard(getCurrentUser()?.uid);
     const facets = await AIProfileFacetService.getAll();
     if (facets.length === 0) return { judged: 0, corrected: 0, unchecked: 0, log: [] };
 
@@ -218,10 +222,7 @@ export const AIFacetJudgeService = {
         facets: [{ facetId: facet.id, label: facet.label, summary: re.summary, evidence: evidenceOf(facet) }],
       }, ...(opts ? [opts] : []));
       const passed = recheck.ok && recheck.verdicts[0]?.ok;
-      if (passed) {
-        facet.summary = re.summary;
-        facet.updatedAt = Date.now();
-        await facetStore.put(facet);
+      if (passed && await putFacetFresh(facetStore.db, run, facet, fresh => ({ ...fresh, summary: re.summary, updatedAt: Date.now() }))) {
         corrected++;
         log.push({ label, status: 'corrected', issues: v.issues });
       } else {

@@ -1,5 +1,6 @@
 import type { IDBPTransaction } from 'idb';
 import { getLocalDb, type AIProfileFacet, type JustWritingDB } from '../storage/localDb';
+import type { DerivedRunGuard } from '../ai/derivedGeneration';
 
 type AppDb = Awaited<ReturnType<typeof getLocalDb>>;
 
@@ -41,4 +42,26 @@ export async function writeFacetStore<T>(
     };
     return fn(store, db);
   });
+}
+
+/** Аудит 0.11.60 (Н-2 Qoder): правка грани после вызова модели — по свежей строке в
+ *  транзакции, а не из снимка начала прохода. Замок граней — только этой вкладки: уборка
+ *  в соседней (скрытие, удаление) проходила, пока ждали модель, и снимок возвращал грань
+ *  со скрытой заметкой. Не пишем, если с начала прохода (`run`) убирали её заметки, если
+ *  строки уже нет или из неё ушла заметка снимка. `false` — не записано. */
+export async function putFacetFresh(
+  db: AppDb,
+  run: DerivedRunGuard,
+  snap: Pick<AIProfileFacet, 'id' | 'noteIds'>,
+  edit: (fresh: AIProfileFacet) => AIProfileFacet,
+): Promise<boolean> {
+  const tx = db.transaction('aiProfileFacets', 'readwrite');
+  const fresh = await tx.store.get(snap.id);
+  if (!fresh || !run.current(snap.noteIds) || snap.noteIds.some(id => !fresh.noteIds.includes(id))) {
+    await tx.done;
+    return false;
+  }
+  await tx.store.put(edit(fresh));
+  await tx.done;
+  return true;
 }
