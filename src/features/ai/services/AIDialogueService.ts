@@ -54,9 +54,10 @@ export async function removeDialogueTraces(id: string): Promise<void> {
 async function removeDialogueFromFacets(dialogueId: string): Promise<void> {
   await writeFacetStore(async (store) => {
     try {
-      const facets = await store.getAll();
+      // Аудит 0.11.60: чтение и запись — одной транзакцией. Снимок до неё возвращал
+      // грани заметку, убранную уборкой соседней вкладки между чтением и записью.
       const tx = store.transaction();
-      for (const f of facets) {
+      for (const f of await tx.store.getAll()) {
         if (f.dialogueIds && f.dialogueIds.includes(dialogueId)) {
           f.dialogueIds = f.dialogueIds.filter(id => id !== dialogueId);
           f.dirty = true;

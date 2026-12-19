@@ -934,8 +934,13 @@ export async function restoreAIDataFromCloud(userId: string, opts?: { sinceMs?: 
           // Ревью 0.11.56: план привязан к заметке — и уборка этой заметки за время прохода.
           const planNote = store === 'aiCommitments' ? (value as { documentId?: unknown } | null)?.documentId : undefined;
           if (store === 'aiProfileFacets') {
-            if (!run.current()) throw RUN_STALE;
-            await writeFacetStore(s => s.put(value as AIProfileFacet));
+            // Аудит 0.11.60: страж — внутри замка (уборка могла пройти, пока ждали) и по
+            // заметкам грани, а не только «стёрли всё».
+            const facet = value as AIProfileFacet;
+            await writeFacetStore(async s => {
+              if (!run.current(facet.noteIds ?? [])) throw RUN_STALE;
+              await s.put(facet);
+            });
           } else if (!(await putDerived(db, store as 'aiCommitments', value as never, run, typeof planNote === 'string' ? planNote : null))) {
             throw RUN_STALE;
           }

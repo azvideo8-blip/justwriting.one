@@ -144,9 +144,10 @@ export async function purgeNoteDerivatives(
 
   if (part('facets')) try {
     await writeFacetStore(async (store) => {
-      const facets = await store.getAll();
+      // Аудит 0.11.60: чтение и запись — одной транзакцией. Снимок до неё (замок — только
+      // этой вкладки) возвращал грани заметку, убранную уборкой в соседней вкладке.
       const tx = store.transaction();
-      for (const f of facets) {
+      for (const f of await tx.store.getAll()) {
         if (!f.noteIds.includes(noteId)) continue;
         hadDerivatives = true;
         f.noteIds = f.noteIds.filter(nid => nid !== noteId);
