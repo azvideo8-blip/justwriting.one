@@ -21,6 +21,8 @@ vi.mock('../AIEmbeddingService', () => ({
 const { getLocalDb } = await import('../../../../core/storage/localDb');
 const { bumpDerivedGeneration } = await import('../../../../core/ai/derivedGeneration');
 const { AIProfileFacetSummarizer } = await import('../AIProfileFacetSummarizer');
+const { writeFacetStore } = await import('../../../../core/services/facetLock');
+const seed = (row: object) => writeFacetStore(s => s.put(row as never));
 
 const facet = { id: 'f1', label: 'тема', summary: 'старый пересказ', centroid: [], noteIds: ['n1', 'n2'], noteCount: 2, chunkCount: 2, firstAt: 0, lastAt: 0, updatedAt: 1 };
 
@@ -28,20 +30,21 @@ const facet = { id: 'f1', label: 'тема', summary: 'старый переск
 // строка без n1, пересказ стёрт (как purgeNoteDerivatives).
 async function neighbourPurge() {
   bumpDerivedGeneration(UID, 'n1');
-  const db = await getLocalDb();
-  await db.put('aiProfileFacets', { ...facet, noteIds: ['n2'], noteCount: 1, summary: '', dirty: true, pendingSummary: true } as never);
+  // Замок граней — этой вкладки; соседняя пишет мимо него, своей транзакцией.
+  const tx = (await getLocalDb()).transaction('aiProfileFacets', 'readwrite');
+  await tx.store.put({ ...facet, noteIds: ['n2'], noteCount: 1, summary: '', dirty: true, pendingSummary: true } as never);
+  await tx.done;
 }
 
 beforeEach(async () => {
   localStorage.clear();
   h.summarize.mockReset();
-  const db = await getLocalDb();
-  await db.clear('aiProfileFacets');
+  await writeFacetStore(s => s.clear());
 });
 
 it('resummarizeDirty: уборка в соседней вкладке во время вызова модели — снимок не возвращает заметку', async () => {
   const db = await getLocalDb();
-  await db.put('aiProfileFacets', { ...facet, dirty: true } as never);
+  await seed({ ...facet, dirty: true });
   h.summarize.mockImplementation(async () => { await neighbourPurge(); return { ok: true, label: 'тема', summary: 'НОВЫЙ пересказ со скрытой' }; });
   await AIProfileFacetSummarizer.resummarizeDirty();
   const row = await db.get('aiProfileFacets', 'f1');
@@ -51,7 +54,7 @@ it('resummarizeDirty: уборка в соседней вкладке во вр�
 
 it('summarizePending: то же', async () => {
   const db = await getLocalDb();
-  await db.put('aiProfileFacets', { ...facet, pendingSummary: true } as never);
+  await seed({ ...facet, pendingSummary: true });
   h.summarize.mockImplementation(async () => { await neighbourPurge(); return { ok: true, label: 'тема', summary: 'НОВЫЙ пересказ со скрытой' }; });
   await AIProfileFacetSummarizer.summarizePending();
   const row = await db.get('aiProfileFacets', 'f1');
@@ -61,7 +64,7 @@ it('summarizePending: то же', async () => {
 
 it('КОНТРОЛЬ: уборки не было — новый пересказ записан', async () => {
   const db = await getLocalDb();
-  await db.put('aiProfileFacets', { ...facet, dirty: true } as never);
+  await seed({ ...facet, dirty: true });
   h.summarize.mockResolvedValue({ ok: true, label: 'тема', summary: 'новый пересказ' });
   await AIProfileFacetSummarizer.resummarizeDirty();
   expect((await db.get('aiProfileFacets', 'f1'))?.summary).toBe('новый пересказ');
