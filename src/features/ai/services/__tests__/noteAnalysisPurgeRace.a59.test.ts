@@ -12,6 +12,12 @@ vi.mock('@/shared/errors/reportError', () => ({ reportError: vi.fn() }));
 vi.mock('@/core/data', () => ({
   DataProvider: { deleteSummary: vi.fn().mockResolvedValue(undefined), deleteEmbedding: vi.fn().mockResolvedValue(undefined) },
 }));
+// Аудит 0.11.60 (Н-4 Qoder): правка и удаление строки тем уходят в облако — иначе там
+// остаётся улика скрытой заметки. Мутация: убрать scheduleStore* — красный.
+const sync = vi.hoisted(() => ({ put: vi.fn(), del: vi.fn() }));
+vi.mock('@/core/services/LocalStoreSyncService', () => ({
+  LocalStoreSyncService: { scheduleStoreSync: sync.put, scheduleStoreDelete: sync.del },
+}));
 vi.mock('@/features/ai/services/AILexiconService', () => ({ AILexiconService: { clearCache: () => {} } }));
 
 const { getLocalDb } = await import('@/core/storage/localDb');
@@ -19,6 +25,8 @@ const { NoteAnalysisService } = await import('@/features/ai/services/NoteAnalysi
 
 beforeEach(async () => {
   localStorage.clear();
+  sync.put.mockClear();
+  sync.del.mockClear();
   const db = await getLocalDb(UID);
   for (const s of ['documents', 'aiThemeLedger', 'lifeStory', 'aiBeliefs', 'aiTimeline', 'aiSummaries', 'aiEmbeddings'] as const) await db.clear(s);
   await db.put('documents', { id: 'n1', uuid: 'u1', title: 't', currentVersion: 1, tags: [] } as never);
@@ -46,6 +54,7 @@ it('две уборки clearAnalysis внахлёст не возвращают
   expect(done).toBe(true);
   const row = await db.get('aiThemeLedger', 't1') as { evidence?: { noteId: string }[] } | undefined;
   expect(row?.evidence?.map(e => e.noteId) ?? [], 'обе заметки убраны — строка должна быть удалена').toEqual([]);
+  expect(sync.del).toHaveBeenCalledWith('aiThemeLedger', 't1', 'any');
 });
 
 it('одна уборка: улика убрана, счёт уменьшен на число убранных', async () => {
@@ -55,4 +64,16 @@ it('одна уборка: улика убрана, счёт уменьшен н
   const row = await db.get('aiThemeLedger', 't2') as { count: number; evidence: { noteId: string }[] };
   expect(row.evidence.map(e => e.noteId)).toEqual(['n2', 'n3']);
   expect(row.count).toBe(2);
+  expect(sync.put).toHaveBeenCalledWith('aiThemeLedger', 't2');
+});
+
+// Аудит 0.11.60 (Н-4): счёт — минус все убранные улики, не минус один.
+// Мутация: `fresh.count - 1` — красный (4 вместо 3).
+it('две улики одной заметки: счёт уменьшен на обе', async () => {
+  const db = await getLocalDb(UID);
+  await db.put('aiThemeLedger', { id: 't3', count: 5, evidence: [{ noteId: 'n1' }, { noteId: 'n1' }, { noteId: 'n2' }] } as never);
+  await NoteAnalysisService.clearAnalysis('n1');
+  const row = await db.get('aiThemeLedger', 't3') as { count: number; evidence: { noteId: string }[] };
+  expect(row.evidence.map(e => e.noteId)).toEqual(['n2']);
+  expect(row.count).toBe(3);
 });

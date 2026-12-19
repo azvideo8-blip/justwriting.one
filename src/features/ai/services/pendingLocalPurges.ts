@@ -24,6 +24,8 @@ export interface PendingLocalPurge {
   digest?: boolean;
   facets?: boolean;
   portrait?: boolean;
+  /** Аудит 0.11.60: уборка разбора (хронология, темы, убеждения — purgeAnalysisDerivatives). */
+  analysis?: boolean;
   /** Первая попытка нашла производные — повтор считает, что они были. */
   assume?: boolean;
   attempts?: number;
@@ -39,7 +41,7 @@ function isLocalPurgeRow(v: unknown): v is PendingLocalPurge {
   const o = v as Record<string, unknown> | null;
   return o !== null && typeof o === 'object'
     && typeof o.uid === 'string' && typeof o.documentId === 'string'
-    && optBool(o.digest) && optBool(o.facets) && optBool(o.portrait) && optBool(o.assume)
+    && optBool(o.digest) && optBool(o.facets) && optBool(o.portrait) && optBool(o.analysis) && optBool(o.assume)
     && (o.attempts === undefined || typeof o.attempts === 'number')
     && (o.nextAt === undefined || typeof o.nextAt === 'number')
     && (o.portraitSince === undefined || typeof o.portraitSince === 'number');
@@ -58,15 +60,15 @@ function write(uid: string, list: PendingLocalPurge[], action: string): void {
 }
 
 /** Без результата первой попытки — все части, без допущения о производных. */
-export function persistPendingLocalPurge(uid: string, documentId: string, purge?: PurgeDerivativesResult): void {
+export function persistPendingLocalPurge(uid: string, documentId: string, purge?: PurgeDerivativesResult, analysisFailed?: boolean): void {
   const list = readPendingLocalPurges(uid);
   if (list === null) {
     reportError(new Error('Journal of pending local purges is unreadable — left as is'), { action: 'persistPendingLocalPurge' }, 'warning');
     return;
   }
   const parts = purge
-    ? { digest: purge.digestFailed, facets: purge.facetsFailed, portrait: purge.portraitFailed }
-    : { digest: true, facets: true, portrait: true };
+    ? { digest: purge.digestFailed, facets: purge.facetsFailed, portrait: purge.portraitFailed, analysis: analysisFailed === true }
+    : { digest: true, facets: true, portrait: true, analysis: true };
   const prev = list.find(d => d.documentId === documentId);
   const row: PendingLocalPurge = {
     uid,
@@ -74,6 +76,7 @@ export function persistPendingLocalPurge(uid: string, documentId: string, purge?
     digest: parts.digest || prev?.digest === true,
     facets: parts.facets || prev?.facets === true,
     portrait: parts.portrait || prev?.portrait === true,
+    analysis: parts.analysis || prev?.analysis === true,
     assume: purge?.hadDerivatives === true || prev?.assume === true,
     attempts: prev?.attempts ?? 0,
   };
@@ -130,8 +133,16 @@ export async function retryPendingLocalPurges(uid: string, now = Date.now()): Pr
         only: { digest: item.digest === true, facets: item.facets === true, portrait: item.portrait === true },
         ...(item.portraitSince !== undefined ? { portraitSince: item.portraitSince } : {}),
       });
-      const still = { digest: r.digestFailed, facets: r.facetsFailed, portrait: r.portraitFailed };
-      if (!still.digest && !still.facets && !still.portrait) {
+      // Разбор хранится и под локальным номером, и под uuid — убираем оба.
+      let analysis = false;
+      if (item.analysis === true) {
+        const na = await import('./NoteAnalysisService');
+        const localId = doc?.id ?? item.documentId;
+        analysis = await na.deleteSummaryAndEmbedding(localId);
+        analysis = await na.purgeAnalysisDerivatives([...new Set([item.documentId, localId, doc?.uuid].filter((x): x is string => !!x))]) || analysis;
+      }
+      const still = { digest: r.digestFailed, facets: r.facetsFailed, portrait: r.portraitFailed, analysis };
+      if (!still.digest && !still.facets && !still.portrait && !still.analysis) {
         forgetPendingLocalPurge(uid, item.documentId);
         res.purged++;
         continue;

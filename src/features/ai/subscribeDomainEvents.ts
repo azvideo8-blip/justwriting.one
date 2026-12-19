@@ -7,13 +7,13 @@ import { invalidatePortrait } from '../../core/ai/portraitEpoch';
 // скрытой заметки оставался бы до следующего входа, и никто бы не узнал.
 async function clearAnalysisInBackground(documentId: string): Promise<void> {
   const { NoteAnalysisService } = await import('./services/NoteAnalysisService');
-  const { localFailed, purge } = await NoteAnalysisService.clearAnalysis(documentId);
+  const { localFailed, purge, analysisFailed } = await NoteAnalysisService.clearAnalysis(documentId);
   if (!localFailed) return;
   const { getCurrentUser } = await import('../../core/auth');
   const uid = getCurrentUser()?.uid;
   if (uid) {
     const { persistPendingLocalPurge } = await import('./services/pendingLocalPurges');
-    persistPendingLocalPurge(uid, documentId, purge);
+    persistPendingLocalPurge(uid, documentId, purge, analysisFailed);
   }
   reportError(new Error('Local derivatives purge failed — queued for retry'), { action: 'note_derivatives_purge_failed', documentId }, 'warning');
 }

@@ -41,6 +41,7 @@ let digestRefusal: { active: boolean } = { active: false };
 const portraitRefusal = { active: false };
 const facetRefusal = { active: false };
 const facetReadRefusal = { active: false };
+const storeRefusal: { name: string | null } = { name: null };
 let origGetAll: IDBObjectStore['getAll'];
 let origPut: IDBObjectStore['put'];
 let origDelete: IDBObjectStore['delete'];
@@ -97,6 +98,7 @@ describe('EX-1: повтор локальной уборки производн�
     await db.clear('aiMonthlyDigest');
     await db.clear('aiSummaries');
     await db.clear('aiTimeline');
+    await db.clear('aiCommitments');
     await db.clear('aiPortrait');
     await writeFacetStore(store => store.clear());
     // Отказ удаления дайджеста — настоящая ошибка стора IndexedDB, не мок уборки.
@@ -104,6 +106,9 @@ describe('EX-1: повтор локальной уборки производн�
     vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, ...args) {
       if (digestRefusal.active && this.name === 'aiMonthlyDigest') {
         throw new DOMException('digest store refused (EX-1 synthetic)', 'UnknownError');
+      }
+      if (storeRefusal.name === this.name) {
+        throw new DOMException('store refused (EX-1 synthetic)', 'UnknownError');
       }
       if (portraitRefusal.active && this.name === 'aiPortrait') {
         throw new DOMException('digest store refused (EX-1 synthetic)', 'UnknownError');
@@ -134,6 +139,7 @@ describe('EX-1: повтор локальной уборки производн�
     portraitRefusal.active = false;
     facetRefusal.active = false;
     facetReadRefusal.active = false;
+    storeRefusal.name = null;
   });
 
   it('(а) скрытие: отказ уборки дайджеста — запись в журнале и предупреждение', async () => {
@@ -143,7 +149,7 @@ describe('EX-1: повтор локальной уборки производн�
     emitDomainEvent({ type: 'note.excludedFromAI', documentId: DOC_ID, excluded: true });
 
     await vi.waitFor(() => {
-      expect(readPendingLocalPurges(USER)).toEqual([{ uid: USER, documentId: DOC_ID, digest: true, facets: false, portrait: false, assume: true, attempts: 0 }]);
+      expect(readPendingLocalPurges(USER)).toEqual([{ uid: USER, documentId: DOC_ID, digest: true, facets: false, portrait: false, analysis: false, assume: true, attempts: 0 }]);
     });
     expect(reportError).toHaveBeenCalledWith(
       expect.any(Error),
@@ -168,6 +174,30 @@ describe('EX-1: повтор локальной уборки производн�
 
     expect(res.purged).toBe(1);
     expect(await digestRow()).toBeUndefined();
+    expect(readPendingLocalPurges(USER)).toEqual([]);
+  });
+
+  // Аудит 0.11.60 (подозрение Qoder): сбой уборки разбора глушился и в журнал не шёл —
+  // сводка/вектор (deleteSummaryAndEmbedding) и хронология/темы/обещания
+  // (purgeAnalysisDerivatives). Мутация: `return false` в catch любой из двух (или повтор
+  // без части analysis) — свой случай красный.
+  it.each([
+    ['aiSummaries', 'aiSummaries'],
+    ['aiCommitments', 'aiCommitments'],
+  ] as const)('(б2) скрытие: отказ удаления %s — в журнале, повтор дочищает', async (refused, store) => {
+    await seedNote(true);
+    const db = await getLocalDb(USER);
+    await db.put('aiSummaries', { documentId: DOC_ID, summary: 's' } as any);
+    await db.put('aiCommitments', { id: 'c-ex1', documentId: DOC_ID, text: 'c' } as any);
+    storeRefusal.name = refused;
+    emitDomainEvent({ type: 'note.excludedFromAI', documentId: DOC_ID, excluded: true });
+    await vi.waitFor(() => expect(readPendingLocalPurges(USER)?.[0]?.analysis).toBe(true));
+    expect((await db.getAll(store)).length).toBe(1);
+
+    storeRefusal.name = null;
+    const res = await retryPendingLocalPurges(USER);
+    expect(res.purged).toBe(1);
+    expect(await db.getAll(store)).toEqual([]);
     expect(readPendingLocalPurges(USER)).toEqual([]);
   });
 

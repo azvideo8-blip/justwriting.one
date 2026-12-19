@@ -103,8 +103,23 @@ async function latestContent(documentId: string): Promise<string | null> {
  * Сводный текст месяца, грани профиля и портрет чистит общий
  * `purgeNoteDerivatives` (AP-1/AP-3) — он вызывается из `clear` до этой уборки.
  */
-async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
+/** `true` — не удалилось. Повтор локальной уборки (pendingLocalPurges) зовёт её же. */
+export async function deleteSummaryAndEmbedding(documentId: string): Promise<boolean> {
+  try {
+    await AISummaryService.delete(documentId);
+    await AIEmbeddingService.delete(documentId);
+    return false;
+  } catch (e) {
+    reportError(e, { action: 'noteAnalysis_clearLocal' });
+    return true;
+  }
+}
+
+// Аудит 0.11.60 (подозрение Qoder): `true` — уборка упала. Раньше сбой глушился здесь,
+// не доходил до `localFailed` и в журнал повтора не попадал: пересказ скрытой заметки
+// (хронология, темы, убеждения) оставался, и никто не узнавал.
+export async function purgeAnalysisDerivatives(ids: string[]): Promise<boolean> {
+  if (ids.length === 0) return false;
   const idSet = new Set(ids);
   const db = await getLocalDb();
   try {
@@ -159,7 +174,9 @@ async function purgeAnalysisDerivatives(ids: string[]): Promise<void> {
     }
   } catch (e) {
     reportError(e, { action: 'noteAnalysis_purgeDerivatives' });
+    return true;
   }
+  return false;
 }
 
 export const NoteAnalysisService = {
@@ -406,7 +423,7 @@ export const NoteAnalysisService = {
    * `localFailed: true` — производная (дайджест/грань/портрет) не удалилась:
    * пересказ остался на устройстве и попадёт в подсказки ИИ — итог не успех.
    */
-  async clearAnalysis(documentId: string): Promise<{ cloudSynced: boolean; localFailed: boolean; purge?: PurgeDerivativesResult }> {
+  async clearAnalysis(documentId: string): Promise<{ cloudSynced: boolean; localFailed: boolean; purge?: PurgeDerivativesResult; analysisFailed?: boolean }> {
     // Общая уборка профиля: грань, портрет и дайджест месяца (AP-1/AP-3) — ПЕРВОЙ:
     // месяц дайджеста находится по строке хронологии, а AISummaryService.delete её
     // удаляет. Раньше уборка шла после, и дайджест месяца, где заметку разобрали до
@@ -416,9 +433,9 @@ export const NoteAnalysisService = {
     // фраза из удалённого разбора уходила бы в промпт.
     const { AILexiconService } = await import('./AILexiconService');
     AILexiconService.clearCache();
-    const localFailed = purge.digestFailed || purge.facetsFailed || purge.portraitFailed;
-    await AISummaryService.delete(documentId);
-    await AIEmbeddingService.delete(documentId);
+    // Аудит 0.11.60: сбой удаления сводки/вектора обрывал всю уборку (хронология, темы,
+    // облако) и в журнал повтора не шёл — теперь он часть `analysisFailed`.
+    let analysisFailed = await deleteSummaryAndEmbedding(documentId);
 
     const db = await getLocalDb();
     let uuid: string | undefined;
@@ -432,7 +449,8 @@ export const NoteAnalysisService = {
       }
     }
     await tx.done;
-    await purgeAnalysisDerivatives([...new Set([documentId, uuid].filter((x): x is string => !!x))]);
+    analysisFailed = await purgeAnalysisDerivatives([...new Set([documentId, uuid].filter((x): x is string => !!x))]) || analysisFailed;
+    const localFailed = purge.digestFailed || purge.facetsFailed || purge.portraitFailed || analysisFailed;
 
     // Облачные копии: «удалить разбор» без этого оставляло бы сводку и вектор
     // лежать в базе, то есть ничего по сути не удаляло.
@@ -441,17 +459,17 @@ export const NoteAnalysisService = {
     // его с documents.uuid. По локальному `local_…` не удалялось бы ничего, и
     // кнопка снова врала бы — только тише, чем раньше.
     const uid = getCurrentUser()?.uid;
-    if (!uid || uid.startsWith('guest_')) return { cloudSynced: true, localFailed, purge };
+    if (!uid || uid.startsWith('guest_')) return { cloudSynced: true, localFailed, purge, analysisFailed };
     const canonicalId = uuid ?? documentId;
     try {
       await DataProvider.deleteSummary(uid, canonicalId);
       await DataProvider.deleteEmbedding(uid, canonicalId);
       forgetPendingAnalysisDelete(uid, canonicalId);
-      return { cloudSynced: true, localFailed, purge };
+      return { cloudSynced: true, localFailed, purge, analysisFailed };
     } catch (e) {
       reportError(e, { action: 'noteAnalysis_clearCloud', documentId });
       persistPendingAnalysisDelete(uid, canonicalId);
-      return { cloudSynced: false, localFailed, purge };
+      return { cloudSynced: false, localFailed, purge, analysisFailed };
     }
   },
 };
