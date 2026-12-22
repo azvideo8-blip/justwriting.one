@@ -24,6 +24,25 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.61',
+    date: '2026-12-22',
+    announce: false,
+    items: [
+      fix(
+        'Скрытая от ИИ заметка сразу уходит из профиля, которым пользуется чат, — даже если в это время обновлялся профиль.',
+        'A note hidden from the AI now leaves the profile the chat uses right away, even while the profile is being updated.',
+      ),
+      fix(
+        'Скрытая или удалённая заметка больше не возвращается в темы профиля ИИ, если её убрали в другой вкладке, пока обновлялся профиль.',
+        'A hidden or deleted note no longer comes back into the AI profile themes when it was removed in another tab while the profile was being updated.',
+      ),
+      fix(
+        'Если «Удалить разбор» или скрытие заметки не удалось убрать до конца, приложение говорит об этом и дочищает позже, а не молчит.',
+        'If “Delete analysis” or hiding a note could not clean everything up, the app now says so and finishes the cleanup later instead of staying silent.',
+      ),
+    ],
+  },
+  {
     version: '0.11.60',
     date: '2026-12-18',
     announce: false,
