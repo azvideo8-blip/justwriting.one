@@ -201,6 +201,23 @@ describe('EX-1: повтор локальной уборки производн�
     expect(readPendingLocalPurges(USER)).toEqual([]);
   });
 
+  // Аудит 0.11.61 (E): отказ держится и на повторе — запись остаётся, попытка посчитана.
+  // Мутация: забывать запись без `!still.analysis` — красный.
+  it('(б3) скрытие: отказ aiCommitments держится на повторе — запись остаётся', async () => {
+    await seedNote(true);
+    const db = await getLocalDb(USER);
+    await db.put('aiCommitments', { id: 'c-ex1', documentId: DOC_ID, text: 'c' } as any);
+    storeRefusal.name = 'aiCommitments';
+    emitDomainEvent({ type: 'note.excludedFromAI', documentId: DOC_ID, excluded: true });
+    await vi.waitFor(() => expect(readPendingLocalPurges(USER)?.[0]?.analysis).toBe(true));
+
+    const res = await retryPendingLocalPurges(USER);
+    storeRefusal.name = null;
+    expect(res.purged).toBe(0);
+    expect(res.failed).toBe(1);
+    expect(readPendingLocalPurges(USER)?.[0]).toMatchObject({ analysis: true, attempts: 1 });
+  });
+
   it('(в) повтор: заметку вернули в ИИ → уборки нет, запись забыта', async () => {
     await seedNote(false);
     persistPendingLocalPurge(USER, DOC_ID);

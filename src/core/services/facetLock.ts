@@ -44,11 +44,14 @@ export async function writeFacetStore<T>(
   });
 }
 
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every(id => b.includes(id));
+
 /** Аудит 0.11.60 (Н-2 Qoder): правка грани после вызова модели — по свежей строке в
  *  транзакции, а не из снимка начала прохода. Замок граней — только этой вкладки: уборка
  *  в соседней (скрытие, удаление) проходила, пока ждали модель, и снимок возвращал грань
  *  со скрытой заметкой. Не пишем, если с начала прохода (`run`) убирали её заметки, если
- *  строки уже нет или из неё ушла заметка снимка. `false` — не записано. */
+ *  строки уже нет или её заметки — не те, что в снимке. `false` — не записано. */
 export async function putFacetFresh(
   db: AppDb,
   run: DerivedRunGuard,
@@ -57,7 +60,9 @@ export async function putFacetFresh(
 ): Promise<boolean> {
   const tx = db.transaction('aiProfileFacets', 'readwrite');
   const fresh = await tx.store.get(snap.id);
-  if (!fresh || !run.current(snap.noteIds) || snap.noteIds.some(id => !fresh.noteIds.includes(id))) {
+  // Аудит 0.11.61 (Н-3 Qoder): и строка с лишними заметками — сборщик соседней вкладки
+  // добавил заметку под тем же id; пересказ по снимку снял бы с неё «ждёт пересказа».
+  if (!fresh || !run.current(snap.noteIds) || !sameIds(snap.noteIds, fresh.noteIds)) {
     await tx.done;
     return false;
   }

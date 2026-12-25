@@ -80,15 +80,18 @@ export const AIProfileFacetSummarizer = {
             f.summary = res.summary;
             if (res.label && !f.label.startsWith('Отношения')) f.label = res.label;
             AIBackgroundBudget.spend(1);
-            summarizedCount++;
             resummarized = true;
           }
         }
 
-        if (!resummarized) failedCount++;
-        if (await putFacetFresh(facetStore.db, run, f, fresh => ({
+        // Аудит 0.11.61 (Н-4 Qoder): не записано (грань тронула уборка) — грань несвежая, а не
+        // «пересказана»: иначе «Профиль обновлён» при несохранённом пересказе.
+        const wrote = await putFacetFresh(facetStore.db, run, f, fresh => ({
           ...fresh, summary: f.summary, label: f.label, dirty: !resummarized, updatedAt: Date.now(),
-        }))) LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
+        }));
+        if (wrote) LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
+        if (!resummarized || !wrote) failedCount++;
+        else if (excerpts.length > 0) summarizedCount++;
         await new Promise(r => setTimeout(r, LLM_DELAY_MS));
       }
 
@@ -157,7 +160,6 @@ export const AIProfileFacetSummarizer = {
             if (!f.fixedLabel && res.label) f.label = res.label;
             summarized = true;
             AIBackgroundBudget.spend(1);
-            summarizedCount++;
           }
         }
 
@@ -167,11 +169,15 @@ export const AIProfileFacetSummarizer = {
           // Отказ поставщика. Грань без выдержек — не отказ: суммировать нечего.
           failedCount++;
         }
-        if (await putFacetFresh(facetStore.db, run, f, fresh => {
+        const wrote = await putFacetFresh(facetStore.db, run, f, fresh => {
           const next = { ...fresh, summary: f.summary, label: f.label, pendingSummary: summarized ? false : fresh.pendingSummary === true, updatedAt: Date.now() };
           delete next._excerptSeed;
           return next;
-        })) LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
+        });
+        if (wrote) LocalStoreSyncService.scheduleStoreSync('aiProfileFacets', f.id);
+        // Аудит 0.11.61 (Н-4 Qoder): пересказ не записан (грань тронула уборка) — не «готово».
+        if (summarized && wrote) summarizedCount++;
+        else if (summarized) failedCount++;
         await new Promise(r => setTimeout(r, LLM_DELAY_MS));
       }
 

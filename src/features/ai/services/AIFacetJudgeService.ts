@@ -189,7 +189,7 @@ export const AIFacetJudgeService = {
       if (!r.ok && (r.error === 'SERVER_ERROR' || r.error === 'RATE_LIMIT' || isDayLimitError(r.error) || r.error === 'NETWORK' || r.error === 'UPSTREAM' || r.error === 'UPSTREAM_QUOTA')) break;
     }
     const verdicts = results.flatMap(r => (r.ok ? r.verdicts : []));
-    const unchecked = Math.max(0, facets.length - verdicts.length);
+    let unchecked = Math.max(0, facets.length - verdicts.length);
     if (verdicts.length === 0 && results.every(r => !r.ok)) {
       return { judged: 0, corrected: 0, unchecked, log: [] };
     }
@@ -222,10 +222,14 @@ export const AIFacetJudgeService = {
         facets: [{ facetId: facet.id, label: facet.label, summary: re.summary, evidence: evidenceOf(facet) }],
       }, ...(opts ? [opts] : []));
       const passed = recheck.ok && recheck.verdicts[0]?.ok;
-      if (passed && await putFacetFresh(facetStore.db, run, facet, fresh => ({ ...fresh, summary: re.summary, updatedAt: Date.now() }))) {
+      const wrote = passed === true && await putFacetFresh(facetStore.db, run, facet, fresh => ({ ...fresh, summary: re.summary, updatedAt: Date.now() }));
+      if (wrote) {
         corrected++;
         log.push({ label, status: 'corrected', issues: v.issues });
       } else {
+        // Аудит 0.11.61 (Н-4 Qoder): поправка прошла, но грань тронула уборка — грань не
+        // проверена, а не «в порядке» (шаг обновления профиля смотрит на unchecked).
+        if (passed === true) unchecked++;
         // Keep the original summary (conservative), no second round.
         log.push({ label, status: 'flagged', issues: v.issues });
       }

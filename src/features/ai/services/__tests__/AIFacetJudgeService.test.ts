@@ -13,6 +13,7 @@ vi.mock('../AIService', () => ({
 }));
 
 const putMock = vi.fn();
+const freshIds = vi.hoisted(() => ({ ids: ['n1'] as string[] }));
 vi.mock('../AIProfileFacetService', () => ({
   AIProfileFacetService: {
     getAll: vi.fn(async () => [
@@ -32,7 +33,8 @@ vi.mock('../../../../core/storage/localDb', () => ({
     // Аудит 0.11.60 (Н-2): исправление ложится на свежую строку в транзакции (putFacetFresh).
     transaction: () => ({
       store: {
-        get: async (id: string) => ({ id, label: 'Доверие', summary: 'коллега Анна', noteIds: ['n1', 'nRaw'] }),
+        // Аудит 0.11.61 (Н-3): свежая строка — те же заметки, что в снимке (`getAll` выше).
+        get: async (id: string) => ({ id, label: 'Доверие', summary: 'коллега Анна', noteIds: freshIds.ids }),
         put: async (v: unknown) => putMock('aiProfileFacets', v),
       },
       done: Promise.resolve(),
@@ -84,6 +86,22 @@ describe('AIFacetJudgeService.review', () => {
     judgeMock.mockReset();
     summarizeMock.mockReset();
     putMock.mockReset();
+    freshIds.ids = ['n1'];
+  });
+
+  // Аудит 0.11.61 (Н-4 Qoder): поправку не записали (грань тронули, пока шла модель) — она
+  // «не проверена», не «в порядке»: шаг обновления профиля смотрит на unchecked.
+  // Мутация: без unchecked++ при несостоявшейся записи — красный.
+  it('correction not written (facet changed meanwhile) → unchecked, not silently fine', async () => {
+    freshIds.ids = ['n1', 'nNew'];
+    judgeMock
+      .mockResolvedValueOnce({ ok: true, verdicts: [{ facetId: 'f1', ok: false, issues: ['роль'], hint: 'Анна — терапевт' }] })
+      .mockResolvedValueOnce({ ok: true, verdicts: [{ facetId: 'f1', ok: true, issues: [], hint: '' }] });
+    summarizeMock.mockResolvedValue({ ok: true, label: 'Доверие', summary: 'терапевт Анна' });
+    const res = await AIFacetJudgeService.review();
+    expect(putMock).not.toHaveBeenCalled();
+    expect(res.corrected).toBe(0);
+    expect(res.unchecked).toBe(1);
   });
 
   it('re-summarizes a flagged facet with the hint and stores the corrected summary', async () => {
