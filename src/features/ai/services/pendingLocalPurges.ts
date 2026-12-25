@@ -134,8 +134,8 @@ export async function retryPendingLocalPurges(uid: string, now = Date.now()): Pr
       const proceed = async (): Promise<boolean> => {
         const rows = readPendingLocalPurges(uid);
         if (rows !== null && !rows.some(d => d.documentId === item.documentId)) return false;
-        const now = (await db.getAll('documents')).find(d => d.id === item.documentId || d.linkedCloudId === item.documentId || d.uuid === item.documentId);
-        return !(now && !isExcludedFromAI(now));
+        const cur = (await db.getAll('documents')).find(d => d.id === item.documentId || d.linkedCloudId === item.documentId || d.uuid === item.documentId);
+        return !(cur && !isExcludedFromAI(cur));
       };
       const r = await purgeNoteDerivatives(item.documentId, uid, {
         assumeDerivatives: item.assume === true,

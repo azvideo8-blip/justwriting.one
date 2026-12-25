@@ -24,6 +24,25 @@ const a11y = item('accessibility');
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.11.62',
+    date: '2026-12-25',
+    announce: false,
+    items: [
+      fix(
+        '«Удалить разбор» не удалось довести до конца — кнопка остаётся кнопкой удаления, его можно повторить, а не запускать разбор заново.',
+        'If “Delete analysis” could not finish, the button stays a delete button — you can retry instead of starting a new analysis.',
+      ),
+      fix(
+        'Заметка, которую вернули в ИИ и заново разобрали, больше не теряет свежий разбор из-за отложенной дочистки после скрытия.',
+        'A note returned to the AI and analyzed again no longer loses its fresh analysis to a delayed cleanup from when it was hidden.',
+      ),
+      fix(
+        'Темы профиля ИИ: заметка, добавленная в тему в другой вкладке, не остаётся без пересказа, а «Профиль обновлён» появляется, только когда пересказ сохранён.',
+        'AI profile themes: a note added to a theme in another tab is no longer left out of the summary, and “Profile updated” appears only once the summary is saved.',
+      ),
+    ],
+  },
+  {
     version: '0.11.61',
     date: '2026-12-22',
     announce: false,
