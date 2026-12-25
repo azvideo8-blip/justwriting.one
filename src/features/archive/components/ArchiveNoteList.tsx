@@ -163,7 +163,8 @@ export function ArchiveNoteList({
       setAiBusyMap(m => ({ ...m, [session.id]: true }));
       try {
         const res = onClearAnalysis ? await onClearAnalysis(session.id) : { cloudSynced: true };
-        setAiProcessedMap(m => ({ ...m, [session.id]: false }));
+        // Аудит 0.11.61 (Н-1): не убралось — кнопка остаётся «удалить», повтор возможен.
+        if (!res.localFailed) setAiProcessedMap(m => ({ ...m, [session.id]: false }));
         // NB-1: оставшийся пересказ (дайджест/грань/портрет) попадёт в подсказки
         // ИИ — это ошибка, а не «удалено здесь, из облака позже».
         if (res.localFailed) showToast(t('ai_note_clear_derivatives_failed'), 'error');

@@ -194,7 +194,8 @@ export function DocumentPreview({
     setAnalyzing(true);
     try {
       const res = await onClearAnalysis(session.id);
-      setSummary(null);
+      // Аудит 0.11.61 (Н-1): не убралось — разбор остаётся на экране, удаление можно повторить.
+      if (!res.localFailed) setSummary(null);
       if (res.localFailed) showToast(t('ai_note_clear_derivatives_failed'), 'error');
       else if (res.cloudSynced) showToast(t('ai_note_cleared'), 'success');
       else showToast(t('ai_note_cleared_local_only'), 'warning');

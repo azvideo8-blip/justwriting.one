@@ -2,7 +2,8 @@
 // Настоящий ArchiveNoteList, моки только краёв: виртуализация, auth,
 // confirm-диалог. Харнесс — из ArchiveNoteList.sus11.
 // Мутации: cloudSynced всегда success — красный (1); убрать ветку localFailed —
-// красный (2); убрать catch-тост — красный (3).
+// красный (2); убрать catch-тост — красный (3). Аудит 0.11.61: «не разобрано» при
+// localFailed — красный (2: второе нажатие уходит в разбор).
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
@@ -85,6 +86,9 @@ describe('PIN-1: удаление разбора — исход назван', (
     await clickClear();
     expect(await screen.findByText('ai_note_clear_derivatives_failed')).toBeTruthy();
     expect(screen.queryByText('ai_note_cleared')).toBeNull();
+    // Аудит 0.11.61 (Н-1): тост просит повторить — кнопка осталась «удалить», а не «разобрать».
+    fireEvent.click(await screen.findByTitle(/ai_note_clear|Удалить разбор ИИ/));
+    await vi.waitFor(() => expect(onClearAnalysis).toHaveBeenCalledTimes(2));
   });
 
   it('бросок — error, не тишина', async () => {
