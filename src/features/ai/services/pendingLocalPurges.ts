@@ -128,11 +128,26 @@ export async function retryPendingLocalPurges(uid: string, now = Date.now()): Pr
         res.forgotten++;
         continue;
       }
+      // Аудит 0.11.61 (Н-2 Qoder, DA-1): решение «заметка ещё скрыта» — заново перед каждой
+      // частью. Повтор ждёт замок граней (пересказ — минуты); заметку за это время вернули в
+      // ИИ и разобрали заново — повтор удалял свежий разбор. Запись снята (вернули) — стоп.
+      const proceed = async (): Promise<boolean> => {
+        const rows = readPendingLocalPurges(uid);
+        if (rows !== null && !rows.some(d => d.documentId === item.documentId)) return false;
+        const now = (await db.getAll('documents')).find(d => d.id === item.documentId || d.linkedCloudId === item.documentId || d.uuid === item.documentId);
+        return !(now && !isExcludedFromAI(now));
+      };
       const r = await purgeNoteDerivatives(item.documentId, uid, {
         assumeDerivatives: item.assume === true,
         only: { digest: item.digest === true, facets: item.facets === true, portrait: item.portrait === true },
         ...(item.portraitSince !== undefined ? { portraitSince: item.portraitSince } : {}),
+        proceed,
       });
+      if (r.stopped === true || (item.analysis === true && !(await proceed()))) {
+        forgetPendingLocalPurge(uid, item.documentId);
+        res.forgotten++;
+        continue;
+      }
       // Разбор хранится и под локальным номером, и под uuid — убираем оба.
       let analysis = false;
       if (item.analysis === true) {
@@ -143,6 +158,18 @@ export async function retryPendingLocalPurges(uid: string, now = Date.now()): Pr
       }
       const still = { digest: r.digestFailed, facets: r.facetsFailed, portrait: r.portraitFailed, analysis };
       if (!still.digest && !still.facets && !still.portrait && !still.analysis) {
+        // Аудит 0.11.61: clearAnalysis при неполной уборке оставляет «разобрано» следом для
+        // повтора. Дочищено — снимаем: иначе любая следующая уборка заметки (откат загрузки,
+        // «убрать копию») считала бы, что производные есть, и стирала портрет.
+        if (doc) {
+          const tx = db.transaction('documents', 'readwrite');
+          const fresh = await tx.store.get(doc.id);
+          if (fresh?.aiProcessed && isExcludedFromAI(fresh)) {
+            const { aiProcessed: _dropped, ...rest } = fresh;
+            await tx.store.put(rest);
+          }
+          await tx.done;
+        }
         forgetPendingLocalPurge(uid, item.documentId);
         res.purged++;
         continue;

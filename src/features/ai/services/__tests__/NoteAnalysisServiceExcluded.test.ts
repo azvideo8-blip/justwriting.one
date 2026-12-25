@@ -16,6 +16,8 @@ vi.mock("../../../../core/data", () => ({
   DataProvider: {
     deleteSummary: vi.fn().mockResolvedValue(undefined),
     deleteEmbedding: vi.fn().mockResolvedValue(undefined),
+    // Аудит 0.11.61: без него уборка портрета падала и clear() молча отвечал localFailed.
+    updateProfile: vi.fn().mockResolvedValue(undefined),
     updateDocument: vi.fn().mockResolvedValue(undefined),
     // NB-3: get() больше не глотает отказ облака — мок края обязан быть полным.
     getSummary: vi.fn().mockResolvedValue(null),

@@ -249,7 +249,8 @@ describe('EX-1: повтор локальной уборки производн�
     emitDomainEvent({ type: 'note.excludedFromAI', documentId: DOC_ID, excluded: true });
     await vi.waitFor(() => expect(readPendingLocalPurges(USER)).toHaveLength(1));
     expect(await db.get('aiPortrait', 'singleton')).toBeDefined();
-    expect((await db.get('documents', DOC_ID))?.aiProcessed).toBeFalsy();
+    // Аудит 0.11.61: неполная уборка оставляет «разобрано» следом; повтор, дочистив, снимает.
+    expect((await db.get('documents', DOC_ID))?.aiProcessed).toBe(true);
 
     portraitRefusal.active = false;
     const res = await retryPendingLocalPurges(USER);
@@ -257,6 +258,7 @@ describe('EX-1: повтор локальной уборки производн�
     expect(res.purged).toBe(1);
     expect(await db.get('aiPortrait', 'singleton')).toBeUndefined();
     expect(readPendingLocalPurges(USER)).toEqual([]);
+    expect((await db.get('documents', DOC_ID))?.aiProcessed).toBeUndefined();
   });
 
   // Ревью выпуска 0.11.24: повтор переделывает только упавшие части. Грани падают

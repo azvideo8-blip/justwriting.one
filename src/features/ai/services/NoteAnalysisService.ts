@@ -435,17 +435,18 @@ export const NoteAnalysisService = {
     AILexiconService.clearCache();
     // Аудит 0.11.60: сбой удаления сводки/вектора обрывал всю уборку (хронология, темы,
     // облако) и в журнал повтора не шёл — теперь он часть `analysisFailed`.
-    const summaryLeft = await deleteSummaryAndEmbedding(documentId);
-    let analysisFailed = summaryLeft;
+    let analysisFailed = await deleteSummaryAndEmbedding(documentId);
 
     const db = await getLocalDb();
     const uuid = (await db.get('documents', documentId))?.uuid;
     analysisFailed = await purgeAnalysisDerivatives([...new Set([documentId, uuid].filter((x): x is string => !!x))]) || analysisFailed;
     const localFailed = purge.digestFailed || purge.facetsFailed || purge.portraitFailed || analysisFailed;
-    // Аудит 0.11.61 (Н-1): сводка не удалилась — «разобрано» остаётся, как и сама сводка.
-    // Иначе кнопка «Удалить разбор» превращалась в «разобрать» (вызов модели), а тост просил
-    // повторить удаление, которого больше нет; у видимой заметки повтора в журнале нет.
-    if (!summaryLeft) {
+    // Аудит 0.11.61 (Н-1): «разобрано» снимается, только если убралось всё. Иначе кнопка
+    // «Удалить разбор» превращалась в «разобрать» (вызов модели), а тост просил повторить
+    // удаление, которого больше нет; у видимой заметки повтора в журнале нет. Отметка — и
+    // след для повтора: без неё уборка не находит производных и портрет не трогает.
+    // Повтор из журнала (pendingLocalPurges) снимает её сам, когда дочистил.
+    if (!localFailed) {
       const tx = db.transaction('documents', 'readwrite');
       const fresh = await tx.store.get(documentId);
       if (fresh?.aiProcessed) {

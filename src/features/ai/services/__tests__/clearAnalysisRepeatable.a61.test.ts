@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import 'fake-indexeddb/auto';
 import { getLocalDb } from '../../../../core/storage/localDb';
+import { DataProvider } from '../../../../core/data';
 
 // Аудит 0.11.61 (Н-1): «Удалить разбор» кнопкой архива при сбое удаления сводки — «разобрано»
-// остаётся, кнопку можно нажать снова. Мутация: снимать aiProcessed без проверки summaryLeft — красный.
+// остаётся, кнопку можно нажать снова. Мутация: снимать aiProcessed без проверки localFailed — красный.
 const USER = 'user_a61_clear';
 const DOC = 'local_doc_a61_clear';
 vi.mock('../../../../shared/errors/reportError', () => ({ reportError: vi.fn() }));
@@ -52,6 +53,20 @@ describe('аудит 0.11.61 (Н-1): «Удалить разбор» при сб
     const again = await NoteAnalysisService.clearAnalysis(DOC);
     expect(again.localFailed).toBe(false);
     expect(await db.get('aiSummaries', DOC)).toBeUndefined();
+    expect((await db.get('documents', DOC))?.aiProcessed).toBeUndefined();
+  });
+  it('облако не убрало портрет — повторное нажатие убирает его снова (след «разобрано» не потерян)', async () => {
+    const { NoteAnalysisService } = await import('../NoteAnalysisService');
+    const db = await getLocalDb(USER);
+    await db.put('aiPortrait', { id: 'singleton', text: 'synthetic portrait', updatedAt: 1 } as any);
+    vi.mocked(DataProvider.updateProfile).mockRejectedValueOnce(new Error('SYNTHETIC_PROFILE_DOWN'));
+    const first = await NoteAnalysisService.clearAnalysis(DOC);
+    expect(first.localFailed).toBe(true);
+    expect((await db.get('documents', DOC))?.aiProcessed).toBe(true);
+    vi.mocked(DataProvider.updateProfile).mockClear();
+    const again = await NoteAnalysisService.clearAnalysis(DOC);
+    expect(again.localFailed).toBe(false);
+    expect(DataProvider.updateProfile).toHaveBeenCalledWith(USER, { aiPortrait: null });
     expect((await db.get('documents', DOC))?.aiProcessed).toBeUndefined();
   });
 });

@@ -23,6 +23,8 @@ export interface PurgeDerivativesResult {
   portraitFailed: boolean;
   /** Были ли у заметки производные (повтор после отказа помнит это, EX-1). */
   hadDerivatives: boolean;
+  /** Повтор: `proceed` ответил «нет» (заметку вернули в ИИ) — уборка остановлена, не упала. */
+  stopped?: boolean;
 }
 
 export async function purgeNoteDerivatives(
@@ -32,7 +34,12 @@ export async function purgeNoteDerivatives(
    *  и «производных нет» тут — не ответ. assumeDerivatives — только если первая
    *  попытка их нашла; only — переделать лишь упавшие части (ревью 0.11.24:
    *  иначе портрет стирался бы на каждом проходе, пока падает другая часть). */
-  opts?: { assumeDerivatives?: boolean; only?: { digest?: boolean; facets?: boolean; portrait?: boolean }; portraitSince?: number },
+  opts?: {
+    assumeDerivatives?: boolean; only?: { digest?: boolean; facets?: boolean; portrait?: boolean }; portraitSince?: number;
+    /** Аудит 0.11.61 (Н-2 Qoder, DA-1): повтор перечитывает решение («заметка ещё скрыта»)
+     *  перед каждой частью — пока он ждал замок граней, заметку могли вернуть и разобрать. */
+    proceed?: () => Promise<boolean>;
+  },
 ): Promise<PurgeDerivativesResult> {
   // Аудит 13.12 (Н-1/Н-5): сводка, вектор и дайджест, начатые до уборки, не пишутся
   // после неё — поднимаем до первого await.
@@ -40,6 +47,11 @@ export async function purgeNoteDerivatives(
   const db = await getLocalDb(ownerId);
   const result: PurgeDerivativesResult = { digestFailed: false, facetsFailed: false, portraitFailed: false, hadDerivatives: false };
   const part = (k: 'digest' | 'facets' | 'portrait') => !opts?.only || opts.only[k] === true;
+  const go = async () => {
+    if (result.stopped === true) return false;
+    if (opts?.proceed && !(await opts.proceed())) result.stopped = true;
+    return result.stopped !== true;
+  };
 
   // Месяц дайджеста читается ДО удаления хронологии: на полном удалении это
   // единственный оставшийся след того, в каком месяце лежала заметка.
@@ -74,7 +86,7 @@ export async function purgeNoteDerivatives(
   }
   // Дайджест, собранный по этой заметке (noteIds), — удаляется в любом месяце;
   // старый дайджест без номеров — в месяцах заметки, если у неё были производные.
-  if (part('digest')) try {
+  if (part('digest') && await go()) try {
     for (const d of await db.getAll('aiMonthlyDigest')) {
       const byIds = d.noteIds?.includes(noteId) === true;
       const legacyHere = d.noteIds === undefined && hadDerivatives && months.has(d.month);
@@ -117,7 +129,7 @@ export async function purgeNoteDerivatives(
     } catch { builtHere = null; }
     const regenerated = since !== undefined && othersClean && builtHere !== null
       && stored?.updatedAt === builtHere && builtHere > since;
-    if (part('portrait') && hadDerivatives && !regenerated) try {
+    if (part('portrait') && hadDerivatives && !regenerated && await go()) try {
       invalidatePortrait();
       await db.delete('aiPortrait', 'singleton');
       LocalStoreSyncService.scheduleStoreDelete('aiPortrait', 'singleton', 'any');
@@ -144,6 +156,7 @@ export async function purgeNoteDerivatives(
 
   if (part('facets')) try {
     await writeFacetStore(async (store) => {
+      if (!(await go())) return;
       // Аудит 0.11.60: чтение и запись — одной транзакцией. Снимок до неё (замок — только
       // этой вкладки) возвращал грани заметку, убранную уборкой в соседней вкладке.
       const tx = store.transaction();
