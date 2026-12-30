@@ -1,5 +1,3 @@
-READ ~/Projects/agent-scripts/AGENTS.MD BEFORE ANYTHING (skip if missing).
-
 # AGENTS.md
 
 Правила для любого ИИ-агента (Claude Code, Cursor, Copilot, Qoder, …) в этом репозитории. `CLAUDE.md` подключает этот файл и добавляет то, что относится только к Claude (правила `/code-review`).
@@ -40,6 +38,7 @@ READ ~/Projects/agent-scripts/AGENTS.MD BEFORE ANYTHING (skip if missing).
 - Границы слоёв (`core` ↛ `features`) — храповик: перенеси код или пошли событие, не `eslint-disable`.
 - **Каждый новый тест — мутацией красный:** убери механизм фикса → тест красный по нужной причине → верни. Зелёный тест, который никогда не был красным, ничего не доказал.
 - Поздняя правка общего кода (`src/shared/**`, хуки, сторы) — полный `npx vitest run`, не только свои файлы.
+- Сколько проверять: тесты своего изменения — один раз; полный `npx vitest run` — один раз в конце (и при поздней правке общего кода). Прошедшие тесты не повторять; замеры и сравнения старого с новым — только по просьбе. Упал под нагрузкой файл, не связанный с правкой, — прогнать его отдельно один раз; отдельно красный — искать причину. Синк, шифрование, миграции — проверять столько, сколько нужно.
 - Правка внешнего вида — её e2e-храповик в том же коммите (`rg` класса/текста/testid в `e2e/`).
 - Тяжёлое (vitest, e2e, сборка) — через `nice`: машина общая.
 
@@ -114,6 +113,7 @@ When editing existing code:
 - Don't refactor things that aren't broken.
 - Match existing style, even if you'd do it differently.
 - If you notice unrelated dead code, mention it - don't delete it.
+- Чужую ошибку, замеченную по пути, назови в конце отчёта и не чини в этом пакете — кроме случаев, когда без неё не работает твоя правка.
 
 When your changes create orphans:
 - Remove imports/variables/functions that YOUR changes made unused.
@@ -147,9 +147,9 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - **Дни обхода защищены (владелец 02.12):** в понедельник и четверг выпуска нет — дейлик в эти дни обходит область (режим B); разовые задания аудитору на пн/чт не ставить. Срочный выпуск (потеря данных, приватность) — исключение, с пометкой в выпускном коммите.
 - **Pace (owner 2026-11-04):** the next ordinary release waits until the daily audit has covered the previous one (`Проверенная версия` in `daily-audit/STATE.md`) and its findings are triaged; urgent fixes ship right away.
 - **Правка синка — свип поломок в тот же день:** изменён файл или тест из `scripts/mutations/sync-sweep.json` (поля `file`/`tests`) — `nice npm run sweep:sync` локально до пуша: «не применилось 0, выжило 0». Иначе дрейф якорей копится до недельных ворот (27.11: пять поломок не применялись с 0.11.4). С 0.11.30 тот же свип идёт и в CI ветки, если она меняет файлы синка; локальный прогон — первая проверка, CI — вторая.
-- **Mobile e2e locally before the release push** (owner, 2026-10-18 — standing approval to start Docker for this): `docker ps` first (don't touch foreign or someone else's `jw-stand-*`), `scripts/stand/up.sh` on the alt ports, `scripts/ci/mobile-e2e.sh`, then `scripts/stand/down.sh`. CI is the second check, not the first (one runner, ~56 min a round: the neighbor runner stays unused because that machine is busy with agent work, owner 2026-11-04).
+- **Mobile e2e перед выпуском — из CI ветки** (владелец 25.12, «через гитхаб»): job `mobile-e2e` ветки зелёный до переноса выпуска на `main`. Локальный стенд — для отладки e2e (Docker разрешён с 2026-10-18): `docker ps` first (don't touch foreign or someone else's `jw-stand-*`), `scripts/stand/up.sh` on the alt ports, `scripts/ci/mobile-e2e.sh`, then `scripts/stand/down.sh`.
 - **CI runs on every branch push** (not only `main`); a new push cancels the branch's old run. Push the working branch, get it green, then put the release on `main`. Deploy still counts only the `main` push run. The `main` run skips the heavy jobs when the identical tree already passed full CI on a branch (`already-green`, owner 2026-10-20), and the deploy no longer re-runs typecheck/tests — so put the release on `main` as the exact tree that went green on the branch (squash = same tree), not a re-edited one.
-- **A change that alters the look updates its e2e ratchet in the same commit:** `rg` the changed class/text/testid in `e2e/` before committing. Agent reports (Qoder etc.) must include the mobile e2e result, or the batch is not accepted; on agent work steps the branch CI `mobile-e2e` job counts as that result, and local runs are typecheck + full eslint + vitest of the changed area + seeds/sweep where they apply — full vitest and mobile e2e come from branch CI (owner 2026-11-03). The release push still needs mobile e2e run locally by the releaser (above).
+- **A change that alters the look updates its e2e ratchet in the same commit:** `rg` the changed class/text/testid in `e2e/` before committing. Agent reports (Qoder etc.) must include the mobile e2e result, or the batch is not accepted; on agent work steps the branch CI `mobile-e2e` job counts as that result, and local runs are typecheck + full eslint + vitest of the changed area + seeds/sweep where they apply — full vitest and mobile e2e come from branch CI (owner 2026-11-03).
 - **Version bump — all places must match:**
   1. `package.json` `"version"`.
   2. `package-lock.json` — run `npm install --package-lock-only` after bumping `package.json`.
@@ -176,7 +176,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Skills
 
-В `skills/<name>/SKILL.md` лежат workflow с шагами и критериями выхода. Если интент задачи совпадает с описанием skill — используй его и следуй шагам целиком (агенты без инструмента skill — читают `SKILL.md` сами). Новый skill: папка `kebab-case`, файл ровно `SKILL.md` с frontmatter `name` / `description` (одна фраза: когда применять), скрипты — в `skills/<name>/scripts/*.sh` (`#!/bin/bash`, `set -e`, статус в stderr, JSON в stdout), `SKILL.md` короче 500 строк, справка — отдельными файлами, скрипты чистят временные файлы trap'ом.
+В `skills/<name>/SKILL.md` лежат workflow с шагами и критериями выхода. Если интент задачи совпадает с описанием skill — открой его и возьми то, что подходит задаче (агенты без инструмента skill — читают `SKILL.md` сами). Правила этого файла (проверки, git, выпуск) главнее шагов skill. Новый skill: папка `kebab-case`, файл ровно `SKILL.md` с frontmatter `name` / `description` (одна фраза: когда применять), скрипты — в `skills/<name>/scripts/*.sh` (`#!/bin/bash`, `set -e`, статус в stderr, JSON в stdout), `SKILL.md` короче 500 строк, справка — отдельными файлами, скрипты чистят временные файлы trap'ом.
 
 Какой skill на какой интент: новая функция → `spec-driven-development`, затем `incremental-implementation` + `test-driven-development`; план → `planning-and-task-breakdown`; баг → `debugging-and-error-recovery`; ревью → `code-review-and-quality`; упрощение → `code-simplification`; API → `api-and-interface-design`; интерфейс → `frontend-ui-engineering`; выпуск → `shipping-and-launch` (порядок выпуска этого репо — чек-лист выше, он главнее).
 

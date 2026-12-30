@@ -317,6 +317,8 @@ For detailed accessibility requirements and testing tools, see `references/acces
 
 ## Verification
 
+Make visuals look better. Эталон — вид на компьютере (решение владельца); посмотри результат глазами на телефоне и на компьютере, исправь, не больше двух кругов.
+
 After building UI:
 
 - [ ] Component renders without console errors

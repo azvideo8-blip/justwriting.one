@@ -1,5 +1,3 @@
-READ ~/Projects/agent-scripts/AGENTS.MD BEFORE ANYTHING (skip if missing).
-
 # CLAUDE.md
 
 Все правила работы в репо — в `AGENTS.md` (git, пуш и выпуск, проверки, приватность, поведение агента, чек-лист выпуска, защищённые пути). Он подключён целиком:
