@@ -47,7 +47,7 @@ export function ChatDictationMic({ isMobile, setInputText }: {
     if (isListening || !isMobile) { void session.toggleListening(); return; }
     const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive, 'chat');
     if (decision === 'start') { void session.toggleListening({ noticeHandled: true }); return; }
-    setNotice({ vault: decision === 'vault', remaining: null, chat: true });
+    setNotice({ vault: decision === 'vault', remaining: null, chat: true, local: session.localEngine });
   };
   const onRecord = (dismiss: boolean) => {
     if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null, 'chat');

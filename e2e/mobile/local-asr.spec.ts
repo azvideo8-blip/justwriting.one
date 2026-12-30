@@ -45,7 +45,10 @@ test('диктовка на устройстве: живая модель, CSP �
   await editor.click();
   await editor.fill('Начало.');
 
-  await startDictation(page);
+  const notice = await startDictation(page);
+  // Лист перед записью — про устройство, а не про службу браузера (Google, Apple).
+  expect(notice).toMatch(/на этом устройстве/);
+  expect(notice).not.toMatch(/Google|Apple/);
   const row = page.locator('[data-write-toolbar] [data-dictation-row]');
   await expect(row, 'запись не началась').toBeVisible({ timeout: 20_000 });
   // Модель 33 МБ качается при первой записи; живой текст — после неё.

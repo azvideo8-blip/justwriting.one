@@ -431,6 +431,8 @@ export const aiTranslations: Translations = {
   // MF-5: лист «Голосовой ввод» на телефоне. Здесь, а не в writing: writing едет
   // в index-кусок, а лист ленивый (запас бюджета index — десятки байт).
   voice_sheet_where_audio: { ru: 'Голос уходит в службу распознавания речи браузера (Google, Apple) и превращается в текст.', en: 'Your voice goes to the browser speech recognition service (Google, Apple) and becomes text.' },
+  voice_sheet_where_audio_local: { ru: 'Голос распознаётся прямо на этом устройстве и никуда не отправляется.', en: 'Your voice is recognised right on this device and is not sent anywhere.' },
+  voice_sheet_where_text_local: { ru: 'Знаки препинания ставятся там же — текст к ИИ не уходит.', en: 'Punctuation is added on the device too — the text does not go to the AI.' },
   voice_sheet_where_text: { ru: 'Текст уходит в ИИ-сервис только ради знаков препинания — слова не меняются.', en: 'The text goes to the AI service only for punctuation — the words are not changed.' },
   voice_sheet_where_text_chat: { ru: 'Текст ляжет в поле ввода — к ИИ он уйдёт, только когда ты нажмёшь «Отправить».', en: 'The text goes into the input field — it reaches the AI only when you press Send.' },
   voice_sheet_cost: { ru: 'Тратит 1 запрос из дневного лимита. Осталось {remaining}.', en: 'Uses 1 request from the daily limit. {remaining} left.' },

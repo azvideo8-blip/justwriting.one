@@ -94,7 +94,7 @@ export function MobileWriteToolbar({
     const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive);
     if (decision === 'start') { dictation.startAfterNotice(); return; }
     void previewDictationCost(dictation.localEngine).then(remaining => {
-      setVoiceNotice({ vault: decision === 'vault', remaining });
+      setVoiceNotice({ vault: decision === 'vault', remaining, local: dictation.localEngine });
       setVoiceOpen(true);
     });
   };

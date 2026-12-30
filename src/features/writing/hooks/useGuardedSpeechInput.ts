@@ -60,10 +60,13 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
     const noticeSeen = typeof localStorage !== 'undefined' && noticeSeenFor(noticeUid, variant);
     const chat = variant === 'chat';
 
+    // Звук не покидает устройство: текст сейфа «в открытом виде, вне сейфа» про
+    // локальный движок неправда — у обоих случаев один текст.
+    const localDesc = chat ? 'voice_confirm_desc_chat_local' : 'voice_confirm_desc_local';
     if (isVault) {
       const ok = await confirm({
         title: t('voice_confirm_title'),
-        message: t(chat ? 'voice_confirm_vault_desc_chat' : 'voice_confirm_vault_desc'),
+        message: t(localEngine ? localDesc : chat ? 'voice_confirm_vault_desc_chat' : 'voice_confirm_vault_desc'),
         confirmLabel: t('voice_confirm_continue'),
         cancelLabel: t('common_cancel'),
       });
@@ -71,7 +74,7 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
     } else if (!noticeSeen) {
       const ok = await confirm({
         title: t('voice_confirm_title'),
-        message: t(chat ? 'voice_confirm_desc_chat' : 'voice_confirm_desc'),
+        message: t(localEngine ? localDesc : chat ? 'voice_confirm_desc_chat' : 'voice_confirm_desc'),
         confirmLabel: t('voice_confirm_ok'),
         cancelLabel: t('common_cancel'),
       });
@@ -80,7 +83,7 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
     }
 
     startListening();
-  }, [confirm, isListening, startListening, stopListening, t, user, variant]);
+  }, [confirm, isListening, localEngine, startListening, stopListening, t, user, variant]);
 
   return {
     isListening,
