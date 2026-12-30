@@ -85,7 +85,9 @@ export function MobileWriteToolbar({
   // открыт; запертый сейф или ни разу не открытый лист — точка остаётся.
   const vaultUnlocked = useEncryptionStore(s => s.isVaultUnlocked);
   const noticeUid = getCurrentUser()?.uid ?? null;
-  const showVaultWarn = isVaultActive && !isListening && (!vaultUnlocked || !voiceNoticeSeen(noticeUid));
+  // Голос уходит из сейфа открытым только через службу браузера: при распознавании
+  // на устройстве (local_asr) предупреждения сейфа у микрофона нет.
+  const showVaultWarn = isVaultActive && !dictation.localEngine && !isListening && (!vaultUnlocked || !voiceNoticeSeen(noticeUid));
 
   // MF-5: микрофон на телефоне. Отмеченное «Больше не показывать» — старт сразу,
   // в том же нажатии; иначе — лист, и старт уже из его «Записать».
@@ -248,7 +250,7 @@ export function MobileWriteToolbar({
               <IconButton
                 data-tour="mic"
                 onClick={onMic}
-                label={dictationMicLabel(isListening, isVaultActive, aiNoticeRemaining !== null, t)}
+                label={dictationMicLabel(isListening, isVaultActive && !dictation.localEngine, aiNoticeRemaining !== null, t)}
                 className={cn(
                   "w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer border shrink-0",
                   isListening

@@ -58,7 +58,9 @@ export function ChatDictationMic({ isMobile, setInputText }: {
   };
 
   const heard = `${liveText} ${interimText}`.trim();
-  const label = isListening ? t('voice_stop') : isVaultActive ? `${t('voice_start')} (${t('voice_vault_badge')})` : t('voice_start');
+  // Голос уходит из сейфа открытым только через службу браузера: при распознавании
+  // на устройстве (local_asr) предупреждения сейфа у микрофона нет.
+  const label = isListening ? t('voice_stop') : isVaultActive && !session.localEngine ? `${t('voice_start')} (${t('voice_vault_badge')})` : t('voice_start');
   return (
     <div className="relative shrink-0">
       {isListening && heard && (

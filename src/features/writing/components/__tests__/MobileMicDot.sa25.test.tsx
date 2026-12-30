@@ -6,12 +6,12 @@ import { render, screen, cleanup } from '@testing-library/react';
 import { MobileWriteToolbar } from '../MobileWriteToolbar';
 import { STORAGE_KEYS } from '../../../../shared/constants/storageKeys';
 
-const enc = vi.hoisted(() => ({ unlocked: true }));
+const enc = vi.hoisted(() => ({ unlocked: true, local: false }));
 vi.mock('../../../../shared/i18n', () => ({
   useLanguage: () => ({ t: (k: string) => k, tp: (k: string) => k, language: 'ru' }),
 }));
 vi.mock('../../hooks/useDictation', () => ({
-  useDictation: () => ({ isListening: false, phase: 'idle', toggle: vi.fn(), hasSupport: true, isVaultActive: true, aiNoticeRemaining: null }),
+  useDictation: () => ({ isListening: false, phase: 'idle', toggle: vi.fn(), hasSupport: true, isVaultActive: true, aiNoticeRemaining: null, localEngine: enc.local }),
 }));
 // R7F-015: отметка о предупреждении теперь по аккаунту — нужен предсказуемый uid.
 vi.mock('../../../../core/auth', () => ({ getCurrentUser: () => ({ uid: 'u_mic' }) }));
@@ -23,7 +23,18 @@ const dot = () => document.querySelector('[title="voice_vault_badge"]');
 const mic = () => screen.getByRole('button', { name: /voice_start/ });
 
 describe('SA-25: the vault dot at the microphone', () => {
-  beforeEach(() => { cleanup(); localStorage.clear(); enc.unlocked = true; });
+  beforeEach(() => { cleanup(); localStorage.clear(); enc.unlocked = true; enc.local = false; });
+
+  // Аудит 0.11.63 (Qoder, Н-3): при распознавании на устройстве голос из сейфа не
+  // уходит — ни точки, ни «открытым текстом» в подписи. Мутация: убрать
+  // `!dictation.localEngine` в showVaultWarn или в подписи → L1 красный.
+  it('L1: on-device recognition, vault locked: no dot, no warning in the label', () => {
+    enc.local = true;
+    enc.unlocked = false;
+    render(<MobileWriteToolbar onStop={vi.fn()} />);
+    expect(dot()).toBeNull();
+    expect(mic().getAttribute('aria-label')).toBe('voice_start');
+  });
 
   it('notice never seen: the dot and the warning outline are there', () => {
     render(<MobileWriteToolbar onStop={vi.fn()} />);

@@ -15,6 +15,7 @@ const s = vi.hoisted(() => ({
   showToast: vi.fn(),
   toggle: vi.fn(),
   vault: false,
+  local: false,
 }));
 
 vi.mock('../../../shared/i18n', () => ({
@@ -27,7 +28,7 @@ vi.mock('../../../features/writing/hooks/useGuardedSpeechInput', async (orig) =>
   useGuardedSpeechInput: ({ onSessionEnd, onUnmountText }: { onSessionEnd: (t: string) => void; onUnmountText?: (t: string) => void }) => {
     s.onSessionEnd = onSessionEnd;
     s.onUnmountText = onUnmountText ?? null;
-    return { isListening: false, liveText: '', interimText: '', hasSupport: true, isVaultActive: s.vault, toggleListening: s.toggle };
+    return { isListening: false, liveText: '', interimText: '', hasSupport: true, isVaultActive: s.vault, localEngine: s.local, toggleListening: s.toggle };
   },
 }));
 
@@ -52,6 +53,20 @@ describe('микрофон в разговоре с ИИ', () => {
     s.toggle.mockClear();
     s.showToast.mockClear();
     s.vault = false;
+    s.local = false;
+  });
+
+  // Аудит 0.11.63 (Qoder, Н-3): «Сейф: голос передаётся открытым текстом» при
+  // распознавании на устройстве неправда. Мутация: убрать `!session.localEngine` → V1 красный.
+  it('V1: сейф и распознавание на устройстве — подпись без «открытым текстом»; без local — с ним', () => {
+    s.vault = true;
+    s.local = true;
+    render(<Harness isMobile={false} />);
+    expect(mic().getAttribute('aria-label')).toBe('voice_start');
+    cleanup();
+    s.local = false;
+    render(<Harness isMobile={false} />);
+    expect(mic().getAttribute('aria-label')).toBe('voice_start (voice_vault_badge)');
   });
 
   it('1. компьютер: нажатие запускает запись, сказанное дописывается к набранному', () => {

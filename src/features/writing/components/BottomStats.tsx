@@ -52,7 +52,10 @@ export function BottomStats({ onPlay, onPause, onStop, compact, saveStatus = 'id
     }))
   );
 
-  const { isListening, toggle, hasSupport, isVaultActive, aiNoticeRemaining } = useDictation();
+  const { isListening, toggle, hasSupport, isVaultActive: vaultOn, aiNoticeRemaining, localEngine } = useDictation();
+  // Голос уходит из сейфа открытым только через службу браузера: при распознавании
+  // на устройстве (local_asr) предупреждения сейфа у микрофона нет.
+  const isVaultActive = vaultOn && !localEngine;
 
 
   const { status, seconds, wordGoal, timerDuration, sessionType, timeGoalExplicit, sessionStartWords, sessionStartSeconds, setWordGoal, setTimerDuration } = useTimerStore(

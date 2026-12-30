@@ -80,8 +80,10 @@ export class TinyAsrRecognition implements Handlers {
   interimResults = true;
   lang = 'ru-RU';
   readonly replacesFinals = true;
-  // Первая запись ждёт скачивания модели; дальше остановка — доли секунды.
-  readonly stopWatchdogMs = 180_000;
+  // Остановка ждёт модель: пока она качается (36 МБ, на мобильном — минуты), страховка
+  // не обрывает запись со сказанным в очереди (аудит 0.11.63); дальше — 180 с.
+  get stopWatchdogMs(): number { return this.loading ? 900_000 : 180_000; }
+  private loading = false;
   onstart: Handlers['onstart'] = null;
   onresult: Handlers['onresult'] = null;
   onerror: Handlers['onerror'] = null;
@@ -143,7 +145,8 @@ export class TinyAsrRecognition implements Handlers {
   /** @internal — сообщения воркера текущей записи. */
   onWorker(m: FromWorker): void {
     if (this.done || ('seq' in m && m.seq !== this.seq)) return;
-    if (m.type === 'downloading') this.onerror?.({ error: LOCAL_ASR_DOWNLOADING });
+    if (m.type === 'downloading') { this.loading = true; this.onerror?.({ error: LOCAL_ASR_DOWNLOADING }); }
+    else if (m.type === 'ready') this.loading = false;
     else if (m.type === 'events') this.publish(m.ev);
     else if (m.type === 'stopped') {
       this.publish(m.ev);
