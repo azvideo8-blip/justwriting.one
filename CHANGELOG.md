@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.63 — 2026-12-30
+
+- **[RU]** Политика конфиденциальности описывает распознавание речи на устройстве: при нём звук никуда не уходит, а знаки препинания ставятся без ИИ. Пока оно включено не у всех — у остальных диктовка работает как раньше.
+- **[EN]** The privacy policy now describes on-device speech recognition: the audio stays on your device and punctuation is added without the AI. It is not enabled for everyone yet — for everyone else dictation works as before.
+
 ## 0.11.62 — 2026-12-25
 
 - **[RU]** «Удалить разбор» не удалось довести до конца — кнопка остаётся кнопкой удаления, его можно повторить, а не запускать разбор заново.
