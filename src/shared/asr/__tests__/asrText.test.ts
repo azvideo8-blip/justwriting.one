@@ -2,7 +2,7 @@
 // Мутации: `replace` дописывает вместо замены → R1 красный; пробел перед
 // слитным словом или после разрыва абзаца → W1/W2 красные.
 import { describe, it, expect } from 'vitest';
-import { applyAsrEvents, asrWordsToText, emptyAsrState } from '../asrText';
+import { looksLikeAsrFile, applyAsrEvents, asrWordsToText, emptyAsrState } from '../asrText';
 
 const w = (text: string, join?: boolean) => (join ? { text, join } : { text });
 
@@ -32,5 +32,23 @@ describe('applyAsrEvents', () => {
     let s = applyAsrEvents(emptyAsrState(), [{ type: 'commit', words: [w('Пошёл'), w('в'), w('парк')] }]);
     s = applyAsrEvents(s, [{ type: 'replace', words: [w('Пошёл'), w('в'), w('парк.')] }]);
     expect(asrWordsToText(s.committed)).toBe('Пошёл в парк.');
+  });
+});
+
+// Ревью 0.11.63: на отсутствующий /asr/* nginx отдаёт index.html с 200 — в кэш не кладём.
+// Мутация: `looksLikeAsrFile` всегда true → V1 красный.
+describe('looksLikeAsrFile', () => {
+  const bytes = (...b: number[]) => new Uint8Array(b).buffer;
+  const html = new TextEncoder().encode('<!doctype html><html>').buffer;
+  it('V1: страница вместо файла не годится — по типу и по байтам', () => {
+    expect(looksLikeAsrFile('en-ru-uk.tzf.gz', html, 'text/html; charset=utf-8')).toBe(false);
+    expect(looksLikeAsrFile('en-ru-uk.tzf.gz', html, null)).toBe(false);
+    expect(looksLikeAsrFile('tinyasr.wasm', html, 'application/octet-stream')).toBe(false);
+    expect(looksLikeAsrFile('tinyasr.wasm', bytes(0x1f, 0x8b, 0, 0), 'application/wasm')).toBe(false);
+  });
+  it('V2: настоящие файлы годятся, в том числе уже распакованный .gz', () => {
+    expect(looksLikeAsrFile('tinyasr.wasm', bytes(0x00, 0x61, 0x73, 0x6d, 1), 'application/wasm')).toBe(true);
+    expect(looksLikeAsrFile('silero_vad.onnx.gz', bytes(0x1f, 0x8b, 8, 0), 'application/gzip')).toBe(true);
+    expect(looksLikeAsrFile('tinypar.tpar.gz', bytes(0x54, 0x50, 0x41, 0x52), 'application/octet-stream')).toBe(true);
   });
 });

@@ -7,7 +7,7 @@
 // запрещает компиляцию, а воркер из /assets/ получает свою политику из своего
 // ответа, где CSP нет (deploy/nginx.conf, location /assets/).
 
-import type { AsrEvent } from './asrText';
+import { looksLikeAsrFile, type AsrEvent } from './asrText';
 
 interface Ex {
   memory: WebAssembly.Memory;
@@ -84,6 +84,7 @@ async function file(name: string): Promise<ArrayBuffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${name}: ${res.status}`);
   const buf = await res.arrayBuffer();
+  if (!looksLikeAsrFile(name, buf, res.headers.get('content-type'))) throw new Error(`${name}: не файл движка`);
   await cache?.put(url, new Response(buf.slice(0))).catch(() => { /* квота: в следующий раз скачаем снова */ });
   return buf;
 }

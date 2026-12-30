@@ -47,10 +47,21 @@ function getWorker(): Worker {
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
   if (!worker) {
     worker = new Worker(new URL('./tinyasr.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<FromWorker>) => owner?.(e.data);
-    worker.onerror = (e) => { e.preventDefault(); owner?.({ type: 'error', message: e.message || 'worker' }); };
+    worker.onmessage = (e: MessageEvent<FromWorker>) => fromWorker(e.data);
+    worker.onerror = (e) => { e.preventDefault(); fromWorker({ type: 'error', message: e.message || 'worker' }); };
   }
   return worker;
+}
+// Сбой воркера гасит движок и без текущей записи: сбой при загрузке после отмены
+// иначе терялся, а воркер (failed) молча глотал следующую запись (ревью 0.11.63).
+function fromWorker(m: FromWorker) {
+  if (m.type === 'error') {
+    broken = true;
+    worker?.terminate();
+    worker = null;
+    console.error('[tinyasr]', m.message);
+  }
+  owner?.(m);
 }
 function send(m: ToWorker, transfer: Transferable[] = []) { getWorker().postMessage(m, transfer); }
 function scheduleIdle() {
@@ -140,13 +151,7 @@ export class TinyAsrRecognition implements Handlers {
       owner = null;
       scheduleIdle();
       this.onend?.();
-    } else if (m.type === 'error') {
-      broken = true;
-      worker?.terminate();
-      worker = null;
-      console.error('[tinyasr]', m.message);
-      this.fail(LOCAL_ASR_UNAVAILABLE);
-    }
+    } else if (m.type === 'error') this.fail(LOCAL_ASR_UNAVAILABLE);
   }
 
   private publish(ev: AsrEvent[]) {

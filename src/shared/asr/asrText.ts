@@ -21,6 +21,18 @@ export interface AsrState {
 
 export const emptyAsrState = (): AsrState => ({ committed: [], pending: [] });
 
+/** Похоже ли скачанное на файл движка. На отсутствующий `/asr/*` nginx отдаёт
+ *  index.html с 200 (try_files), портал Wi-Fi — свою страницу: такое в кэш не
+ *  кладётся, иначе распознавание на устройстве сломано навсегда (ревью 0.11.63). */
+export function looksLikeAsrFile(name: string, buf: ArrayBuffer, contentType: string | null): boolean {
+  if (contentType?.includes('text/html')) return false;
+  const b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  // Wasm браузер отдаёт уже раскодированным (Content-Encoding) — магия видна всегда.
+  if (name.endsWith('.wasm')) return b[0] === 0x00 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d;
+  // .gz сервер мог отдать с Content-Encoding (тогда байты уже распакованы): главное — не страница.
+  return b.length > 0 && b[0] !== 0x3c && !(b[0] === 0xef && b[3] === 0x3c);
+}
+
 const isBreak = (w: AsrWord) => w.text === '\n' || w.text === '\n\n';
 
 /** Слова в текст: пробел между словами, кроме слитных и соседних с разрывом. */
