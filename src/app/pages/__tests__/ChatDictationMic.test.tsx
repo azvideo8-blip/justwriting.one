@@ -69,7 +69,7 @@ describe('микрофон в разговоре с ИИ', () => {
     expect(await screen.findByText('voice_sheet_where_text_chat')).toBeInTheDocument();
     expect(screen.queryByText('voice_sheet_where_text')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'voice_sheet_record' }));
-    expect(s.toggle).toHaveBeenCalledWith({ noticeHandled: true });
+    expect(s.toggle).toHaveBeenCalledWith({ noticeHandled: true, local: false });
   });
 
   it('3. телефон с сейфом: лист каждый раз, даже после «Больше не показывать»', async () => {

@@ -45,14 +45,16 @@ export function ChatDictationMic({ isMobile, setInputText }: {
 
   const onMic = () => {
     if (isListening || !isMobile) { void session.toggleListening(); return; }
-    const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive, 'chat');
-    if (decision === 'start') { void session.toggleListening({ noticeHandled: true }); return; }
+    const local = session.localEngine;
+    const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive, 'chat', local);
+    if (decision === 'start') { void session.toggleListening({ noticeHandled: true, local }); return; }
     setNotice({ vault: decision === 'vault', remaining: null, chat: true, local: session.localEngine });
   };
   const onRecord = (dismiss: boolean) => {
-    if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null, 'chat');
+    const local = notice?.local === true;
+    if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null, 'chat', local);
     setNotice(null);
-    void session.toggleListening({ noticeHandled: true });
+    void session.toggleListening({ noticeHandled: true, local });
   };
 
   const heard = `${liveText} ${interimText}`.trim();

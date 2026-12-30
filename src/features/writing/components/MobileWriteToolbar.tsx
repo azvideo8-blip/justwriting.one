@@ -91,18 +91,20 @@ export function MobileWriteToolbar({
   // в том же нажатии; иначе — лист, и старт уже из его «Записать».
   const onMic = () => {
     if (isListening) { toggle(); return; }
-    const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive);
-    if (decision === 'start') { dictation.startAfterNotice(); return; }
+    const local = dictation.localEngine;
+    const decision = voiceNoticeDecision(getCurrentUser()?.uid ?? null, isVaultActive, 'note', local);
+    if (decision === 'start') { dictation.startAfterNotice(false, local); return; }
     void previewDictationCost(dictation.localEngine).then(remaining => {
       setVoiceNotice({ vault: decision === 'vault', remaining, local: dictation.localEngine });
       setVoiceOpen(true);
     });
   };
   const onRecord = (dismiss: boolean) => {
-    if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null);
+    const local = voiceNotice?.local === true;
+    if (dismiss) dismissVoiceNotice(getCurrentUser()?.uid ?? null, 'note', local);
     setVoiceOpen(false);
     // Лист сам показывает «нет интернета» до «Записать» — тост не дублирует.
-    dictation.startAfterNotice(typeof navigator !== 'undefined' && navigator.onLine === false);
+    dictation.startAfterNotice(typeof navigator !== 'undefined' && navigator.onLine === false, local);
   };
   const isIdle = status === 'idle';
   // MQ-3: восстановленный черновик сохраняется сразу, без начатой сессии.

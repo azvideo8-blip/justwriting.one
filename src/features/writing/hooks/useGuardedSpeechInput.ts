@@ -39,13 +39,15 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
   /** MF-5: `noticeHandled` — предупреждение уже показал лист на телефоне, и
    *  нажатие «Записать» — это и есть согласие. Старт идёт в том же такте, без
    *  await до startListening: иначе iOS не даёт микрофон. */
-  const toggleListening = useCallback(async (opts?: { noticeHandled?: boolean }) => {
+  /** `local` — какой движок описывал показанный лист. Не тот, что стартует сейчас, —
+   *  лист не считается: идёт обычное предупреждение (аудит безопасности 30.12). */
+  const toggleListening = useCallback(async (opts?: { noticeHandled?: boolean; local?: boolean }) => {
     if (isListening) {
       stopListening();
       return;
     }
-    if (opts?.noticeHandled) {
-      markDictationNoticeSeen(user?.uid ?? null, variant);
+    if (opts?.noticeHandled && opts.local === localEngine) {
+      markDictationNoticeSeen(user?.uid ?? null, variant, localEngine);
       startListening();
       return;
     }
@@ -57,7 +59,7 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
     // он не «другой зарегистрированный аккаунт», и подметание при выходе его
     // стирает (LS-6).
     const noticeUid = user?.uid ?? 'guest';
-    const noticeSeen = typeof localStorage !== 'undefined' && noticeSeenFor(noticeUid, variant);
+    const noticeSeen = typeof localStorage !== 'undefined' && noticeSeenFor(noticeUid, variant, localEngine);
     const chat = variant === 'chat';
 
     // Звук не покидает устройство: текст сейфа «в открытом виде, вне сейфа» про
@@ -79,7 +81,7 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
         cancelLabel: t('common_cancel'),
       });
       if (!ok) return;
-      markDictationNoticeSeen(user?.uid ?? null, variant);
+      markDictationNoticeSeen(user?.uid ?? null, variant, localEngine);
     }
 
     startListening();
@@ -99,14 +101,20 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
   };
 }
 
-/** Полное предупреждение (V2, с пунктуацией) покрывает и чат; чатовое — только чат. */
-function noticeSeenFor(uid: string, variant: DictationVariant): boolean {
+/** Полное предупреждение (V2, с пунктуацией) покрывает и чат; чатовое — только чат.
+ *  Облачное покрывает локальное; локальное — только локальное. */
+function noticeSeenFor(uid: string, variant: DictationVariant, local = false): boolean {
   if (localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_V2(uid)) === '1') return true;
+  if (local && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_LOCAL(uid)) === '1') return true;
   return variant === 'chat' && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_CHAT(uid)) === '1';
 }
 
-function markDictationNoticeSeen(uid: string | null, variant: DictationVariant): void {
+function markDictationNoticeSeen(uid: string | null, variant: DictationVariant, local: boolean): void {
   try {
+    if (local) {
+      localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_LOCAL(uid ?? 'guest'), '1');
+      return;
+    }
     if (variant === 'chat') {
       localStorage.setItem(STORAGE_KEYS.DICTATION_NOTICE_SEEN_CHAT(uid ?? 'guest'), '1');
       return;
@@ -124,10 +132,11 @@ function markDictationNoticeSeen(uid: string | null, variant: DictationVariant):
 /** MF-5: показывать ли лист «Голосовой ввод» перед записью на телефоне. С сейфом —
  *  всегда и без галочки; приватную часть — хотя бы раз (V2); дальше — пока не
  *  отмечено «Больше не показывать» этим человеком. */
-export function voiceNoticeDecision(uid: string | null, vault: boolean, variant: DictationVariant = 'note'): 'vault' | 'sheet' | 'start' {
+export function voiceNoticeDecision(uid: string | null, vault: boolean, variant: DictationVariant = 'note', local = false): 'vault' | 'sheet' | 'start' {
   if (vault) return 'vault';
   try {
-    if (!uid || !noticeSeenFor(uid, variant)) return 'sheet';
+    if (!uid || !noticeSeenFor(uid, variant, local)) return 'sheet';
+    if (local && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_LOCAL(uid)) === '1') return 'start';
     if (localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid)) === '1') return 'start';
     if (variant === 'chat' && localStorage.getItem(STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_CHAT(uid)) === '1') return 'start';
   } catch {
@@ -136,8 +145,9 @@ export function voiceNoticeDecision(uid: string | null, vault: boolean, variant:
   return 'sheet';
 }
 
-export function dismissVoiceNotice(uid: string | null, variant: DictationVariant = 'note'): void {
+export function dismissVoiceNotice(uid: string | null, variant: DictationVariant = 'note', local = false): void {
   if (!uid) return;
-  const key = variant === 'chat' ? STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_CHAT(uid) : STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid);
+  const key = local ? STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_LOCAL(uid)
+    : variant === 'chat' ? STORAGE_KEYS.DICTATION_NOTICE_DISMISSED_CHAT(uid) : STORAGE_KEYS.DICTATION_NOTICE_DISMISSED(uid);
   try { localStorage.setItem(key, '1'); } catch { /* приватный режим */ }
 }

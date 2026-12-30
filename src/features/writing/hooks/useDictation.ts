@@ -96,7 +96,8 @@ export interface DictationApi extends DictationSnapshot {
   toggle: () => void;
   /** MF-5: старт после листа «Голосовой ввод» (предупреждение уже показано). */
   /** `offlineShown` — лист уже сказал «нет интернета»; тост не повторяем. */
-  startAfterNotice: (offlineShown?: boolean) => void;
+  /** `local` — движок, который описывал показанный лист (local_asr). */
+  startAfterNotice: (offlineShown?: boolean, local?: boolean) => void;
   stop: () => void;
   cancel: () => void;
 }
@@ -126,7 +127,7 @@ let snapshot: DictationSnapshot = IDLE;
 let waveLevels: number[] = EMPTY_LEVELS;
 let ownerToken: symbol | null = null;
 const listeners = new Set<() => void>();
-let hostCommands: { toggle: () => void; startAfterNotice: (offlineShown?: boolean) => void; stop: () => void; cancel: () => void } | null = null;
+let hostCommands: { toggle: () => void; startAfterNotice: (offlineShown?: boolean, local?: boolean) => void; stop: () => void; cancel: () => void } | null = null;
 
 function notify(): void {
   listeners.forEach(l => l());
@@ -414,7 +415,7 @@ export function useDictation(): DictationApi {
     session.isVaultActive, session.localEngine, meter.level, meter.failed, processing, seconds, aiNotice, yielded, meterAllowed,
   ]);
 
-  const begin = useCallback((noticeHandled: boolean, offlineShown = false) => {
+  const begin = useCallback((noticeHandled: boolean, offlineShown = false, local = false) => {
     if (processing) return;
     if (session.isListening) {
       session.stopListening();
@@ -447,10 +448,10 @@ export function useDictation(): DictationApi {
     void aiDeps.noteHidden(docId ?? undefined).then(hidden => {
       if (hidden) setAiNotice({ yes: false, remaining: 0 });
     });
-    void session.toggleListening({ noticeHandled });
+    void session.toggleListening({ noticeHandled, local });
   }, [processing, session, showToast, t]);
   const toggle = useCallback(() => begin(false), [begin]);
-  const startAfterNotice = useCallback((offlineShown?: boolean) => begin(true, offlineShown), [begin]);
+  const startAfterNotice = useCallback((offlineShown?: boolean, local?: boolean) => begin(true, offlineShown, local), [begin]);
 
   const stop = useCallback(() => {
     session.stopListening();
@@ -522,7 +523,7 @@ export function useDictation(): DictationApi {
     return {
       ...remote,
       toggle: () => { proxyOrTakeOver(c => c.toggle(), toggle); },
-      startAfterNotice: (offlineShown?: boolean) => { proxyOrTakeOver(c => c.startAfterNotice(offlineShown), () => startAfterNotice(offlineShown)); },
+      startAfterNotice: (offlineShown?: boolean, local?: boolean) => { proxyOrTakeOver(c => c.startAfterNotice(offlineShown, local), () => startAfterNotice(offlineShown, local)); },
       stop: () => { proxyOrTakeOver(c => c.stop(), stop); },
       cancel: () => { proxyOrTakeOver(c => c.cancel(), cancel); },
     };
