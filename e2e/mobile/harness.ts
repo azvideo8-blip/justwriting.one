@@ -115,6 +115,16 @@ export function revokeChatInsightsFlag(): void {
   psql(`delete from public.feature_flags where name = 'chat_insights';`);
 }
 
+/** Флаг local_asr (распознавание на устройстве) — тем же путём, что chat_insights. */
+export function grantLocalAsrFlag(): void {
+  psql(`insert into public.feature_flags (name, enabled_for) values ('local_asr', 'owner')
+on conflict (name) do update set enabled_for = 'owner', updated_at = now();`);
+}
+
+export function revokeLocalAsrFlag(): void {
+  psql(`delete from public.feature_flags where name = 'local_asr';`);
+}
+
 /** MV-8: флаг note_morph (переезд заголовка в читалку) — тем же путём, что chat_insights. */
 export function grantNoteMorphFlag(): void {
   psql(`insert into public.feature_flags (name, enabled_for) values ('note_morph', 'owner')

@@ -3,6 +3,7 @@ import { useLanguage } from '../i18n';
 import { useToast } from '../components/Toast';
 import { hasOnlyTouchPointer } from '../utils/touchPointer';
 import { reportError } from '../errors/reportError';
+import { LOCAL_ASR_DOWNLOADING, LOCAL_ASR_UNAVAILABLE, TinyAsrRecognition, localAsrSupported } from '../asr/TinyAsrRecognition';
 
 interface SpeechRecognitionResult {
   isFinal: boolean;
@@ -29,13 +30,16 @@ interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
-  onstart: () => void;
-  onresult: (event: SpeechRecognitionEvent) => void;
-  onerror: (event: SpeechRecognitionErrorEvent) => void;
-  onend: () => void;
+  onstart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
   start: () => void;
   stop: () => void;
   abort: () => void;
+  /** Локальный движок: финал [0] — всё закреплённое, второй проход переписывает его. */
+  replacesFinals?: boolean;
+  stopWatchdogMs?: number;
 }
 
 interface UseSpeechInputProps {
@@ -45,11 +49,18 @@ interface UseSpeechInputProps {
   onError?: ((error: string) => void) | undefined;
   /** Вызывается ОДИН раз на сессию: после stop'а, нажатого человеком, или после
    *  сбоя, когда часть текста уже распознана. Пустой текст не доставляется. */
-  onSessionEnd: (fullText: string) => void;
+  onSessionEnd: (fullText: string, meta?: SpeechSessionMeta) => void;
   /** Экран письма размонтирован во время записи (смена маршрута, панель LifeLog):
    *  собранное, включая interim-хвост, отдаётся человеку, а не пропадает. В стор
    *  здесь не вставляем — за размонтированным экраном некому вести автосохранение. */
   onUnmountText?: ((fullText: string) => void) | undefined;
+  /** Флаг `local_asr`: распознавание на устройстве (tinyasr), где браузер его тянет. */
+  localEngine?: boolean | undefined;
+}
+
+export interface SpeechSessionMeta {
+  /** Текст распознан на устройстве: знаки уже расставлены, звук никуда не уходил. */
+  local: boolean;
 }
 
 // Chrome обрывает continuous-сессию сам после длинной паузы. Мы перезапускаем её
@@ -78,7 +89,7 @@ function sameOrGrowing(prev: string, next: string): boolean {
   return a === b || b.startsWith(a) || a.startsWith(b);
 }
 
-export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpeechInputProps) {
+export function useSpeechInput({ onSessionEnd, onError, onUnmountText, localEngine = false }: UseSpeechInputProps) {
   const [isListening, setIsListening] = useState(false);
   const [liveText, setLiveText] = useState('');
   // Хвост-черновик отдельным полем: панель записи (D-4) показывает его светлее
@@ -86,7 +97,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
   const [interimText, setInterimText] = useState('');
 
   // Use lazy state initialization to check support and avoid synchronous setState in useEffect
-  const [hasSupport] = useState(() => {
+  const [webSpeechSupport] = useState(() => {
     if (typeof window === 'undefined') return false;
     const win = window as unknown as {
       SpeechRecognition?: unknown;
@@ -94,6 +105,11 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     };
     return !!(win.SpeechRecognition || win.webkitSpeechRecognition);
   });
+  // Флаг приходит с сервера после монтирования, а сбой загрузки модели выключает
+  // локальный движок до перезагрузки — поэтому каждый рендер, а не один раз.
+  const useLocal = localEngine && localAsrSupported();
+  const hasSupport = webSpeechSupport || useLocal;
+  const localSessionRef = useRef(false);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   // Финальные фразы по индексу результата: одно и то же событие, пришедшее
@@ -153,7 +169,8 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     setIsListening(false);
     // Пустая сессия (человек молчал, движок умер) не должна рождать ни
     // вставку, ни запрос пунктуации.
-    if (full) onSessionEnd(full);
+    // Метка только у локальной записи: путь браузера зовётся как до local_asr.
+    if (full) { if (localSessionRef.current) onSessionEnd(full, { local: true }); else onSessionEnd(full); }
     // Человек нажал «■», а слов нет: сказать, что не расслышали, а не молчать —
     // иначе это выглядит как сломанная кнопка (видео владельца 2026-10-17).
     else if (wantStopRef.current) showToast(t('voice_nothing_heard'), 'info');
@@ -188,7 +205,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
       stopTimerRef.current = null;
       if (recognitionRef.current !== recognition || deliveredRef.current) return;
       abandonEngine(recognition, 'STOP_NO_END');
-    }, STOP_WATCHDOG_MS);
+    }, recognition.stopWatchdogMs ?? STOP_WATCHDOG_MS);
   }, [abandonEngine]);
 
   const cancel = useCallback(() => {
@@ -216,7 +233,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
     };
-    const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition;
+    const SpeechRecognition = useLocal ? TinyAsrRecognition : win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
 
     if (recognitionRef.current) {
@@ -240,6 +257,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     setLiveText(keepSaid ? finalsRef.current.filter(Boolean).join(' ') : '');
 
     const recognition = new SpeechRecognition();
+    localSessionRef.current = useLocal;
 
     recognition.continuous = true;
     recognition.interimResults = true;
@@ -272,7 +290,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
           // под индексом 0: запись по индексу оставляла только последнюю фразу
           // («что-то вставилось, но не всё», 0.9.34). Другая фраза в занятом
           // слоте — новая фраза: она встаёт в конец, и счёт сдвигается за неё.
-          if (prev && !sameOrGrowing(prev, transcript)) {
+          if (prev && !recognition.replacesFinals && !sameOrGrowing(prev, transcript)) {
             slot = finalsRef.current.length;
             indexOffsetRef.current = slot - i;
           }
@@ -289,6 +307,17 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
       if (!isCurrent()) return;
+      if (event.error === LOCAL_ASR_DOWNLOADING) {
+        // Не сбой: первая запись качает модель, сказанное ждёт её и не теряется.
+        showToast(t('voice_local_downloading'), 'info');
+        return;
+      }
+      if (event.error === LOCAL_ASR_UNAVAILABLE) {
+        // Следующее нажатие пойдёт через браузер (localAsrSupported() = false).
+        showToast(t('voice_local_unavailable'), 'warning');
+        deliver();
+        return;
+      }
       console.error('[useSpeechInput] Speech recognition error', event.error);
       onError?.(event.error);
       // Потребитель мог перезапустить распознавание прямо из onError (уступка
@@ -378,7 +407,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
 
     recognitionRef.current = recognition;
     recognition.start();
-  }, [hasSupport, language, publishLive, deliver, abandonEngine, clearWatchdogs, onError, showToast, t]);
+  }, [hasSupport, useLocal, language, publishLive, deliver, abandonEngine, clearWatchdogs, onError, showToast, t]);
 
   // MB-10: уход в фон во время записи — то же самое, что нажатие «Стоп»:
   // собранное отдаётся и дописывается, микрофон остаётся выключенным.
@@ -416,5 +445,7 @@ export function useSpeechInput({ onSessionEnd, onError, onUnmountText }: UseSpee
     stopListening,
     cancel,
     hasSupport,
+    /** Следующая запись пойдёт локальным движком (без ИИ-пунктуации). */
+    localEngine: useLocal,
   };
 }

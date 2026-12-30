@@ -46,3 +46,7 @@ out-orderings.json
 
 # Векторы стенда замеров (синтетика, но большая; пересоздаётся командой выше)
 scripts/ai-bench/.cache/
+
+# Локальное распознавание: файлы tinyasr качает scripts/fetch-asr.mjs при сборке.
+public/asr/*.wasm
+public/asr/*.gz

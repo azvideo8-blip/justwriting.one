@@ -72,6 +72,16 @@ export async function answerCountReasoningEnabled(uid: string | undefined): Prom
 }
 
 /**
+ * Флаг `local_asr`: диктовка распознаётся на устройстве (tinyasr), звук никуда не
+ * уходит, знаки ставит та же модель, ИИ-пунктуации нет. Нет строки, гость или сбой
+ * чтения — выключено: диктовка через браузер, как в 0.11.62.
+ */
+export async function localAsrEnabled(uid: string | undefined): Promise<boolean> {
+  if (!uid) return false;
+  return flagEnabled('local_asr', uid, false, null);
+}
+
+/**
  * Осторожная гипотеза в разговоре (стенд ai-hypotheses-fable-2026-11): записи
  * разных дней в ходе и правило гипотезы вне ограды данных. Выключено, нет строки
  * в `feature_flags`, гость или сбой чтения — ход идёт как в 0.11.16.

@@ -82,6 +82,8 @@ export const DESCRIPTIONS: Record<string, string> = {
     'Журнал активности для пользователя `useActivityLogStore.ts`: ошибки, предупреждения, сообщения.',
   'src/shared/ai':
     'Общий с сервером код ИИ: промпты `prompts.ts` и сборщик `buildChatPrompt.ts`, тело запроса `requestConfig.ts`, политика `aiPolicy.ts`, кризисные ресурсы, защита от инъекций и выдуманных цитат.',
+  'src/shared/asr':
+    'Распознавание речи на устройстве (tinyasr, флаг local_asr): воркер с wasm, микрофон, склейка слов.',
   'src/shared/changelog':
     'Какая версия списка изменений уже показана на этом устройстве: `useChangelogSeenStore.ts`.',
   'src/shared/components':

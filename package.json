@@ -4,8 +4,8 @@
   "version": "0.11.62",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build --outDir dist && npx tsx scripts/prerender.ts",
+    "dev": "node scripts/fetch-asr.mjs && vite --port=3000 --host=0.0.0.0",
+    "build": "node scripts/fetch-asr.mjs && vite build --outDir dist && npx tsx scripts/prerender.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx --max-warnings 0",

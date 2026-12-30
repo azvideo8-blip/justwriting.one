@@ -17,13 +17,14 @@ const { guarded, meter, punctuate, willPunctuate, isNoteHidden, append, showToas
       interimText: '',
       hasSupport: true,
       isVaultActive: false,
+      localEngine: false,
       startListening: vi.fn(),
       stopListening: vi.fn(),
       cancel: vi.fn(),
       toggleListening: vi.fn(async () => undefined),
     },
     props: { onSessionEnd: (_t: string): void => undefined } as {
-      onSessionEnd: (t: string) => void; onError?: ((e: string) => void) | undefined;
+      onSessionEnd: (t: string, m?: { local: boolean }) => void; onError?: ((e: string) => void) | undefined;
       onUnmountText?: ((t: string) => void) | undefined;
     },
   },
@@ -37,7 +38,7 @@ const { guarded, meter, punctuate, willPunctuate, isNoteHidden, append, showToas
 }));
 
 vi.mock('../useGuardedSpeechInput', () => ({
-  useGuardedSpeechInput: (props: { onSessionEnd: (t: string) => void; onError?: (e: string) => void; onUnmountText?: (t: string) => void }) => {
+  useGuardedSpeechInput: (props: { onSessionEnd: (t: string, m?: { local: boolean }) => void; onError?: (e: string) => void; onUnmountText?: (t: string) => void }) => {
     guarded.props = props;
     return guarded.current;
   },
@@ -79,6 +80,7 @@ beforeEach(() => {
     interimText: '',
     hasSupport: true,
     isVaultActive: false,
+    localEngine: false,
     startListening: vi.fn(),
     stopListening: vi.fn(),
     cancel: vi.fn(),
@@ -115,6 +117,31 @@ describe('D-4: useDictation', () => {
     // это удвоенный текст в заметке
     await act(async () => { await Promise.resolve(); });
     expect(append).toHaveBeenCalledTimes(1);
+  });
+
+  // local_asr (30.12): знаки ставит модель на устройстве. Мутации: убрать ветку
+  // `meta?.local` → пунктуация зовётся; ИИ-метка без проверки движка → 7.
+  it('(L) локальная запись: без ИИ — вставка сразу, ИИ-метка не горит', () => {
+    guarded.current.localEngine = true;
+    const { result } = renderHook(() => useDictation());
+    startSession(result);
+    expect(result.current.aiNoticeRemaining).toBeNull();
+    act(() => { guarded.props.onSessionEnd('Сказано вслух.', { local: true }); });
+    expect(punctuate).not.toHaveBeenCalled();
+    expect(append).toHaveBeenCalledWith('Сказано вслух.');
+    expect(result.current.phase).toBe('idle');
+  });
+
+  it('(L2) локальная запись без сети: тоста «без обработки» нет — знаки поставит модель', () => {
+    guarded.current.localEngine = true;
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      const { result } = renderHook(() => useDictation());
+      startSession(result);
+      expect(showToast).not.toHaveBeenCalledWith('voice_offline_before_start', 'info');
+    } finally {
+      online.mockRestore();
+    }
   });
 
   it('(b) отмена: ни пунктуации, ни вставки', () => {

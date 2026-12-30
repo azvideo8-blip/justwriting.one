@@ -2,6 +2,13 @@
 // Vite слушает IPv6 — поэтому `localhost`, не `127.0.0.1`.
 import http from 'node:http';
 import net from 'node:net';
+import { readFileSync } from 'node:fs';
+// CSP страницы — та же, что у location / на проде (deploy/nginx.conf), чтобы
+// e2e ловили то, что прод запретит (wasm на странице, inline-скрипты). У /assets/
+// на проде CSP нет — здесь тоже.
+const PROD_CSP = readFileSync(new URL('../../deploy/nginx.conf', import.meta.url), 'utf8')
+  .match(/add_header Content-Security-Policy "([^"]*frame-ancestors[^"]*)"/)?.[1];
+if (!PROD_CSP) throw new Error('proxy: CSP страницы не найдена в deploy/nginx.conf');
 const PORT = Number(process.env.STAND_PORT ?? 3000);
 const GOTRUE = Number(process.env.STAND_GOTRUE_PORT ?? 9999);
 const REST = Number(process.env.STAND_REST_PORT ?? 3003);
@@ -17,7 +24,8 @@ http.createServer((req, res) => {
   const r = route(req.url);
   if (!r) { res.writeHead(503).end('api not running on the stand'); return; }
   const p = http.request({ host: 'localhost', port: r.port, path: r.path, method: req.method, headers: { ...req.headers, host: `localhost:${r.port}` } }, up => {
-    res.writeHead(up.statusCode, up.headers); up.pipe(res);
+    const headers = r.port === VITE && !r.path.startsWith('/assets/') ? { ...up.headers, 'content-security-policy': PROD_CSP } : up.headers;
+    res.writeHead(up.statusCode, headers); up.pipe(res);
   });
   p.on('error', e => { res.writeHead(502).end(String(e)); });
   req.pipe(p);

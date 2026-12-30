@@ -90,6 +90,7 @@ docker run -d --name "$REST" --network "$NET" -p "127.0.0.1:${STAND_REST_PORT}:3
 # страницы, когда Playwright пишет отчёты в папку проекта, и дважды запускает
 # эффекты (StrictMode) — всё это не то, что работает на проде.
 echo "стенд: сборка"
+node scripts/fetch-asr.mjs
 VITE_SUPABASE_URL="http://localhost:${STAND_PORT}" VITE_SUPABASE_ANON_KEY="$ANON_KEY" \
   npx vite build --outDir scripts/stand/dist --emptyOutDir > scripts/stand/build.log 2>&1
 npx vite preview --outDir scripts/stand/dist --port "$STAND_VITE_PORT" --strictPort > scripts/stand/vite.log 2>&1 &

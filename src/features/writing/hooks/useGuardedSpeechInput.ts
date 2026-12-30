@@ -1,5 +1,6 @@
-import { useCallback } from 'react';
-import { useSpeechInput } from '../../../shared/hooks/useSpeechInput';
+import { useCallback, useEffect, useState } from 'react';
+import { useSpeechInput, type SpeechSessionMeta } from '../../../shared/hooks/useSpeechInput';
+import { localAsrEnabled } from '../../../core/sync/syncFlags';
 import { useConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { useLanguage } from '../../../shared/i18n';
 import { useAuthStatus } from '../../../app/useAuthStatus';
@@ -7,7 +8,7 @@ import { useEncryptionStore } from '../../../core/crypto/useEncryptionStore';
 import { STORAGE_KEYS } from '../../../shared/constants/storageKeys';
 
 interface UseGuardedSpeechInputProps {
-  onSessionEnd: (fullText: string) => void;
+  onSessionEnd: (fullText: string, meta?: SpeechSessionMeta) => void;
   onError?: ((error: string) => void) | undefined;
   onUnmountText?: ((fullText: string) => void) | undefined;
   /** 'chat' — диктовка в поле разговора с ИИ: пунктуации нет, текст уходит к ИИ
@@ -18,10 +19,20 @@ interface UseGuardedSpeechInputProps {
 export type DictationVariant = 'note' | 'chat';
 
 export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, variant = 'note' }: UseGuardedSpeechInputProps) {
-  const { isListening, liveText, interimText, startListening, stopListening, cancel, hasSupport } = useSpeechInput({ onSessionEnd, onError, onUnmountText });
+  const { user } = useAuthStatus();
+  const uid = user?.uid;
+  // Ответ флага привязан к uid: после смены аккаунта чужой ответ не действует.
+  const [flag, setFlag] = useState<{ uid: string; on: boolean } | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    void localAsrEnabled(uid).then(on => { if (live) setFlag({ uid, on }); });
+    return () => { live = false; };
+  }, [uid]);
+  const localWanted = !!uid && flag?.uid === uid && flag.on;
+  const { isListening, liveText, interimText, startListening, stopListening, cancel, hasSupport, localEngine } = useSpeechInput({ onSessionEnd, onError, onUnmountText, localEngine: localWanted });
   const { confirm } = useConfirmDialog();
   const { t } = useLanguage();
-  const { user } = useAuthStatus();
 
   const isVaultActive = user ? useEncryptionStore.getState().getEncryptionEnabled(user.uid) : false;
 
@@ -81,6 +92,7 @@ export function useGuardedSpeechInput({ onSessionEnd, onError, onUnmountText, va
     cancel,
     hasSupport,
     isVaultActive,
+    localEngine,
   };
 }
 

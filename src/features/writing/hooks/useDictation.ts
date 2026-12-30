@@ -5,6 +5,7 @@ import { useMicLevel } from '../../../shared/hooks/useMicLevel';
 import { useSessionMetaStore } from '../store/useSessionMetaStore';
 import { appendDictation } from './appendDictation';
 import { useGuardedSpeechInput } from './useGuardedSpeechInput';
+import type { SpeechSessionMeta } from '../../../shared/hooks/useSpeechInput';
 
 // D-4: одна сессия диктовки на экран.
 //
@@ -87,6 +88,8 @@ export interface DictationSnapshot {
   aiNoticeRemaining: number | null;
   hasSupport: boolean;
   isVaultActive: boolean;
+  /** Запись пойдёт на устройстве (флаг local_asr): без ИИ и без списания запроса. */
+  localEngine: boolean;
 }
 
 export interface DictationApi extends DictationSnapshot {
@@ -113,6 +116,7 @@ const IDLE: DictationSnapshot = {
   aiNoticeRemaining: null,
   hasSupport: true,
   isVaultActive: false,
+  localEngine: false,
 };
 
 let snapshot: DictationSnapshot = IDLE;
@@ -248,8 +252,15 @@ export function useDictation(): DictationApi {
     return true;
   }, [offerCopy]);
 
-  const handleSessionEnd = useCallback((raw: string) => {
+  const handleSessionEnd = useCallback((raw: string, meta?: SpeechSessionMeta) => {
     if (!raw) return;
+    // Локальный движок сам ставит знаки: текст не уходит к ИИ (решение владельца 30.12).
+    if (meta?.local) {
+      if (unmountedRef.current) offerCopy(raw, 'voice_left_screen_copy');
+      else deliverToStartNote(raw);
+      setSeconds(0);
+      return;
+    }
     const seq = ++deliverySeqRef.current;
     pendingRawRef.current = raw;
     setProcessing(true);
@@ -395,11 +406,12 @@ export function useDictation(): DictationApi {
       aiNoticeRemaining: aiNotice.yes ? aiNotice.remaining : null,
       hasSupport: session.hasSupport,
       isVaultActive: session.isVaultActive,
+      localEngine: session.localEngine,
     };
     notify();
   }, [
     isHost, session.isListening, session.liveText, session.interimText, session.hasSupport,
-    session.isVaultActive, meter.level, meter.failed, processing, seconds, aiNotice, yielded, meterAllowed,
+    session.isVaultActive, session.localEngine, meter.level, meter.failed, processing, seconds, aiNotice, yielded, meterAllowed,
   ]);
 
   const begin = useCallback((noticeHandled: boolean, offlineShown = false) => {
@@ -421,7 +433,8 @@ export function useDictation(): DictationApi {
     // останется без обработки; если движок всё-таки умрёт, об этом скажет
     // `useSpeechInput`, а не бесконечный перезапуск.
     // Лист «Голосовой ввод» уже показал ту же строку — второй раз тостом не говорим.
-    if (!offlineShown && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    // Локальный движок знаки ставит сам и без сети — «без обработки» про него неправда.
+    if (!offlineShown && !session.localEngine && typeof navigator !== 'undefined' && navigator.onLine === false) {
       showToast(t('voice_offline_before_start'), 'info');
     }
     // documentId снимается на старте, а не на стопе: смена заметки посреди записи
@@ -430,7 +443,7 @@ export function useDictation(): DictationApi {
     const docId = snap.savedDocumentId;
     docIdRef.current = docId;
     targetRef.current = { docId, nonce: snap.draftNonce };
-    setAiNotice(aiDeps.willPunctuate());
+    setAiNotice(session.localEngine ? { yes: false, remaining: 0 } : aiDeps.willPunctuate());
     void aiDeps.noteHidden(docId ?? undefined).then(hidden => {
       if (hidden) setAiNotice({ yes: false, remaining: 0 });
     });
@@ -527,6 +540,7 @@ export function useDictation(): DictationApi {
     aiNoticeRemaining: aiNotice.yes ? aiNotice.remaining : null,
     hasSupport: session.hasSupport,
     isVaultActive: session.isVaultActive,
+    localEngine: session.localEngine,
     toggle,
     startAfterNotice,
     stop,
@@ -536,7 +550,8 @@ export function useDictation(): DictationApi {
 
 /** MF-5: сколько запросов останется, если запись пойдёт через ИИ (null — не пойдёт).
  *  Только локальные чтения (квота, скрытость заметки): ИИ до «Записать» не зовётся. */
-export async function previewDictationCost(): Promise<number | null> {
+export async function previewDictationCost(localEngine = false): Promise<number | null> {
+  if (localEngine) return null;
   const w = aiDeps.willPunctuate();
   if (!w.yes) return null;
   const docId = useSessionMetaStore.getState().savedDocumentId;

@@ -39,6 +39,7 @@
 - `src/features/writing/` — Экран письма: редактор `WritingEditor.tsx`, сессия и таймер (`hooks/useSessionFlow.ts`, `store/`), автосохранение черновика `hooks/useDraftAutosave.ts`, диктовка, итог сессии, мобильный экран.
 - `src/shared/activity/` — Журнал активности для пользователя `useActivityLogStore.ts`: ошибки, предупреждения, сообщения.
 - `src/shared/ai/` — Общий с сервером код ИИ: промпты `prompts.ts` и сборщик `buildChatPrompt.ts`, тело запроса `requestConfig.ts`, политика `aiPolicy.ts`, кризисные ресурсы, защита от инъекций и выдуманных цитат.
+- `src/shared/asr/` — Распознавание речи на устройстве (tinyasr, флаг local_asr): воркер с wasm, микрофон, склейка слов.
 - `src/shared/changelog/` — Какая версия списка изменений уже показана на этом устройстве: `useChangelogSeenStore.ts`.
 - `src/shared/components/` — UI-кит: `Button.tsx`, `Input.tsx`, `ModalShell.tsx`, `ConfirmDialog.tsx`, `Toast.tsx`, `Menu.tsx`, `ErrorBoundary.tsx`, раскладка `Layout/AppLayout.tsx`.
 - `src/shared/constants/` — Общие константы: ключи localStorage `storageKeys.ts`, политика паролей `passwordPolicy.ts`.
